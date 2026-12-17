@@ -46,3 +46,20 @@ The car diagram above the speedometer faces forward. Each wheel shows remaining 
 Traffic slows for bends ahead and keeps a safe gap. When a car or crash blocks its lane, the driver stops, indicates and goes round once the oncoming lane is clear. If you drive at a car in its lane, it flashes its headlights, sounds the horn, pulls to the edge and brakes. Crashed or emergency-stopped cars show hazard lights. Traffic holds its speed while you overtake and moves over for faster cars behind.
 
 The driving decisions live in `assets/traffic-ai.js`. Run its tests with `node --test traffic-ai.test.js`.
+
+## Pickups and off-roaders
+
+The garage has three trucks after the sports cars: RAM 1500 TRX, Ford F-150 Raptor R and Brabus G700 Obsidian. They use car slots 0–2 (`models/ram-trx.car`, `models/raptor-r.car`, `models/g700.car`, each with a `-lite` version for traffic, mirrors and the other player's car). In the in-car view the trucks show their own modelled cabin.
+
+Models are converted from GLB or binary FBX with:
+
+```bash
+CAR_SOURCES=/path/to/sources python3 tools/convert-car.py all
+```
+
+Per-car settings (source file, wheelbase, which source materials become paint, glass, lamps, tyres and so on) are at the top of `tools/convert-car.py`. Preview sheets go to `tools/previews/`. Files whose vertices reach past ±2.73 m are written in the wider `.car` variant (positions ÷ 10000).
+
+### Model credits
+
+- Mercedes-Benz AMG BRABUS G700 (The Obsidian) by Echoo on Sketchfab, licensed CC Attribution-NonCommercial-NoDerivs. The licence does not allow sharing modified versions, and the converted file is one, so do not publish or deploy it without the author's permission.
+- 2021 RAM 1500 TRX and 2024 Ford F-150 Raptor R: add the author and licence from each model's Sketchfab page.

@@ -266,6 +266,7 @@ test("native Free Roam steering, recovery and peer positions work at right angle
   runGame(`
     for(const side of [-1,1]){
       const car=new PR();
+      car.select(3);
       car.reset(84);
       Object.assign(car,{run:{mode:1},vel:6});
       let turned=false;

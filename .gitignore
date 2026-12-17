@@ -19,3 +19,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Car converter scratch output and source models
+tools/previews/
+tools/sources/
