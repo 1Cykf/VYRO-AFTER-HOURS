@@ -32,12 +32,12 @@ test("drift chains require a moving slide and expire on straightening",()=>{
   }
   assert.ok(blocked(150,150)&&blocked(0,400)&&!blocked(0,360));
 });
-for(const mode of [0,1,2,99])test("room setup and relay for mode "+mode,async()=>{
+for(const mode of [0,1,2,3,4,99])test("room setup and relay for mode "+mode,async()=>{
   const room=String(mode).padStart(64,"0");
   const call=async(op,seat,extra={})=>{
     const body={op,room,seat,key:String(seat).repeat(43),...extra};
     if(process.env.TEST_LOCAL){
-      const response=await fetch("http://127.0.0.1:8218/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const response=await fetch("http://127.0.0.1:8220/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       assert.equal(response.status,200);return response.json();
     }
     let data;
@@ -56,4 +56,36 @@ for(const mode of [0,1,2,99])test("room setup and relay for mode "+mode,async()=
   assert.equal(readFrame(packet.frame,start.start,0).score,150);
   assert.equal(readFrame(packet.frame,start.start,start.start),undefined);
   await call("close",0);
+});
+
+import {newRun,scoreSlide,breakChain,multiplier,sectionScore} from "./assets/road-modes.js";
+test("native drifting rewards actual slip, independent of physics step",()=>{
+  const scores=[];
+  for(const hz of [60,120,240]){
+    const run=newRun(2),car={run,vel:21,sideVel:5,rearSlip:.22};
+    for(let i=0;i<hz*9;i++)scoreSlide(car,1/hz);
+    assert.equal(multiplier(run),5);
+    scores.push(run.points);
+    assert.match(sectionScore(run),/pts.*total/);
+    assert.equal(run.sectionStart,run.points);
+    car.sideVel=0;
+    for(let i=0;i<hz;i++)scoreSlide(car,1/hz);
+    assert.equal(multiplier(run),5);
+    for(let i=0;i<hz;i++)scoreSlide(car,1/hz);
+    assert.equal(multiplier(run),1);
+    assert.equal(run.points,scores.at(-1));
+  }
+  assert.ok(Math.max(...scores)-Math.min(...scores)<scores[0]*.005);
+});
+test("no farming on straights, spins, impacts, cruise or Free Roam",()=>{
+  for(const change of [{vel:0},{sideVel:0},{rearSlip:0},{sideVel:60},{hitTimer:.1},{autopilot:true},{wrecked:true},{run:newRun(1)}]){
+    const car={run:newRun(2),vel:21,sideVel:5,rearSlip:.22,...change};
+    scoreSlide(car,.01);
+    assert.equal(car.run.points,0);
+  }
+  const run=newRun(2);
+  scoreSlide({run,vel:20,sideVel:5,rearSlip:.2},.05);
+  breakChain(run);
+  assert.equal(run.chain,0);
+  assert.ok(run.points>0);
 });

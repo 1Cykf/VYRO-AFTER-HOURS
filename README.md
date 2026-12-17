@@ -19,10 +19,12 @@ Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device o
 
 ## Free Roam and Drift
 
-Press Esc on the road and choose Free Roam or Drift. Select a car in the garage before entering. Both modes use a separate sunset district with a street grid and central skid pad. Hold S after stopping to reverse. Press R to return to the skid pad.
+Press Esc, select Free Roam or Drift and choose one of six starts on the original 24 km alpine road. The road restarts at Lago di Sera when you reach Punta Stella. Solo traffic follows your settings. Private drives use the original two-car road simulation without AI traffic.
 
-Drift awards points for speed and slide angle. Link slides within 1.1 seconds to keep building a multiplier up to 5x. Scores last for the session.
+Drift awards points for moving sideways with rear tyre slip. Link slides within 1.1 seconds to keep building a multiplier up to 5x. A collision or recovery breaks the chain. Starting a new section from the menu resets the score.
 
-For two players, open Private drive, cycle Mode before creating the invitation, then share the code. Both players enter the same district. The blue marker tracks the other driver. Cars can pass through each other in the district.
+For two players, open Private drive, choose Mode and Start before creating an invitation, then share the code. Use Change section to travel independently or Regroup to return to your partner.
 
-Run the geometry, driving and room relay tests with `node --test district.test.js`.
+The earlier city playgrounds remain available under Open street grid and Open skid pad. The grid supports unrestricted turns and uses a separate simplified renderer.
+
+Run the tests with `node --test district.test.js`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.

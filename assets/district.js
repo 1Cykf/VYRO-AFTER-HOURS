@@ -1,4 +1,4 @@
-export const modes = ["Road", "Free Roam", "Drift"];
+export const modes = ["Road", "Free Roam", "Drift", "Open street grid", "Open skid pad"];
 const {sin,cos,abs,hypot,exp}=Math;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const block=v=>Math.abs(v-96*Math.round(v/96));
