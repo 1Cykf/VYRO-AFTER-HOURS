@@ -187,6 +187,12 @@ class VyroHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def do_GET(self):
+        if self.path.split("?")[0] == "/api/spotify":
+            self.send_json(200, {"clientId": os.environ.get("SPOTIFY_CLIENT_ID", "").strip()})
+            return
+        super().do_GET()
+
     def do_POST(self):
         if self.path.split("?")[0] != "/api/drive":
             self.send_error(HTTPStatus.NOT_FOUND)
