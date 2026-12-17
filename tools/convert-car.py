@@ -87,12 +87,13 @@ CARS = {
         "front": "+z", "wheelbase": 2.89, "rim": 0.66, "budget": (300000, 26000),
         "wheel_parts": r"^monoblock_m_",
         "front_red": GLOSS_BLACK,
+        "badges": [{"c": (-0.007, 0.988, -2.383), "r": 0.097}],
         "zones": [
             # round Multibeam headlamps: LED ring, dark housing, projector in the middle
             {"c": (0.64, 0.985, -2.23), "r": 0.16, "mirror": True, "mat": r"^leather02_weave_18\.", "tag": HEADLAMP, "rmin": 0.083},
             {"c": (0.64, 0.985, -2.23), "r": 0.16, "mirror": True, "mat": r"^leather02_weave_18\.", "tag": GLOSS_BLACK, "rmin": 0.032, "rmax": 0.083},
             {"c": (0.64, 0.985, -2.23), "r": 0.16, "mirror": True, "mat": r"^leather02_weave_18\.", "tag": CHROME, "rmax": 0.032},
-            {"c": (0.64, 0.985, -2.23), "r": 0.16, "mirror": True, "mat": r"^(plastic5_10|bodypaint)\.", "tag": GLOSS_BLACK},
+            {"c": (0.64, 0.985, -2.23), "r": 0.16, "mirror": True, "mat": r"^plastic5_10\.", "tag": GLOSS_BLACK},
             # wing-top indicator pods: clear lens, amber bulbs
             {"c": (0.72, 1.19, -2.08), "r": 0.08, "mirror": True, "mat": r"^leather02_weave_25\.", "tag": CREAM},
             # the domed lamp lens renders as a mirror ball; leave it out so the lamp internals show
@@ -370,6 +371,35 @@ def convert(name, cfg, outdir):
     k = 1e4 if np.abs(P).max() > 2.7 else 12e3
     magic = 827479124 if k == 1e4 else 827479123
     header = struct.pack("<I6f", magic, offset, r_rear, r_front, z_rear, z_front, float(P[body, 2].max()))
+
+    # Badges the source only has as a texture: a three-pointed star in a ring, built as
+    # real chrome geometry standing just proud of the badge disc.
+    for bd in cfg.get("badges", []):
+        cx, cy, cz = bd["c"]; ro, ri = bd["r"], bd["r"] * 0.88
+        pts, tris = [], []
+        def tri(a, b, c):
+            n = np.cross(np.subtract(b, a), np.subtract(c, a)); n = n / (np.linalg.norm(n) + 1e-12)
+            if n[2] > 0: b, c, n = c, b, -n   # face forward (-z)
+            base = len(pts); pts.extend([(a, n), (b, n), (c, n)]); tris.append((base, base + 1, base + 2))
+        seg = 64
+        for i in range(seg):
+            a0, a1 = 2 * np.pi * i / seg, 2 * np.pi * (i + 1) / seg
+            q = [(cx + r * np.cos(a), cy + r * np.sin(a), cz - 0.004) for r, a in ((ri, a0), (ro, a0), (ro, a1), (ri, a1))]
+            tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3])
+        hub_pt = (cx, cy, cz - 0.013)
+        for k_ in range(3):
+            th = np.pi / 2 + k_ * 2 * np.pi / 3
+            tip = (cx + ri * np.cos(th), cy + ri * np.sin(th), cz - 0.004)
+            l = (cx + 0.016 * np.cos(th + np.pi / 3), cy + 0.016 * np.sin(th + np.pi / 3), cz - 0.004)
+            r_ = (cx + 0.016 * np.cos(th - np.pi / 3), cy + 0.016 * np.sin(th - np.pi / 3), cz - 0.004)
+            tri(tip, l, hub_pt); tri(tip, hub_pt, r_)
+        n0 = len(P)
+        P = np.vstack([P, np.array([q for q, _ in pts])]); N = np.vstack([N, np.array([n for _, n in pts])])
+        TAG = np.concatenate([TAG, np.full(len(pts), bd.get("tag", CHROME))])
+        body = np.concatenate([body, np.ones(len(pts), bool)])
+        WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
+        T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
+        tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
 
     def build(budget_body, budget_wheel, nbins):
         b = reduce_to(P, N, T[tri_b], TAG, budget_body, nbins=nbins)
