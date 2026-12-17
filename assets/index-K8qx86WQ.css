@@ -45,3 +45,14 @@
 #spotifyDock .spVolWrap{display:flex;align-items:center;gap:6px;font-size:11px;color:#aebbc6}
 #spotifyDock #spVolSlider{width:76px;accent-color:#1db954;cursor:pointer}
 @media(max-width:750px){#spotifyDock{left:14px;right:14px;width:auto;bottom:auto;top:64px}}
+
+.districtHud,.districtMap{
+ position:fixed;pointer-events:none;z-index:2;top:4vh;
+ border:1px solid #ffffff38;box-shadow:0 5px 25px #10102030;
+ border-radius:12px;
+}
+.districtHud{left:3vw;background:#101722df;color:#fff6eb;
+ font:600 clamp(10px,1.25vw,18px)/1.5 system-ui;letter-spacing:.05em;
+ padding:.8em 1.25em;white-space:pre-wrap;max-width:65vw}
+.districtMap{right:3vw;width:min(18vw,19vh,184px);opacity:.9}
+.districtPause{position:fixed;z-index:3;right:3vw;top:calc(4vh + min(18vw,19vh,184px) + 10px);border-radius:50%;width:42px;height:42px;background:#101722df;color:white;font:bold 18px system-ui;border:1px solid #ffffff55;cursor:pointer}

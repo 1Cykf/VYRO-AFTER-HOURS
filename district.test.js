@@ -1,0 +1,59 @@
+﻿import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {drive,spawn,blocked,readFrame} from "./assets/district.js";
+import handler from "./api/drive.js";
+
+test("Porsche wheel bounds stay around the hub at both detail levels",()=>{
+  for(const suffix of ["","-lite"]){
+    const file=readFileSync("models/porsche911"+suffix+".car");
+    const h=36+16*file.readUInt32LE(28)+4*file.readUInt32LE(32);
+    let radius=0;
+    for(let j=0;j<file.readUInt32LE(h);j++){
+      const i=h+8+16*j;
+      assert.ok(Math.abs(file.readInt16LE(i)/12000)<.17);
+      radius=Math.max(radius,Math.hypot(file.readInt16LE(i+2),file.readInt16LE(i+4))/12000);
+    }
+    assert.ok(Math.abs(radius-file.readFloatLE(8))<.003);
+  }
+});
+test("drift chains require a moving slide and expire on straightening",()=>{
+  for(const drift of [true,false]){
+    const p=spawn();
+    const step=turn=>drive(p,{turn,throttle:1,brake:0,hand:0},1/120,drift);
+    for(let i=0;i<240;i++)step(0);
+    assert.equal(p.score,0);
+    for(let i=0;i<360;i++)step(1);
+    assert.equal(p.score>100,drift);
+    assert.equal(p.chain>1,drift);
+    for(let i=0;i<240;i++)step(0);
+    assert.equal(p.chain,0);
+    assert.ok(!blocked(p.x,p.z));
+  }
+  assert.ok(blocked(150,150)&&blocked(0,400)&&!blocked(0,360));
+});
+for(const mode of [0,1,2,99])test("room setup and relay for mode "+mode,async()=>{
+  const room=String(mode).padStart(64,"0");
+  const call=async(op,seat,extra={})=>{
+    const body={op,room,seat,key:String(seat).repeat(43),...extra};
+    if(process.env.TEST_LOCAL){
+      const response=await fetch("http://127.0.0.1:8218/api/drive",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      assert.equal(response.status,200);return response.json();
+    }
+    let data;
+    await handler({method:"POST",body},{setHeader(){},status(n){assert.equal(n,200);return this},json(d){data=d}});
+    return data;
+  };
+  await call("create",0,{setup:{mode}});
+  const pin="4321";
+  const guest=await call("join",1,{pin});
+  assert.equal(guest.setup.mode,mode===99?0:mode);
+  const start=await call("admit",0,{pin});
+  assert.ok(start.start);
+  const frame=JSON.stringify([start.start,3,1,1,1,12,24,0,11,.3,150]);
+  await call("sync",0,{frame});
+  const packet=await call("sync",1);
+  assert.equal(readFrame(packet.frame,start.start,0).score,150);
+  assert.equal(readFrame(packet.frame,start.start,start.start),undefined);
+  await call("close",0);
+});

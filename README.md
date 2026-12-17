@@ -16,3 +16,13 @@ WebGL driving game featuring the 2024 Porsche 911 GT3 RS Weissach (`911 GT3 RS`)
 python server.py
 ```
 Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device on the same network).
+
+## Free Roam and Drift
+
+Press Esc on the road and choose Free Roam or Drift. Select a car in the garage before entering. Both modes use a separate sunset district with a street grid and central skid pad. Hold S after stopping to reverse. Press R to return to the skid pad.
+
+Drift awards points for speed and slide angle. Link slides within 1.1 seconds to keep building a multiplier up to 5x. Scores last for the session.
+
+For two players, open Private drive, cycle Mode before creating the invitation, then share the code. Both players enter the same district. The blue marker tracks the other driver. Cars can pass through each other in the district.
+
+Run the geometry, driving and room relay tests with `node --test district.test.js`.
