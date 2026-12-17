@@ -1,0 +1,9 @@
+{
+  "name": "vyro-after-hours",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python server.py"
+  }
+}
