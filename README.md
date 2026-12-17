@@ -31,6 +31,8 @@ Run the tests with `node --test district.test.js`. To exercise the Python server
 
 ## Free Roam bypasses and vehicle condition
 
-Choose Free Roam, then Bypasses to start 32 metres before any of the 11 forks. Follow the turquoise route on the minimap. The main lane and alternate road rejoin on the same crossing. Some branches are scenic alternatives and take longer.
+Choose Free Roam, then Bypasses to start 32 metres before any of 30 forks on the original pass. The first lakeside road opens on the left. At #02, choose left, straight or right. Turquoise lines on the minimap show all 41 side roads and the 46 links across the dividers. Slow down before turning across traffic. The roads use the same map in private Free Roam.
+
+Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. Some branches are scenic alternatives and take longer.
 
 The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press R or tap Repair after damage.

@@ -80,3 +80,14 @@
 @media(max-height:430px),(pointer:coarse) and (max-height:600px){
  #hud .condition,#hud.compact .condition{right:calc(var(--edge) + var(--dial));bottom:var(--bottom);width:140px}
 }
+
+.walkControl{
+ position:fixed;z-index:2;left:50%;bottom:max(4vh,18px);transform:translateX(-50%);
+ padding:.68em 1.18em;border-radius:2em;border:1px solid #e3eef240;
+ background:#0c181dd9;color:#f8f6ee;cursor:pointer;font-size:clamp(12px,1vw,17px);
+ font-weight:600;letter-spacing:.04em;white-space:pre;
+}
+.walkControl:hover{border-color:#ffcb5e;color:#ffdc8e}
+#hud.walking .instruments,#hud.walking .condition{display:none}
+#hud.walking .navigator{display:none}
+@media(pointer:coarse){.walkControl{bottom:max(6vh,22px)}}

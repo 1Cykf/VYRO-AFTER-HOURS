@@ -90,26 +90,28 @@ test("no farming on straights, spins, impacts, cruise or Free Roam",()=>{
   assert.ok(run.points>0);
 });
 
-import {cuts,offset,boundary,localLane,forkHint} from "./assets/branches.js";
+import {cuts,offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "./assets/branches.js";
 import {readings} from "./assets/condition.js";
 
 test("all bypasses split and merge with clearance for a vehicle on either road",()=>{
-  assert.equal(cuts.length,11);
+  assert.equal(cuts.length,30);
+  assert.equal(cuts.filter(c=>c.other).length,11);
   let end=0;
-  for(const [a,b,peak] of cuts){
+  for(const cut of cuts){
+    const [a,b,peak]=cut;
     assert.ok(a>end);end=b;
     assert.equal(offset(a),0);assert.equal(offset(b),0);
     assert.equal(offset((a+b)/2),peak);
     assert.equal(forkHint({d:a-32,l:0}).distance,32);
     for(let d=a;d<=b;d+=.5){
       const x=offset(d),s=Math.sign(peak);
-      assert.ok(Math.abs(offset(d+.5)-x)<.14);
+      assert.ok(Math.abs(offset(d+.5)-x)<(cut.other ? .14 : .23));
       assert.equal(localLane(d,x),0);
       for(const l of [s*1.6,x+s*1.6,x-s*1.6]){
         const barrier=boundary(d,l);
         if(barrier)assert.ok(barrier.limit(d)-barrier.sign*l>2);
       }
-      if(Math.abs(x)>10){
+      if(Math.abs(x)>10&&offRoad(d,x*.5)){
         const median=boundary(d,x-s);
         assert.equal(median.sign,-s);
         assert.ok(median.limit(d)<0);
@@ -123,4 +125,83 @@ test("car diagram separates engine, body, brake fade and all four tyre readings"
     ride:{wheels:[{rotorC:70},{rotorC:55},{pressure:.63},{burst:true}],rearFade:.2,frontFade:.05}};
   assert.deepEqual(readings(car),{tyres:[100,87,63,"BURST"],engine:57,body:86,brakes:80,temp:70,alignment:0});
   assert.deepEqual(readings({}).tyres,[100,100,100,100]);
+});
+
+import {stepOut,walk,insideCar} from "./assets/on-foot.js";
+
+const roads=cuts.flatMap(c=>c.other?[c,c.other]:[c]);
+const hull=[[-2.4,-1],[-2.4,1],[2.4,-1],[2.4,1],[0,1],[0,-1]];
+const straight=()=>0;
+test("drivable forks, transverse links and solid divider ends in both directions",()=>{
+  assert.equal(roads.length,41);
+  assert.equal(roads.flatMap(r=>r.links).length,46);
+  for(const route of roads){
+    const [a,b,peak]=route;
+    const side=Math.sign(peak);
+    for(let d=a;d<=b;d+=.5){
+      const l=offset(d,route);
+      assert.equal(localLane(d,l),0);
+      assert.ok(!offRoad(d,l,1.1));
+      assert.ok(offRoad(d,l+4.5*side));
+      const yaw=Math.atan(offset(d+.5,route)-offset(d-.5,route));
+      for(const turn of [yaw,yaw+Math.PI]){
+        assert.equal(roadContact({d,l,yaw:turn},hull,straight,straight),undefined);
+      }
+    }
+    for(const d of route.links){
+      for(let l=0;Math.abs(l)<=Math.abs(offset(d,route));l+=side*.25){
+        assert.equal(offRoad(d,l,1.2),false);
+        assert.ok(Math.abs(localLane(d,l))<=6);
+        for(const yaw of [Math.PI/2,-Math.PI/2]){
+          assert.equal(roadContact({d,l,yaw},hull,straight,straight),undefined);
+        }
+      }
+    }
+    for(const [start,end] of route.islands){
+      const d=(start+end)/2,l=offset(d,route)/2;
+      assert.ok(offRoad(d,l));
+      const hit=roadContact({d:start-2.3,l:offset(start,route)/2,yaw:0},[[2.4,0]],straight,straight);
+      assert.ok(hit&&hit.nx>.99);
+    }
+  }
+});
+
+test("every road triangle connects adjacent survey rows even at a crossing",()=>{
+  class Builder{
+    pos=[];
+    vertex(p){this.pos.push(...p);return this.pos.length/3-1}
+    quad(...indices){
+      const pts=indices.slice(0,4).map(i=>this.pos.slice(i*3,i*3+3));
+      assert.ok(pts.flat().every(Number.isFinite));
+      const rows=pts.map(p=>p[0]);
+      assert.ok(Math.max(...rows)-Math.min(...rows)<=2);
+      assert.ok(Math.max(...pts.map(p=>p[1]))-Math.min(...pts.map(p=>p[1]))<4);
+    }
+    box(){}
+    face(){}
+    packet(){return {index:[]}}
+  }
+  const groups=[];
+  const game={scene:{add:g=>groups.push(g)},u:{openCuts:{value:0}},nature:{}};
+  const metal={geometry:{attributes:{position:{count:0}},setAttribute(){}}};
+  const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
+    chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
+  assert.equal(groups.length,41);
+  update({d:840,run:{mode:1}});
+  assert.ok(groups.filter(g=>g.visible).length>=2);
+  update({d:840,run:{mode:2}});
+  assert.ok(groups.every(g=>!g.visible));
+  assert.equal(game.u.openCuts.value,0);
+});
+
+test("walking uses the open door and cannot pass through the car or the rail",()=>{
+  const car={x:-3.25,z:-20,yaw:0};
+  const blocked=(x,z)=>offRoad(-z,x,.32);
+  const w=stepOut(car,blocked);
+  assert.ok(w.x>car.x);
+  const input={turn:0,look:0,hand:true,throttle:1,brake:0};
+  for(let i=0;i<75;i++)walk(w,car,input,1/60,blocked);
+  assert.ok(w.x>car.x&&!insideCar(w.x,w.z,car));
+  for(let i=0;i<200;i++)walk(w,car,{...input,throttle:0,brake:1},1/60,blocked);
+  assert.ok(w.x>3.8&&!blocked(w.x,w.z));
 });
