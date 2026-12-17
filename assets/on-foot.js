@@ -92,8 +92,8 @@ export function installWalking(app,point,heading,length){
     const w=walker;
     if(!w)return;
     const eye=1.66+w.bob*sin(w.stride);
-    cam.position.copy(point(-w.z,w.x,eye-.00117*w.x*w.x));
-    const a=w.yaw+heading(-w.z);
+    cam.position.copy(point(-w.z,w.x,eye));
+    const a=w.yaw+heading(-w.z,w.x);
     cam.rotation.set(w.pitch,-a,0,"YXZ");cam.fov=68;cam.near=.065;
     cam.updateProjectionMatrix();cam.updateMatrixWorld();
   }

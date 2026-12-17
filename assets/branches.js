@@ -1,3 +1,5 @@
+import {junction,mouths,across,crossHit,surfaceDistance,crossingContact,crossHint,drawNetwork} from "./crossroads.js";
+import {buildWorld} from "./long-roads.js";
 // The existing route uses survey distance d and signed lateral offset l in
 // metres. Keep that same frame for physics, tyres, scenery, map and both peers.
 const viaducts=[
@@ -8,7 +10,7 @@ const viaducts=[
 ];
 // Surveyed open slopes between the forest, settlements and tunnel portals.
 const ledges=[
-  [32,144,-15],[1956,2060,-13],[8582,8908,-28],[9958,10368,-28],
+  [1956,2060,-13],[8582,8908,-28],[9958,10368,-28],
   [11148,11278,-16],[12006,12094,-12],[12436,12550,-15],
   [13162,13262,-13],[13958,14078,-16],[14484,14766,-25],
   [15686,15896,-21],[16756,16900,-17],[17082,17450,-26],
@@ -56,6 +58,7 @@ function linkDistance(cut,d){
   return dist;
 }
 export function localLane(d,l){
+  if(across(d,l))return surfaceDistance(d,l);
   const cut=branchAt(d,l);
   if(!cut||cut[2]*l<=0)return l;
   const shift=offset(d,cut);
@@ -108,9 +111,10 @@ function penetration(d,l,r=0){
     return depth===inner?[depth,0,side]:[depth,slope(),-side];
   }
 }
-export function offRoad(d,l,r=0){return !!penetration(d,l,r)}
+export function offRoad(d,l,r=0){return (across(d,l)||mouths(d))?!!crossHit(d,l,r):!!penetration(d,l,r)}
 export function roadContact(car,hull,heading,curve){
   const {d,l,yaw}=car;
+  if(across(d,l)||mouths(d))return crossingContact(car,hull);
   if(Math.abs(l)<1.45||!branchAt(d,l))return;
   const h=curve(d),stretch=Math.max(.5,1-h*l);
   const c=Math.cos(yaw),s=Math.sin(yaw),theta=heading(d);
@@ -130,6 +134,7 @@ export function roadContact(car,hull,heading,curve){
 }
 
 export function drawCuts(ctx,d,project){
+  if(d<1040)drawNetwork(ctx,project);
   for(const cut of routes){
     if(cut[0]>d+540||cut[1]<d-220)continue;
     ctx.beginPath();
@@ -142,6 +147,7 @@ export function drawCuts(ctx,d,project){
   }
 }
 export function forkHint(car){
+  if(across(car.d,car.l)||car.d<=junction+8)return crossHint(car);
   const cut=cuts.find(([a,b])=>car.d>=a-200&&car.d<b);
   if(!cut)return null;
   const [a,b,side]=cut,road=branchAt(car.d,car.l)||cut;
@@ -163,7 +169,7 @@ export function roadside(batch,index,station,T){
   const i=index/20;
   if(mask[i])return mask[i]===2;
   mask[i]=1;
-  if(!cuts.some(([a,b])=>station>=a-100&&station<=b+20))return false;
+  if(station>160&&!cuts.some(([a,b])=>station>=a-100&&station<=b+20))return false;
   const x=batch[index+12],z=batch[index+14];
   let d=station+40;
   for(let j=0;j<4;j++){
@@ -171,6 +177,7 @@ export function roadside(batch,index,station,T){
     d+=(x-p.x)*Math.sin(h)-(z-p.z)*Math.cos(h);
   }
   const p=T.point(d),h=T.heading(d),l=(x-p.x)*Math.cos(h)+(z-p.z)*Math.sin(h);
+  if(Math.abs(d-junction)<11&&Math.abs(l)>3.65){mask[i]=2;return true}
   const cut=branchAt(d,l);
   if(!cut||cut[2]*l<0||Math.abs(l)<3.9)return false;
   const pad=batch[index+19]<9?3:1;
@@ -185,6 +192,7 @@ export function markAsphalt(mesh){
   const {uv,tone}=mesh.geometry.attributes;
   for(let i=0;i<uv.count;i++){
     const l=uv.getX(i),d=uv.getY(i),cut=branchAt(d,l);
+    if(mouths(d)&&Math.abs(l)>3.5){tone.setY(i,-1);continue}
     if(!cut||cut[2]*l<=0||Math.abs(l)<3.5||islandAt(cut,d))continue;
     tone.setY(i,-Math.min(1,Math.abs(offset(d,cut))*.55));
   }
@@ -198,7 +206,7 @@ export function markGate(mesh,start,end,T){
   const bridge=!!g.attributes.packedNormal;
   const mask=bridge?new Float32Array(xyz.count*3):new Uint8Array(xyz.count);
   g.setAttribute(bridge?"widen":"gate",new Attribute(mask,bridge?3:1));
-  if(!cuts.some(([a,b])=>start<=b&&end>=a))return;
+  if((start>junction+10||end<junction-10)&&!cuts.some(([a,b])=>start<=b&&end>=a))return;
   const center=point(start),origin=mesh.position;
   for(let i=0;i<xyz.count;i++){
     const x=xyz.getX(i)+origin.x,z=xyz.getZ(i)+origin.z,y=xyz.getY(i)+origin.y;
@@ -210,6 +218,7 @@ export function markGate(mesh,start,end,T){
 
     const p=point(d),h=heading(d);
     const l=(x-p.x)*Math.cos(h)+(z-p.z)*Math.sin(h);
+    if(!bridge&&mouths(d)&&Math.abs(l)>3.8){mask[i]=1;continue}
     const cut=branchAt(d,l);
     if(!cut)continue;
     const side=l*Math.sign(cut[2]),height=y-point(d,l).y;
@@ -230,6 +239,7 @@ export function markGate(mesh,start,end,T){
 
 export function buildCuts(game,T){
   const {point,heading,Builder,chunk}=T;
+  const world=T.Mesh?buildWorld(game,T):null;
   const spans=routes.map(cut=>{
     const [a,b,peak]=cut,side=Math.sign(peak);
     const road=new Builder(),hard=new Builder();
@@ -309,6 +319,7 @@ export function buildCuts(game,T){
     return {a,b,group};
   });
   return car=>{
+    world?.(car);
     const enabled=car.run?.mode===1;
     if(game.u.openCuts.value!==Number(enabled))game.nature.last=-999;
     game.u.openCuts.value=Number(enabled);
