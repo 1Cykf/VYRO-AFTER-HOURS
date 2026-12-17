@@ -92,17 +92,15 @@
 #hud.walking .navigator{display:none}
 @media(pointer:coarse){.walkControl{bottom:max(6vh,22px)}}
 
-.weatherBar{
- position:fixed;z-index:2;top:max(1.6vh,10px);left:50%;transform:translateX(-50%);
- display:flex;gap:2px;padding:3px;border-radius:2em;border:1px solid #e3eef230;
- background:#0c181dc4;font-size:clamp(11px,.85vw,14px);
+.weatherMenu{
+ position:fixed;z-index:5;display:flex;flex-direction:column;gap:2px;padding:5px;min-width:150px;
+ border-radius:12px;border:1px solid #e3eef230;background:#0c181deb;
+ font-size:clamp(12px,.9vw,14px);box-shadow:0 10px 30px #0006;
 }
-.weatherBar[hidden]{display:none}
-.weatherBar button{
- border:0;border-radius:2em;padding:.42em .95em;background:none;color:#dfe6e8;
- cursor:pointer;font:inherit;font-weight:600;letter-spacing:.04em;white-space:nowrap;
+.weatherMenu[hidden]{display:none}
+.weatherMenu button{
+ display:flex;align-items:center;gap:.7em;border:0;border-radius:8px;padding:.5em .75em;
+ background:none;color:#dfe6e8;cursor:pointer;font:inherit;font-weight:600;letter-spacing:.03em;text-align:left;
 }
-.weatherBar button:hover{color:#ffdc8e}
-.weatherBar button.on{background:#f8f6ee;color:#0c181d}
-.weatherBar button:disabled{cursor:default;opacity:.55}
-@media(max-width:700px){.weatherBar{top:auto;bottom:max(13vh,90px);font-size:11px}}
+.weatherMenu button:hover{background:#ffffff14;color:#ffdc8e}
+.weatherMenu button[aria-checked=true]{background:#f8f6ee;color:#0c181d}
