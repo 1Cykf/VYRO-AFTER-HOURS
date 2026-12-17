@@ -21,6 +21,8 @@ Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device o
 
 Press Esc, select Free Roam or Drift and choose one of six starts on the original 24 km alpine road. The road restarts at Lago di Sera when you reach Punta Stella. Solo traffic follows your settings. Private drives use the original two-car road simulation without AI traffic.
 
+Drift uses tighter linked bends across all six alpine sections in solo and private drives. Bridges, tunnels and village streets keep their original alignment. Leaving Drift restores the standard pass.
+
 Drift awards points for moving sideways with rear tyre slip. Link slides within 1.1 seconds to keep building a multiplier up to 5x. A collision or recovery breaks the chain. Starting a new section from the menu resets the score.
 
 For two players, open Private drive, choose Mode and Start before creating an invitation, then share the code. Use Change section to travel independently or Regroup to return to your partner.

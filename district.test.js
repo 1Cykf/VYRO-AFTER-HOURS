@@ -248,7 +248,7 @@ test("both street networks connect to the pass and stay open for a full vehicle"
   for(let d=76;d<=100;d+=.2)assert.ok(!roadContact({d,l:1.4,yaw:0},hull,()=>h,straight));
 });
 
-test("native Free Roam steering, recovery and peer positions work at right angles to the pass",()=>{
+function runGame(checks){
   // Run the bundled simulator without launching the WebGL application.
   const body=readFileSync("assets/index-CobbB2bV.js","utf8");
   assert.match(body,/oL\(\);\s*$/);
@@ -257,6 +257,13 @@ test("native Free Roam steering, recovery and peer positions work at right angle
     const document={createElement:()=>({relList:{supports:()=>true}}),getElementById:()=>({})};
     const window={},location=new URL("http://localhost/");
     ${body.slice(0,body.lastIndexOf("oL();"))}
+    ${checks}`;
+  const result=spawnSync(process.execPath,["--input-type=module"],{cwd:"assets",input:script,encoding:"utf8"});
+  assert.equal(result.status,0,result.stderr.slice(-1000));
+}
+
+test("native Free Roam steering, recovery and peer positions work at right angles to the pass",()=>{
+  runGame(`
     for(const side of [-1,1]){
       const car=new PR();
       car.reset(84);
@@ -283,7 +290,52 @@ test("native Free Roam steering, recovery and peer positions work at right angle
       assert.ok(side*(peer.l-car.l)>0);
       packet[8]=1e5;
       assert.equal(v3(JSON.stringify(packet)),null);
-    }`;
-  const result=spawnSync(process.execPath,["--input-type=module"],{cwd:"assets",input:script,encoding:"utf8"});
-  assert.equal(result.status,0,result.stderr.slice(-1000));
+    }`);
+});
+
+test("Drift adds linked bends in all six sections and restores the pass exactly",()=>{
+  runGame(`
+    import {runInNewContext} from "node:vm";
+    const baseline=roadTables.map(row=>row.slice());
+    assert.ok(selectDriftRoad(true));
+    for(const [a,b] of driftFixed){
+      for(let d=a;d<=b;d++){
+        for(let i=0;i<roadTables.length;i++)
+          assert.equal(roadTables[i][d+Oa],baseline[i][d+Oa]);
+      }
+    }
+    for(let start=0;start<Nt;start+=Ci){
+      let old=0,total=0;
+      for(let d=start;d<start+Ci;d++){
+        old+=Math.abs(baseline[3][Oa+d]);
+        total+=Math.abs(Ne(d));
+        assert.ok(Math.abs(Ne(d))/stationScale(d)<1/29);
+      }
+      assert.ok(total>old*1.15);
+      const car=new PR();
+      car.trafficEnabled=false;
+      car.reset(start);
+      car.run=newRun(2);
+      car.toggleCruise();
+      for(let i=0;i<24000&&car.d<start+Ci;i++)car.tick(undefined,1/60);
+      assert.ok(car.d>=start+Ci);
+      assert.equal(car.bodyWear,0);
+    }
+    // The background worker and synchronous fallback must agree across
+    // chunk boundaries, including barriers, banks and direction signs.
+    for(const drift of [true,false]){
+      selectDriftRoad(drift);
+      const worker={postMessage({data}){this.result=data}};
+      runInNewContext(roadWorkerSource(),{self:worker});
+      if(drift)worker.onmessage({data:roadTables});
+      for(const index of [0,1,80,236]){
+        worker.onmessage({data:{kind:"road",index}});
+        for(const {name,packet} of m7(index*de)){
+          const result=worker.result.find(r=>r.name===name);
+          assert.deepEqual(Array.from(result.packet.position),Array.from(packet.position));
+        }
+      }
+    }
+    assert.deepEqual(roadTables,baseline);
+  `);
 });
