@@ -89,3 +89,38 @@ test("no farming on straights, spins, impacts, cruise or Free Roam",()=>{
   assert.equal(run.chain,0);
   assert.ok(run.points>0);
 });
+
+import {cuts,offset,boundary,localLane,forkHint} from "./assets/branches.js";
+import {readings} from "./assets/condition.js";
+
+test("all bypasses split and merge with clearance for a vehicle on either road",()=>{
+  assert.equal(cuts.length,11);
+  let end=0;
+  for(const [a,b,peak] of cuts){
+    assert.ok(a>end);end=b;
+    assert.equal(offset(a),0);assert.equal(offset(b),0);
+    assert.equal(offset((a+b)/2),peak);
+    assert.equal(forkHint({d:a-32,l:0}).distance,32);
+    for(let d=a;d<=b;d+=.5){
+      const x=offset(d),s=Math.sign(peak);
+      assert.ok(Math.abs(offset(d+.5)-x)<.14);
+      assert.equal(localLane(d,x),0);
+      for(const l of [s*1.6,x+s*1.6,x-s*1.6]){
+        const barrier=boundary(d,l);
+        if(barrier)assert.ok(barrier.limit(d)-barrier.sign*l>2);
+      }
+      if(Math.abs(x)>10){
+        const median=boundary(d,x-s);
+        assert.equal(median.sign,-s);
+        assert.ok(median.limit(d)<0);
+      }
+    }
+  }
+});
+
+test("car diagram separates engine, body, brake fade and all four tyre readings",()=>{
+  const car={engineDamage:.43,bodyWear:.14,tyreDamage:[0,.13,.25,0],
+    ride:{wheels:[{rotorC:70},{rotorC:55},{pressure:.63},{burst:true}],rearFade:.2,frontFade:.05}};
+  assert.deepEqual(readings(car),{tyres:[100,87,63,"BURST"],engine:57,body:86,brakes:80,temp:70,alignment:0});
+  assert.deepEqual(readings({}).tyres,[100,100,100,100]);
+});

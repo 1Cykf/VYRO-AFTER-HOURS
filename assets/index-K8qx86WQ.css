@@ -56,3 +56,27 @@
  padding:.8em 1.25em;white-space:pre-wrap;max-width:65vw}
 .districtMap{right:3vw;width:min(18vw,19vh,184px);opacity:.9}
 .districtPause{position:fixed;z-index:3;right:3vw;top:calc(4vh + min(18vw,19vh,184px) + 10px);border-radius:50%;width:42px;height:42px;background:#101722df;color:white;font:bold 18px system-ui;border:1px solid #ffffff55;cursor:pointer}
+
+
+#hud .condition{
+ position:absolute;right:calc(var(--edge)*.75);bottom:calc(var(--bottom)*.52 + var(--dial) + 9px);
+ width:clamp(168px,var(--dial),265px);padding:.4em .15em;
+ font-size:clamp(11px,calc(var(--type)*.65),16px);font-weight:500;
+ font-variant-numeric:tabular-nums;line-height:1.35;color:#f3f5f3;
+ background:radial-gradient(ellipse at center,#081218bd,#08121880 70%,#08121840);
+ border:1px solid #ffffff1f;border-radius:12px;text-align:center;text-shadow:0 1px 3px #000b
+}
+#hud .condition svg{display:block;width:100%;height:auto;overflow:visible}
+.condition svg text{text-anchor:middle;fill:currentColor;font-size:12.5px;font-weight:650;letter-spacing:0}
+.condition svg .legend{font-size:10.5px;letter-spacing:.07em;fill:#f2f5f7}
+.condition svg .rotors{font-size:11px;letter-spacing:.05em;white-space:pre}
+.condition .disc{fill:var(--disc)}
+.condition footer{color:#ffb48a;margin:.25em .4em}
+#hud .condition button{pointer-events:auto;cursor:pointer;border-top:1px solid #ffffff29;width:92%;color:#ffcd69;font-weight:600;padding:.38em 0;margin-top:.25em}
+#hud.compact .condition{bottom:calc(var(--bottom) + var(--dial)*.68 + 8px);right:var(--edge)}
+@media(max-height:550px),(pointer:coarse){
+ #hud .condition,#hud.compact .condition{font-size:10px;right:var(--edge);width:153px;bottom:calc(var(--bottom)*.52 + var(--dial) + 5px)}
+}
+@media(max-height:430px),(pointer:coarse) and (max-height:600px){
+ #hud .condition,#hud.compact .condition{right:calc(var(--edge) + var(--dial));bottom:var(--bottom);width:140px}
+}

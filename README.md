@@ -28,3 +28,9 @@ For two players, open Private drive, choose Mode and Start before creating an in
 The earlier city playgrounds remain available under Open street grid and Open skid pad. The grid supports unrestricted turns and uses a separate simplified renderer.
 
 Run the tests with `node --test district.test.js`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.
+
+## Free Roam bypasses and vehicle condition
+
+Choose Free Roam, then Bypasses to start 32 metres before any of the 11 forks. Follow the turquoise route on the minimap. The main lane and alternate road rejoin on the same crossing. Some branches are scenic alternatives and take longer.
+
+The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press R or tap Repair after damage.
