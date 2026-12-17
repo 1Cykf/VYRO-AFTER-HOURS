@@ -4,3 +4,18 @@ koenigsegg-one1-low-poly.zip
 __pycache__/
 *.pyc
 .vercel/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Environment and secrets
+.env
+.env.*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
