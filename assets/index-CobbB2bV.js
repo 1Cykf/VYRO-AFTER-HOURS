@@ -11384,7 +11384,7 @@ class VySpotify{
     if(!this.active||this.active.key!==key){
       this.active={...parsed,key};
       const src="https://open.spotify.com/embed/"+parsed.kind+"/"+parsed.id+"?utm_source=generator&theme=0";
-      const h=parsed.kind==="track"||parsed.kind==="episode"?152:352;
+      const h=152;
       this.dock.dataset.kind=parsed.kind;
       this.bodyEl.innerHTML='<iframe src="'+src+'" width="100%" height="'+h+'" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="eager" title="Spotify Player"></iframe>';
     }
