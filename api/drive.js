@@ -1,5 +1,6 @@
 // Vercel Serverless Co-op signaling & relay API for VYRO Private Drive.
-// Automatically uses Upstash Redis / Vercel KV REST env vars when configured,
+// Uses atomic Upstash Redis / Vercel KV Hashes via REST /pipeline when configured
+// (preventing concurrent seat overwrites and cutting round trips in half),
 // and falls back to process-local memory for vercel dev or warm containers.
 
 const ROOM_RE = /^[0-9a-f]{64}$/;
@@ -11,6 +12,7 @@ const ACTIVE_TTL_SEC = 30 * 60;
 const COUNTDOWN_MS = 4200;
 const MAX_SIGNAL_LEN = 9800;
 const MAX_FRAME_LEN = 1800;
+const KV_TIMEOUT_MS = 7000;
 
 const memRooms = (globalThis.__vyroRooms ??= new Map());
 
@@ -20,50 +22,74 @@ function kvConfig() {
   return url && token ? { url: url.replace(/\/$/, ""), token } : null;
 }
 
-async function kvCommand(cfg, cmd) {
-  const res = await fetch(cfg.url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${cfg.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(cmd),
-  });
-  if (!res.ok) throw new Error("kv_http_" + res.status);
-  const data = await res.json();
-  if (data.error) throw new Error(data.error);
-  return data.result;
+async function kvPipeline(cfg, cmds) {
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), KV_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${cfg.url}/pipeline`, {
+        method: "POST",
+        signal: ac.signal,
+        headers: {
+          Authorization: `Bearer ${cfg.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(cmds),
+      });
+      if (!res.ok) throw new Error("kv_http_" + res.status);
+      const data = await res.json();
+      if (!Array.isArray(data)) throw new Error("kv_bad_pipeline");
+      for (const item of data) {
+        if (item?.error) throw new Error(item.error);
+      }
+      return data.map((item) => item?.result ?? null);
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 120));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr;
 }
 
-async function getRoom(rid) {
-  const cfg = kvConfig();
-  if (cfg) {
-    const raw = await kvCommand(cfg, ["GET", `vyro:room:${rid}`]);
-    return raw ? JSON.parse(raw) : null;
+function parseHashRoom(rid, raw) {
+  if (!raw || (Array.isArray(raw) && raw.length === 0)) return null;
+  const h = {};
+  if (Array.isArray(raw)) {
+    for (let i = 0; i + 1 < raw.length; i += 2) h[raw[i]] = raw[i + 1];
+  } else if (typeof raw === "object") {
+    Object.assign(h, raw);
   }
-  const now = Date.now();
+  if (!h.key0 || !h.setup) return null;
+  let setup;
+  try {
+    setup = JSON.parse(h.setup);
+  } catch {
+    return null;
+  }
+  return {
+    room: rid,
+    keys: [h.key0 || null, h.key1 || null],
+    pin: h.pin || null,
+    setup,
+    start: Number(h.start) || 0,
+    expires: Number(h.expires) || 0,
+    lastSeen: [Number(h.seen0) || 0, Number(h.seen1) || 0],
+    signals: [h.sig0 || null, h.sig1 || null],
+    frames: [h.frame0 || null, h.frame1 || null],
+  };
+}
+
+function roomKey(rid) {
+  return `vyro:room:${rid}`;
+}
+
+function pruneMemRooms(now) {
   for (const [k, v] of memRooms) {
     if (v.expires <= now) memRooms.delete(k);
   }
-  return memRooms.get(rid) || null;
-}
-
-async function setRoom(rid, room, ttlSec) {
-  const cfg = kvConfig();
-  if (cfg) {
-    await kvCommand(cfg, ["SET", `vyro:room:${rid}`, JSON.stringify(room), "EX", String(ttlSec)]);
-    return;
-  }
-  memRooms.set(rid, room);
-}
-
-async function delRoom(rid) {
-  const cfg = kvConfig();
-  if (cfg) {
-    await kvCommand(cfg, ["DEL", `vyro:room:${rid}`]);
-    return;
-  }
-  memRooms.delete(rid);
 }
 
 function sanitizeSetup(raw) {
@@ -101,28 +127,76 @@ export async function handleDriveRequest(body) {
   }
 
   const now = Date.now();
-  let room = await getRoom(rid);
-
-  if (op === "close") {
-    if (room && room.keys.includes(key)) await delRoom(rid);
-    return { status: 200, payload: { ok: true } };
-  }
+  const cfg = kvConfig();
+  const rk = roomKey(rid);
 
   if (op === "create") {
     if (seat !== 0) return { status: 400, payload: { error: "request" } };
-    room = {
+    const setup = sanitizeSetup(body.setup);
+    const expires = now + LOBBY_TTL_SEC * 1000;
+    const room = {
       room: rid,
       keys: [key, null],
       pin: null,
-      setup: sanitizeSetup(body.setup),
+      setup,
       start: 0,
-      expires: now + LOBBY_TTL_SEC * 1000,
+      expires,
       lastSeen: [now, 0],
       signals: [null, null],
       frames: [null, null],
     };
-    await setRoom(rid, room, LOBBY_TTL_SEC);
+    if (cfg) {
+      await kvPipeline(cfg, [
+        ["DEL", rk],
+        [
+          "HSET",
+          rk,
+          "key0", key,
+          "key1", "",
+          "pin", "",
+          "setup", JSON.stringify(setup),
+          "start", "0",
+          "expires", String(expires),
+          "seen0", String(now),
+          "seen1", "0",
+          "sig0", "",
+          "sig1", "",
+          "frame0", "",
+          "frame1", "",
+        ],
+        ["EXPIRE", rk, String(LOBBY_TTL_SEC)],
+      ]);
+    } else {
+      pruneMemRooms(now);
+      memRooms.set(rid, room);
+    }
     return { status: 200, payload: formatRoom(room, 0, now) };
+  }
+
+  let room = null;
+  if (cfg) {
+    try {
+      const [raw] = await kvPipeline(cfg, [["HGETALL", rk]]);
+      room = parseHashRoom(rid, raw);
+    } catch (err) {
+      if (String(err?.message || "").includes("WRONGTYPE")) {
+        await kvPipeline(cfg, [["DEL", rk]]).catch(() => {});
+        room = null;
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    pruneMemRooms(now);
+    room = memRooms.get(rid) || null;
+  }
+
+  if (op === "close") {
+    if (room && room.keys.includes(key)) {
+      if (cfg) await kvPipeline(cfg, [["DEL", rk]]);
+      else memRooms.delete(rid);
+    }
+    return { status: 200, payload: { ok: true } };
   }
 
   if (!room || room.expires <= now) {
@@ -136,11 +210,20 @@ export async function handleDriveRequest(body) {
     if (room.keys[1] && room.keys[1] !== key && now - room.lastSeen[1] < 30000) {
       return { status: 409, payload: { error: "closed" } };
     }
-    room.keys[1] = key;
-    room.pin = pin;
-    room.lastSeen[1] = now;
-    room.expires = Math.max(room.expires, now + LOBBY_TTL_SEC * 1000);
-    await setRoom(rid, room, LOBBY_TTL_SEC);
+    const expires = Math.max(room.expires, now + LOBBY_TTL_SEC * 1000);
+    if (cfg) {
+      const [, , fresh] = await kvPipeline(cfg, [
+        ["HSET", rk, "key1", key, "pin", pin, "seen1", String(now), "expires", String(expires)],
+        ["EXPIRE", rk, String(LOBBY_TTL_SEC)],
+        ["HGETALL", rk],
+      ]);
+      room = parseHashRoom(rid, fresh) || room;
+    } else {
+      room.keys[1] = key;
+      room.pin = pin;
+      room.lastSeen[1] = now;
+      room.expires = expires;
+    }
     return { status: 200, payload: formatRoom(room, 1, now) };
   }
 
@@ -149,9 +232,18 @@ export async function handleDriveRequest(body) {
   }
 
   if (op === "resume") {
-    room.lastSeen[seat] = now;
-    room.expires = Math.max(room.expires, now + ACTIVE_TTL_SEC * 1000);
-    await setRoom(rid, room, ACTIVE_TTL_SEC);
+    const expires = Math.max(room.expires, now + ACTIVE_TTL_SEC * 1000);
+    if (cfg) {
+      const [, , fresh] = await kvPipeline(cfg, [
+        ["HSET", rk, `seen${seat}`, String(now), "expires", String(expires)],
+        ["EXPIRE", rk, String(ACTIVE_TTL_SEC)],
+        ["HGETALL", rk],
+      ]);
+      room = parseHashRoom(rid, fresh) || room;
+    } else {
+      room.lastSeen[seat] = now;
+      room.expires = expires;
+    }
     return { status: 200, payload: formatRoom(room, seat, now) };
   }
 
@@ -159,23 +251,49 @@ export async function handleDriveRequest(body) {
     if (seat !== 0 || !room.keys[1] || String(body.pin || "") !== room.pin) {
       return { status: 400, payload: { error: "request" } };
     }
-    if (!room.start) room.start = now + COUNTDOWN_MS;
-    room.lastSeen[0] = now;
-    room.expires = now + ACTIVE_TTL_SEC * 1000;
-    await setRoom(rid, room, ACTIVE_TTL_SEC);
+    const start = room.start || now + COUNTDOWN_MS;
+    const expires = now + ACTIVE_TTL_SEC * 1000;
+    if (cfg) {
+      const [, , fresh] = await kvPipeline(cfg, [
+        ["HSET", rk, "start", String(start), "seen0", String(now), "expires", String(expires)],
+        ["EXPIRE", rk, String(ACTIVE_TTL_SEC)],
+        ["HGETALL", rk],
+      ]);
+      room = parseHashRoom(rid, fresh) || room;
+    } else {
+      room.start = start;
+      room.lastSeen[0] = now;
+      room.expires = expires;
+    }
     return { status: 200, payload: formatRoom(room, 0, now) };
   }
 
   if (op === "sync") {
-    room.lastSeen[seat] = now;
-    room.expires = Math.max(room.expires, now + ACTIVE_TTL_SEC * 1000);
-    if (typeof body.signal === "string" && body.signal.length <= MAX_SIGNAL_LEN) {
-      room.signals[seat] = body.signal;
+    const expires = Math.max(room.expires, now + ACTIVE_TTL_SEC * 1000);
+    if (cfg) {
+      const fields = [`seen${seat}`, String(now), "expires", String(expires)];
+      if (typeof body.signal === "string" && body.signal.length <= MAX_SIGNAL_LEN) {
+        fields.push(`sig${seat}`, body.signal);
+      }
+      if (typeof body.frame === "string" && body.frame.length <= MAX_FRAME_LEN) {
+        fields.push(`frame${seat}`, body.frame);
+      }
+      const [, , fresh] = await kvPipeline(cfg, [
+        ["HSET", rk, ...fields],
+        ["EXPIRE", rk, String(ACTIVE_TTL_SEC)],
+        ["HGETALL", rk],
+      ]);
+      room = parseHashRoom(rid, fresh) || room;
+    } else {
+      room.lastSeen[seat] = now;
+      room.expires = expires;
+      if (typeof body.signal === "string" && body.signal.length <= MAX_SIGNAL_LEN) {
+        room.signals[seat] = body.signal;
+      }
+      if (typeof body.frame === "string" && body.frame.length <= MAX_FRAME_LEN) {
+        room.frames[seat] = body.frame;
+      }
     }
-    if (typeof body.frame === "string" && body.frame.length <= MAX_FRAME_LEN) {
-      room.frames[seat] = body.frame;
-    }
-    await setRoom(rid, room, ACTIVE_TTL_SEC);
     return { status: 200, payload: formatRoom(room, seat, now) };
   }
 
