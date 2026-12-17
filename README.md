@@ -21,6 +21,8 @@ Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device o
 
 Press Esc, select Free Roam or Drift and choose one of six starts on the original 24 km alpine road. The road restarts at Lago di Sera when you reach Punta Stella. Solo traffic follows your settings. Private drives use the original two-car road simulation without AI traffic.
 
+On open stretches the pass eases its bends by up to 8 m sideways so the car can hold a line; no bend is tighter than before, and bridges, tunnels, villages and the Lago di Sera start keep their surveyed alignment.
+
 Drift uses tighter linked bends across all six alpine sections in solo and private drives. Bridges, tunnels and village streets keep their original alignment. Leaving Drift restores the standard pass.
 
 Drift awards points for moving sideways with rear tyre slip. Link slides within 1.1 seconds to keep building a multiplier up to 5x. A collision or recovery breaks the chain. Starting a new section from the menu resets the score.
@@ -35,7 +37,7 @@ Run the tests with `node --test district.test.js`. To exercise the Python server
 
 From the Lago di Sera start in Free Roam, slow down for the four-way junction 88 metres ahead. Turn left across Ponte del Lago to reach Via Marina, or turn right through Galleria Est to reach Corso Alto. The two areas add about 10 km of roads, with cross streets and outer loops. Follow the turquoise roads on the minimap. Cruise works on the pass, and you steer manually on the side roads.
 
-Choose Free Roam and open Bypasses to start at the junction approach, Via Marina or Corso Alto. Farther up the pass there are 29 bypass locations with 40 side roads and 45 links across the dividers. Private Free Roam uses the same roads. Both players should refresh after updating the game.
+Choose Free Roam and open Bypasses to start at the junction approach, Via Marina or Corso Alto. Farther up the pass there are 29 bypasses. Each is a single side road that forks off and rejoins the main road, so a fork never offers more than two ways; the HUD names the side and confirms the main road continues ahead. Private Free Roam uses the same roads. Both players should refresh after updating the game.
 
 Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. Some branches are scenic alternatives and take longer.
 

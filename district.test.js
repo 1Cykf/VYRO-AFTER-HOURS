@@ -95,7 +95,8 @@ import {readings} from "./assets/condition.js";
 
 test("all bypasses split and merge with clearance for a vehicle on either road",()=>{
   assert.equal(cuts.length,29);
-  assert.equal(cuts.filter(c=>c.other).length,11);
+  // One side road per bypass: never more than two ways at a fork.
+  assert.equal(cuts.filter(c=>c.other).length,0);
   let end=0;
   for(const cut of cuts){
     const [a,b,peak]=cut;
@@ -105,7 +106,7 @@ test("all bypasses split and merge with clearance for a vehicle on either road",
     assert.equal(forkHint({d:a-32,l:0}).distance,32);
     for(let d=a;d<=b;d+=.5){
       const x=offset(d),s=Math.sign(peak);
-      assert.ok(Math.abs(offset(d+.5)-x)<(cut.other ? .14 : .23));
+      assert.ok(Math.abs(offset(d+.5)-x)<.23);
       assert.equal(localLane(d,x),0);
       for(const l of [s*1.6,x+s*1.6,x-s*1.6]){
         const barrier=boundary(d,l);
@@ -129,12 +130,11 @@ test("car diagram separates engine, body, brake fade and all four tyre readings"
 
 import {stepOut,walk,insideCar} from "./assets/on-foot.js";
 
-const roads=cuts.flatMap(c=>c.other?[c,c.other]:[c]);
+const roads=cuts;
 const hull=[[-2.4,-1],[-2.4,1],[2.4,-1],[2.4,1],[0,1],[0,-1]];
 const straight=()=>0;
-test("drivable forks, transverse links and solid divider ends in both directions",()=>{
-  assert.equal(roads.length,40);
-  assert.equal(roads.flatMap(r=>r.links).length,45);
+test("drivable two-way forks and solid divider ends in both directions",()=>{
+  assert.equal(roads.length,29);
   for(const route of roads){
     const [a,b,peak]=route;
     const side=Math.sign(peak);
@@ -148,15 +148,8 @@ test("drivable forks, transverse links and solid divider ends in both directions
         assert.equal(roadContact({d,l,yaw:turn},hull,straight,straight),undefined);
       }
     }
-    for(const d of route.links){
-      for(let l=0;Math.abs(l)<=Math.abs(offset(d,route));l+=side*.25){
-        assert.equal(offRoad(d,l,1.2),false);
-        assert.ok(Math.abs(localLane(d,l))<=6);
-        for(const yaw of [Math.PI/2,-Math.PI/2]){
-          assert.equal(roadContact({d,l,yaw},hull,straight,straight),undefined);
-        }
-      }
-    }
+    // A divider, once it starts, runs unbroken until the merge.
+    assert.ok(route.islands.length<=1);
     for(const [start,end] of route.islands){
       const d=(start+end)/2,l=offset(d,route)/2;
       assert.ok(offRoad(d,l));
@@ -186,9 +179,9 @@ test("every road triangle connects adjacent survey rows even at a crossing",()=>
   const metal={geometry:{attributes:{position:{count:0}},setAttribute(){}}};
   const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
     chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
-  assert.equal(groups.length,40);
+  assert.equal(groups.length,29);
   update({d:840,run:{mode:1}});
-  assert.ok(groups.filter(g=>g.visible).length>=2);
+  assert.equal(groups.filter(g=>g.visible).length,1);
   update({d:840,run:{mode:2}});
   assert.ok(groups.every(g=>!g.visible));
   assert.equal(game.u.openCuts.value,0);
@@ -338,5 +331,38 @@ test("Drift adds linked bends in all six sections and restores the pass exactly"
       }
     }
     assert.deepEqual(roadTables,baseline);
+  `);
+});
+
+test("the pass eases its bends but keeps bridges, tunnels and villages in place",()=>{
+  runGame(`
+    const eased=[e0,i0,Vs].map(row=>row.slice()),scale=roadScale.slice();
+    tb();
+    const fixedAt=d=>passFixed.some(([a,b])=>d>=a&&d<=b);
+    const radius=(X,Z,i)=>{
+      const ux=X[i]-X[i-3],uz=Z[i]-Z[i-3],vx=X[i+3]-X[i],vz=Z[i+3]-Z[i];
+      return Math.hypot(ux,uz)*Math.hypot(vx,vz)*Math.hypot(ux+vx,uz+vz)/(2*Math.abs(ux*vz-uz*vx));
+    };
+    let before=0,after=0,oldMin=Infinity,newMin=Infinity;
+    for(let d=0;d<Nt;d++){
+      const i=d+Oa;
+      if(fixedAt(d)){
+        // tb() restarts from the recentred origin, so allow rounding.
+        assert.ok(Math.abs(eased[0][i]-e0[i])<1e-9&&Math.abs(eased[1][i]-i0[i])<1e-9,"moved at "+d);
+        assert.equal(eased[2][i],Vs[i],"heading "+d);
+        continue;
+      }
+      const old=radius(e0,i0,i),now=radius(eased[0],eased[1],i);
+      if(old<90)before++;
+      if(now<90)after++;
+      oldMin=Math.min(oldMin,old);newMin=Math.min(newMin,now);
+      // Stays within the corridor that terrain, rails and scenery follow.
+      let near=Infinity;
+      for(let j=i-12;j<=i+12;j++)near=Math.min(near,Math.hypot(eased[0][i]-e0[j],eased[1][i]-i0[j]));
+      assert.ok(near<8.1,"moved "+near.toFixed(2)+" m at "+d);
+      assert.ok(scale[i]>.95&&scale[i]<=1);
+    }
+    assert.ok(after<before*.65,"tight bends "+before+" -> "+after);
+    assert.ok(newMin>=oldMin-1e-6,"tightest bend "+oldMin+" -> "+newMin);
   `);
 });

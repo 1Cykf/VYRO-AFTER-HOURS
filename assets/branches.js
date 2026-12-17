@@ -20,28 +20,17 @@ const ledges=[
 export const cuts=[...viaducts,...ledges].sort((a,b)=>a[0]-b[0]);
 const edge=4.585,divider=10;
 const routes=[];
+// Every bypass is a single side road: one fork, one merge and nothing in
+// between, so the driver only ever chooses between two ways. The main road
+// keeps going straight through each fork.
 for(const cut of cuts){
-  const [a,b,peak]=cut;
-  const crossing=viaducts.includes(cut);
-  // The original viaduct forks stay in place. Add the other carriageway
-  // over open water with transverse links between the three alignments.
-  const other=crossing?[a,b,-Math.sign(peak)*Math.min(28,Math.round((b-a)*.115))]:null;
-  cut.other=other;
-  for(const route of other?[cut,other]:[cut]){
-    const len=b-a;
-    route.ramp=route===cut&&crossing?len/2:Math.min(len/2,96);
-    route.links=[];
-    const count=Math.max(1,1+Math.floor((len-170)/130));
-    for(let i=0;i<count;i++){
-      const mid=2*Math.round((a+len/2+(i-(count-1)/2)*116)/2);
-      if(Math.abs(offset(mid,route))>12)route.links.push(mid);
-    }
-    routes.push(route);
-  }
+  const [a,b]=cut,len=b-a;
+  cut.other=null;
+  cut.ramp=viaducts.includes(cut)?len/2:Math.min(len/2,96);
+  routes.push(cut);
 }
 export function branchAt(d,l=0){
-  const cut=cuts.find(([a,b])=>d>=a&&d<=b);
-  return cut?.other&&l*cut[2]<0?cut.other:cut;
+  return cuts.find(([a,b])=>d>=a&&d<=b);
 }
 export function offset(d,cut=branchAt(d)){
   if(!cut||d<=cut[0]||d>=cut[1])return 0;
@@ -52,20 +41,11 @@ export function laneCenter(d,l){
   const x=offset(d,branchAt(d,l));
   return Math.abs(l-x)<Math.abs(l)?x:0;
 }
-function linkDistance(cut,d){
-  let dist=Infinity;
-  for(const at of cut.links)dist=Math.min(dist,Math.abs(d-at));
-  return dist;
-}
 export function localLane(d,l){
   if(across(d,l))return surfaceDistance(d,l);
   const cut=branchAt(d,l);
   if(!cut||cut[2]*l<=0)return l;
   const shift=offset(d,cut);
-  if(Math.abs(l)>edge&&Math.abs(l)<Math.abs(shift)-edge){
-    const dist=linkDistance(cut,d);
-    if(dist<8)return dist*.55;
-  }
   return Math.abs(l-shift)<Math.abs(l)?l-shift:l;
 }
 
@@ -74,7 +54,7 @@ for(const cut of routes){
   cut.islands=[];
   let island;
   for(let d=cut[0];d<=cut[1];d+=2){
-    if(Math.abs(offset(d,cut))>=divider&&linkDistance(cut,d)>=8){
+    if(Math.abs(offset(d,cut))>=divider){
       if(!island){island=[d,d];cut.islands.push(island)}
       island[1]=d;
     }else island=null;
@@ -139,9 +119,6 @@ export function drawCuts(ctx,d,project){
     if(cut[0]>d+540||cut[1]<d-220)continue;
     ctx.beginPath();
     for(let s=cut[0];s<=cut[1];s+=2)ctx.lineTo(...project(s,offset(s,cut)));
-    for(const s of cut.links){
-      ctx.moveTo(...project(s,0));ctx.lineTo(...project(s,offset(s,cut)));
-    }
     ctx.lineWidth=4.2;ctx.strokeStyle="#15232b";ctx.stroke();
     ctx.lineWidth=2.45;ctx.strokeStyle="#79e2da";ctx.stroke();
   }
@@ -150,14 +127,12 @@ export function forkHint(car){
   if(across(car.d,car.l)||car.d<=junction+8)return crossHint(car);
   const cut=cuts.find(([a,b])=>car.d>=a-200&&car.d<b);
   if(!cut)return null;
-  const [a,b,side]=cut,road=branchAt(car.d,car.l)||cut;
-  const dir=cut.other?"Left / right":side<0?"Left":"Right";
-  if(car.d<a)return {label:dir+" fork",distance:a-car.d};
-  const separated=Math.abs(offset(car.d,road))>=divider;
-  const next=road.links.find(station=>station>car.d+2);
-  if(!separated&&car.d<(a+b)/2)return {label:dir+" fork",distance:Math.max(0,(road.islands[0]?.[0]??(a+b)/2)-car.d)};
-  if(next)return {label:separated&&laneCenter(car.d,car.l)?"Main road":dir+" turn",distance:next-car.d};
-  return {label:"Merge",distance:b-car.d};
+  const [a,b,side]=cut;
+  const dir=side<0?"left":"right";
+  if(car.d<a)return {label:"Bypass "+dir+" · main ahead",distance:a-car.d};
+  const separated=Math.abs(offset(car.d,cut))>=divider;
+  if(!separated&&car.d<(a+b)/2)return {label:"Bypass "+dir+" · main ahead",distance:Math.max(0,(cut.islands[0]?.[0]??(a+b)/2)-car.d)};
+  return {label:laneCenter(car.d,car.l)?"Bypass rejoins":"Merge",distance:b-car.d};
 }
 
 // Cache by streamed vegetation batch. The original records stay untouched

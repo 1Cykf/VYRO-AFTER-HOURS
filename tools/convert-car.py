@@ -35,17 +35,21 @@ SRC = os.environ.get("CAR_SOURCES", os.path.join(ROOT, "tools", "sources"))
 PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, TYRE = 0, 1, 2, 3, 4, 5, 6
 RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, BLUE, AMBER = 7, 8, 9, 10, 11, 12, 13
 INTERIOR, RIM, CALIPER, DISC = 14, 15, 16, 17
+TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY = 18, 19, 20, 21
 
 # Per-car settings. "rules" are tried in order against "material|node name";
 # the first match decides. Special values:
 #   "lamp"  front half -> headlamp, rear half -> tail lamp
 #   "wheel" part of a road wheel, split into tyre and rim by radius
 #   "auto"  decide from the sampled texture colour and metalness
+#   "trim"  cabin parts: black, charcoal, grey or tan trim, brushed metal and
+#           coloured accents, from the sampled texture colour
 #   None    drop the triangles
 CARS = {
     "ram-trx": {
         "src": "ram/FINAL_MODEL_L.fbx",
         "front": "+z", "wheelbase": 3.685, "rim": 0.58,
+        "retag": [(r"InteriorA_Material", lambda P: (P[:, 1] > 1.84) & (np.abs(P[:, 0]) < 0.8) & (P[:, 2] > -1.25) & (P[:, 2] < 0.95), TRIM_GREY)],
         "rules": [
             (r"Wheel", "wheel"),
             (r"Calliper", CALIPER),
@@ -54,7 +58,9 @@ CARS = {
             (r"RED_GLASS", TAIL),
             (r"ORANGE_GLASS", AMBER),
             (r"LightA_Material", "lamp"),
-            (r"Interior|SeatBelt|InteriorTilling", INTERIOR),
+            (r"InteriorTilling", TRIM_GREY),
+            (r"SeatBelt", TRIM_BLACK),
+            (r"Interior", INTERIOR),
             (r"Engine", MATTE_BLACK),
             (r"Badge|ManufacturerPlate", CHROME),
             (r"Carbon", GLOSS_BLACK),
@@ -73,7 +79,11 @@ CARS = {
             (r"^Window\||^Light_glass\|", GLASS),
             (r"^Light\|", "lamp"),
             (r"^Raptordummy_material", AMBER),
-            (r"^(Int_T|Leather_Int|costuras|Metal_Int|INT_Plastic|RaptorINT_cloth|Cabin_C|Dashb|Caarbon)\|", INTERIOR),
+            (r"^Leather_Int\|", INTERIOR),
+            (r"^INT_Plastic\|", TRIM_BLACK),
+            (r"^RaptorINT_cloth\|", TRIM_GREY),
+            (r"^Caarbon\|", GLOSS_BLACK),
+            (r"^(Int_T|costuras|Metal_Int|Cabin_C|Dashb)\|", "trim"),
             (r"^mirror\|", CHROME),
             (r"^Exhaust\|", METAL),
             (r"^(RaptorENG|RaptorMETAL_ENG|Raptorcaalb)", MATTE_BLACK),
@@ -82,11 +92,56 @@ CARS = {
             (r".", "auto"),
         ],
     },
+    "aventador-svj": {
+        "src": "svj/source/blancx415cc4545c svj.glb",
+        "front": "-z", "wheelbase": 2.70, "rim": 0.80, "budget": (240000, 20000),
+        # source-space hubs (z, y, radius): any part wholly inside one, off the centre line, is wheel
+        "wheel_hubs": [(-1.24, -0.315, 0.40), (1.775, -0.26, 0.42)],
+        "zones": [
+            # Y-shaped LED daytime lights and projectors inside each headlamp
+            {"c": (0.62, 0.56, -1.93), "r": 0.2, "mirror": True,
+             "mat": r"^(emc180_DASHBOARD\.003_0_(2|3|4)|tire_pirelli_pzerocorsa_d\.003_(9_18|27))\|", "tag": HEADLAMP},
+        ],
+        # the open-bay rear has no lamps of its own: a Y-shaped LED on each corner
+        "rear_strips": [{"line": [(0.62, 0.79), (0.78, 0.79), (0.9, 0.85)], "w": 0.026},
+                        {"line": [(0.78, 0.79), (0.9, 0.73)], "w": 0.026}],
+        "rules": [
+            (r"/Plane\|", None),
+            (r"/Object_(302|306|314|318)\|", DISC),
+            (r"/Object_(304|310|316|320)\|", CALIPER),
+            (r"^(Material\.010|Material\.001|Material\.011|tire_pirelli_pzerocorsa_d\.003_9_31)\|", PAINT),
+            (r"^Material\.(131|012|016)\|", GLOSS_BLACK),
+            (r"^Material\.(017|250)\|", RED_LENS),
+            (r"^tire_pirelli_pzerocorsa_d\.003_65_[012]\|", INTERIOR),
+            (r".", "auto"),
+        ],
+    },
+    "wrangler": {
+        "src": "jeep/source/FIANL_MODEL.fbx",
+        "front": "+z", "wheelbase": 2.946, "rim": 0.62,
+        "rules": [
+            (r"caliper", CALIPER),
+            (r"Wheel(FL|FR|BL|BR)", "wheel"),
+            (r"^CarPaaint\|", PAINT),
+            (r"^C2\|", GLOSS_BLACK),
+            (r"^(CP|extra|Under)\|", MATTE_BLACK),
+            (r"^interior\|", TRIM_BLACK),
+            (r"^glass\|", GLASS),
+            (r"lights_brakes", BRAKE),
+            (r"position_back", TAIL),
+            (r"lights_reverse", HEADLAMP),
+            (r"^glows\|", "lamp"),
+            (r"^plate\|", CREAM),
+            (r"^trans_Badges\|", CHROME),
+            (r".", MATTE_BLACK),
+        ],
+    },
     "g700": {
         "src": "g700/G701.glb",
         "front": "+z", "wheelbase": 2.89, "rim": 0.66, "budget": (300000, 26000),
         "wheel_parts": r"^monoblock_m_",
         "front_red": GLOSS_BLACK,
+        "retag": [(r"^plastic5_1\.", lambda P: (P[:, 1] > 1.8) & (np.abs(P[:, 0]) < 0.78) & (P[:, 2] > -0.95) & (P[:, 2] < 1.9), TRIM_GREY)],
         "badges": [{"c": (-0.007, 0.988, -2.383), "r": 0.097}],
         "zones": [
             # round Multibeam headlamps: LED ring, dark housing, projector in the middle
@@ -113,10 +168,33 @@ CARS = {
             (r"^m_carbon_a", GLOSS_BLACK),
             (r"^door_handles_0\.", GLOSS_BLACK),
             (r"^(ExtWindowsGlass|IntWindows)", GLASS),
+            # cabin: navy leather seats, charcoal doors and console, black pillars, grey headliner
+            (r"^ptn_leather_016", TRIM_NAVY),
+            (r"^plastic5_(2|17)\.", INTERIOR),
+            (r"^plastic5_(1|12)\.", TRIM_BLACK),
             (r".", "auto"),
         ],
     },
 }
+
+
+def classify_trim(rgba, metal):
+    """Cabin trim tag from an sRGB albedo: the shades a real interior is made of."""
+    r, g, b = rgba[:, 0], rgba[:, 1], rgba[:, 2]
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    out = np.full(len(r), TRIM_BLACK)
+    out[lum >= 0.06] = INTERIOR
+    out[lum >= 0.16] = TRIM_GREY
+    warm = (sat > 0.18) & (r > b * 1.25) & (lum >= 0.16)
+    out[warm] = TRIM_TAN
+    out[(lum >= 0.35) & (sat < 0.15)] = METAL
+    out[(lum >= 0.35) & (sat < 0.15) & (metal > 0.5)] = CHROME
+    out[(sat > 0.45) & (r > g * 2.2) & (r > b * 2.2) & (r > 0.2)] = RED_LENS
+    out[(sat > 0.45) & (r > 0.4) & (g > r * 0.35) & (g < r * 0.8) & (b < g * 0.6)] = AMBER
+    out[(sat > 0.35) & (b > r * 1.4) & (b > 0.1)] = TRIM_NAVY
+    return out
 
 
 def classify_colour(rgba, metal, rough):
@@ -145,7 +223,7 @@ class COARSE:
     def get_scale(tags, P, N):
         m = np.ones(len(tags))
         m[tags == TYRE] = 2.6
-        m[np.isin(tags, (INTERIOR, BLUE, CREAM))] = 2.2
+        m[np.isin(tags, (INTERIOR, BLUE, CREAM, TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY))] = 2.2
         if N is not None:
             m[(P[:, 1] < 0.42) & (N[:, 1] < -0.3)] = 3.0
         m[np.isin(tags, (HEADLAMP, TAIL, BRAKE, AMBER, CHROME, RED_LENS))] = 0.6
@@ -244,6 +322,12 @@ def convert(name, cfg, outdir):
                 break
         if action is None:
             continue
+        if action == "auto" and cfg.get("wheel_hubs") and np.abs(p["pos"][:, 0]).min() > 0.55:
+            q = p["pos"]
+            for hz, hy, hr in cfg["wheel_hubs"]:
+                if np.hypot(q[:, 2] - hz, q[:, 1] - hy).max() < hr + 0.02:
+                    action = "wheel"
+                    break
         used = np.unique(p["tri"])
         if len(used) < len(p["pos"]):
             remap = np.full(len(p["pos"]), -1); remap[used] = np.arange(len(used))
@@ -260,6 +344,10 @@ def convert(name, cfg, outdir):
                 tags = np.full(n, GLASS)
             else:
                 tags = classify_colour(rgba, p.get("metal", 0.0), p.get("rough", 0.5))
+        elif action == "trim":
+            tags = classify_trim(p.get("rgba", np.full((n, 4), 0.05)), p.get("metal", 0.0))
+            if os.environ.get("CAR_TRIM"):
+                print(f"trim {label[:44]:44s} n={n:6d} rgba={'rgba' in p} " + " ".join(f"{t}:{c}" for t, c in zip(*np.unique(tags, return_counts=True))))
         elif isinstance(action, int):
             tags = np.full(n, action)
         else:
@@ -290,13 +378,19 @@ def convert(name, cfg, outdir):
     # Wheels: split into four corners and measure each hub from its tyre.
     wv = WHEEL.copy()
     tyre = wv & np.isin(TAG, (TYRE, -1))
-    quad = (P[:, 0] > 0).astype(int) * 2 + (P[:, 2] > np.median(P[tyre, 2])).astype(int)
+    quad = (P[:, 0] > 0).astype(int) * 2 + (P[:, 2] > (P[tyre, 2].min() + P[tyre, 2].max()) / 2).astype(int)
     hub = {}
     for qd in range(4):
         sel = wv & (quad == qd)
         t = P[tyre & (quad == qd)]
         lo, hi = np.percentile(t, 0.2, axis=0), np.percentile(t, 99.8, axis=0)
         hub[qd] = (lo + hi) / 2, (hi[1] - lo[1]) / 2, sel
+    if os.environ.get("CAR_HUBS"):
+        for q in range(4):
+            print("hub", q, np.round(hub[q][0], 3), round(float(hub[q][1]), 3), int(hub[q][2].sum()))
+        for li in np.unique(LAB[wv]):
+            q = P[wv & (LAB == li)]
+            print("  wheel part", labels[li][-40:], len(q), q.min(0).round(2), q.max(0).round(2))
     zs = sorted([hub[q][0][2] for q in range(4)])
     wb_src = (zs[2] + zs[3]) / 2 - (zs[0] + zs[1]) / 2
     if os.environ.get('CAR_DEBUG'):
@@ -330,6 +424,12 @@ def convert(name, cfg, outdir):
             print(f"{labels[li][:48]:48s} n={m.sum():5d} tag={np.bincount(TAG[m]+2).argmax()-2:3d} "
                   f"x {q[:,0].min():.3f}..{q[:,0].max():.3f} y {q[:,1].min():.3f}..{q[:,1].max():.3f} z {q[:,2].min():.3f}..{q[:,2].max():.3f} radial {np.hypot(q[:,0]-x,q[:,1]-y).min():.3f}..{np.hypot(q[:,0]-x,q[:,1]-y).max():.3f}")
         raise SystemExit
+    # Retag: one source material where a test on game-space position passes
+    # (a headliner above a height, say). Runs before the zones.
+    for rx, test, tag in cfg.get("retag", []):
+        rx = re.compile(rx)
+        hit = np.array([bool(rx.search(l)) for l in labels])[LAB]
+        TAG[hit & test(P)] = tag
     # Zones: re-tag one source material inside a sphere, optionally only within
     # a radial band around the z axis through the centre (round lamps, badges).
     for zn in cfg.get("zones", []):
@@ -345,6 +445,21 @@ def convert(name, cfg, outdir):
     if (TAG == DROP).any():
         T = T[~(TAG[T] == DROP).any(1)]
         TAG[TAG == DROP] = GLOSS_BLACK
+    # A triangle whose corners carry different tags would blend through the
+    # tags in between in the shader (14 -> 18 passes the caliper red), so
+    # give each mixed triangle its own corners with its majority tag.
+    tt = TAG[T]
+    mixed = np.where((tt != tt[:, :1]).any(1))[0]
+    if len(mixed):
+        major = np.where(tt[mixed, 1] == tt[mixed, 2], tt[mixed, 1], tt[mixed, 0])
+        old = T[mixed].ravel()
+        new = np.arange(len(P), len(P) + len(old))
+        P = np.concatenate([P, P[old]]); N = np.concatenate([N, N[old]])
+        WHEEL = np.concatenate([WHEEL, WHEEL[old]]); LAB = np.concatenate([LAB, LAB[old]])
+        TAG = np.concatenate([TAG, np.repeat(major, 3)])
+        T = T.copy(); T[mixed] = new.reshape(-1, 3)
+        hub = {q: (c, r, np.concatenate([sel, sel[old]])) for q, (c, r, sel) in hub.items()}
+        body = np.concatenate([body, body[old]])
 
     # Wheel geometry: front-right wheel (x>0, z<0) becomes the template.
     fr = [q for q in hub if hub[q][0][0] > 0 and hub[q][0][2] < 0][0]
@@ -400,6 +515,37 @@ def convert(name, cfg, outdir):
         WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
         T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
         tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
+
+    # Lamp strips the source lacks: polylines in game space (x, y) on the rear face,
+    # mirrored left and right, laid just proud of the rearmost body surface there.
+    for st in cfg.get("rear_strips", []):
+        hw = st["w"] / 2
+        surf = body & (TAG != GLASS) & (P[:, 2] > 0.5)
+        def depth(x, y):
+            Q = P[:len(surf)]
+            m = surf & (np.abs(Q[:, 0] - x) < 0.035) & (np.abs(Q[:, 1] - y) < 0.03)
+            return float(Q[m, 2].max()) + 0.008 if m.any() else None
+        for sx in (1, -1):
+            pts, tris = [], []
+            line = [(sx * x, y) for x, y in st["line"]]
+            for (x0, y0), (x1, y1) in zip(line[:-1], line[1:]):
+                d = np.array([x1 - x0, y1 - y0]); n2 = np.array([-d[1], d[0]]) / (np.linalg.norm(d) + 1e-9) * hw
+                corners = [(x0 - n2[0], y0 - n2[1]), (x0 + n2[0], y0 + n2[1]), (x1 + n2[0], y1 + n2[1]), (x1 - n2[0], y1 - n2[1])]
+                zs = [depth(cx, cy) for cx, cy in corners]
+                if None in zs:
+                    continue
+                b0 = len(pts)
+                pts.extend([(cx, cy, cz) for (cx, cy), cz in zip(corners, zs)])
+                tris.extend([(b0, b0 + 2, b0 + 1), (b0, b0 + 3, b0 + 2)] if sx * d[0] >= 0 else [(b0, b0 + 1, b0 + 2), (b0, b0 + 2, b0 + 3)])
+            if not pts:
+                continue
+            n0 = len(P)
+            P = np.vstack([P, np.array(pts)]); N = np.vstack([N, np.tile([0.0, 0.0, 1.0], (len(pts), 1))])
+            TAG = np.concatenate([TAG, np.full(len(pts), st.get("tag", TAIL))])
+            body = np.concatenate([body, np.ones(len(pts), bool)])
+            WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
+            T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
+            tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
 
     def build(budget_body, budget_wheel, nbins):
         b = reduce_to(P, N, T[tri_b], TAG, budget_body, nbins=nbins)

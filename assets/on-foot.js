@@ -1,4 +1,4 @@
-import {offRoad} from "./branches.js";
+import {offRoad} from "./branches.js?v=2";
 const {abs,sin,cos,hypot,PI}=Math;
 export function insideCar(x,z,car){
   const dx=x-car.x,dz=z-car.z;
