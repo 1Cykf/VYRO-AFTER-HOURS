@@ -10,27 +10,28 @@
 // floor, this steps the Quality setting down one level and says so.
 
 const LABELS=["Auto","Low","Medium","High","X-High","Ultra"];
-const NEXT={5:4,4:3,3:2,2:1,0:1};    // Auto and Medium both fall back to Low
-const WINDOW=4000,COOLDOWN=9000;
+const NEXT={5:4,4:3,3:2,2:1,0:2};    // Auto steps down gracefully to Medium first
+const WINDOW=3600,COOLDOWN=9000;
 
 export function installPerfGuard(app){
-  let frames=[],last=0,quietUntil=performance.now()+COOLDOWN;
+  let frames=[],total=0,last=0,quietUntil=performance.now()+COOLDOWN;
   function frame(now){
     requestAnimationFrame(frame);
     const dt=last?now-last:0;last=now;
     const s=app.state;
     const driving=app.ready&&!app.lost&&!app.saving&&!document.hidden&&!app.menu.page&&!app.district&&!app.still&&s.started&&!s.parked;
-    if(!driving||dt<=0||dt>400){frames.length=0;return}
+    if(!driving||dt<=0||dt>160){frames.length=0;total=0;return}
     frames.push(dt);
-    let total=0;for(const f of frames)total+=f;
+    total+=dt;
     if(total<WINDOW)return;
+    total=0;
+    if(now<quietUntil||!app.prefs.dynamic){frames.length=0;return}
     const sorted=[...frames].sort((a,b)=>a-b);
     const median=sorted[sorted.length>>1];
-    const slow=frames.filter(f=>f>33.5).length/frames.length;
+    const target=1000/(app.effectiveRate?.()||app.plan?.rate||60);
+    const slow=frames.filter(f=>f>Math.max(target*2.1,36)).length/frames.length;
     frames.length=0;
-    if(now<quietUntil||!app.prefs.dynamic)return;
-    const target=1000/((app.plan?.rate)||60);
-    const struggling=median>target*1.3||slow>.12;
+    const struggling=median>Math.max(target*1.35,22)||slow>.18;
     const atFloor=!app.plan||app.autoScale<=app.plan.floor+.02;
     const next=NEXT[app.prefs.quality];
     if(!struggling||!atFloor||next==null)return;

@@ -1,0 +1,43 @@
+:is(#driverPanel,#tourPanel){background:#101719;color:#f5f5ef;border:1px solid #ffffff32;border-radius:20px;box-shadow:0 24px 100px #000a;padding:clamp(14px,3vw,28px);width:min(610px,94vw);max-height:92dvh;margin:auto;font:500 15px/1.35 system-ui;box-sizing:border-box}
+:is(#driverPanel,#tourPanel)[open]{display:flex;flex-direction:column;gap:14px}
+:is(#driverPanel,#tourPanel)::backdrop{background:#050909ba;backdrop-filter:blur(7px)}
+:is(#driverPanel,#tourPanel) :is(header,footer,label,nav,.driverRows>label>div){display:flex;align-items:center;justify-content:space-between;gap:8px}
+:is(#driverPanel,#tourPanel) h2{font-size:clamp(22px,4vw,31px);letter-spacing:-1px;margin:4px 0}
+:is(#driverPanel,#tourPanel) small{color:#ffca59;font-weight:750;letter-spacing:2px;font-size:10px}
+:is(#driverPanel,#tourPanel) button,.driverLink{font:inherit;color:#eef1ee;background:#273134;border:1px solid #ffffff20;border-radius:9px;padding:9px 14px;cursor:pointer}
+:is(#driverPanel,#tourPanel) button:hover,.driverLink:hover{background:#425155}
+:is(#driverPanel,#tourPanel) button[aria-pressed=true]{color:#ffda81;background:#3a3221;border-color:#ecba5555}
+:is(#driverPanel,#tourPanel) :focus-visible,.driverLink:focus-visible{outline:2px solid #ffd06b;outline-offset:1px}
+:is(#driverPanel,#tourPanel) nav button{flex:1;padding:10px 3px;font-size:clamp(11px,2.4vw,14px)}
+:is(#driverPanel,#tourPanel) .driverRows{overflow:auto;overscroll-behavior:contain;padding:2px 6px;scrollbar-color:#606d6f transparent}
+:is(#driverPanel,#tourPanel) label{padding:9px 0;border-bottom:1px solid #ffffff13;font-size:clamp(12px,2.5vw,15px)}
+:is(#driverPanel,#tourPanel) label button{min-width:96px;font-size:14px}
+:is(#driverPanel,#tourPanel) input{accent-color:#ffcb57;width:min(22vw,150px)}
+:is(#driverPanel,#tourPanel) output{width:42px;text-align:right;color:#ffda81}
+:is(#driverPanel,#tourPanel) footer{font-size:12px;color:#b9c6c6}
+:is(#driverPanel,#tourPanel) footer button{white-space:nowrap}
+:is(#driverPanel,#tourPanel) #driverDone{background:#ffd168;color:#181709;font-weight:700}
+.driverLink{padding:6px 10px;font-size:13px;margin:4px 0;color:#ffdb89}
+#driverStatus{position:fixed;pointer-events:none;z-index:11;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#0a100fd9;color:#ffcf67;font:bold 12px/1.3 system-ui;letter-spacing:1px;padding:7px 13px;border-radius:20px;white-space:pre}
+#driverStatus[hidden],#driverStatus:empty{display:none}
+@media(max-width:760px){#driverStatus{top:auto;bottom:22%;font-size:10px}}
+
+#tourPanel section{overflow:auto;overscroll-behavior:contain}
+#tourPanel label{min-height:44px;border-bottom:1px solid #ffffff18}
+#tourPanel label input{margin-left:auto}
+#tourPanel input[type=text]{background:#232d32;border:1px solid #fff3;color:white;border-radius:8px;padding:7px}
+#tourPanel output{min-width:60px}
+#tourPanel button:disabled{opacity:.4}
+#weatherFX{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#tourStatus{position:fixed;bottom:4%;left:50%;transform:translateX(-50%);background:#101719d9;border-radius:14px;color:#ffda81;font:600 12px system-ui;padding:8px 14px;pointer-events:none;z-index:11;white-space:pre}
+#tourStatus:empty{display:none}
+#overlay.garage [data-action^="car-"][aria-busy=true] .end::after{content:"Loading…";color:#ffca59;font-size:12px}
+#hud.tourCabin .condition{right:var(--edge);bottom:var(--bottom);width:clamp(80px,12vw,148px)}
+@media(max-width:760px){
+  #tourPanel[open]{gap:6px;padding:12px}
+  #tourPanel label{min-height:38px;font-size:13px}
+  #tourPanel input[type=range]{width:min(26vw,125px)}
+  #tourPanel nav button{font-size:12px;padding:6px}
+  #tourPanel footer{font-size:11px}
+}
+#cityHint{position:fixed;top:14%;left:50%;transform:translateX(-50%);z-index:13;color:#c7fff0;background:#091522de;border-radius:18px;font:600 13px system-ui;padding:9px 14px;pointer-events:none}

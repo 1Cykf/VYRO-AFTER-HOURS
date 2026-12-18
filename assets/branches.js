@@ -1,3 +1,4 @@
+import {extraWidth} from "./road-width.js";
 import {junction,mouths,across,crossHit,surfaceDistance,crossingContact,crossHint,drawNetwork} from "./crossroads.js";
 import {buildWorld} from "./long-roads.js";
 // The existing route uses survey distance d and signed lateral offset l in
@@ -77,7 +78,8 @@ export function boundary(d,l){
 function penetration(d,l,r=0){
   const cut=branchAt(d,l);
   const side=l<0?-1:1,q=Math.abs(l);
-  const w=cut&&cut[2]*l>0?Math.abs(offset(d,cut)):0;
+  if(!cut)return q+r>4.31+extraWidth(d)?[q+r-4.31-extraWidth(d),0,side]:undefined;
+  const w=cut[2]*l>0?Math.abs(offset(d,cut)):0;
   const slope=()=>Math.abs(offset(d+.5,cut))-Math.abs(offset(d-.5,cut));
   if(q+r>w+4.31)return [q+r-w-4.31,w?-slope():0,side];
   if(!w||q+r<4.31||q-r>w-4.31)return;

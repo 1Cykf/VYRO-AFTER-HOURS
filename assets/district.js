@@ -1,3 +1,5 @@
+import {wrapShader} from "./vinyl.js";
+import {city,stops} from './city.js?v=59';
 export const modes = ["Road", "Free Roam", "Drift", "Open street grid", "Open skid pad"];
 const {sin,cos,abs,hypot,exp}=Math;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -46,21 +48,23 @@ export function readFrame(raw,now,last){
 }
 
 const vertexShader=`
-varying vec3 P,N;
+varying vec3 P,N,localPoint;
 varying float M;
 attribute vec2 finish;
 void main(){
-  P=(modelMatrix*vec4(position,1.)).xyz;
+  localPoint=position;P=(modelMatrix*vec4(position,1.)).xyz;
   N=mat3(modelMatrix)*normal;
   M=finish.x;
   gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
 }`;
 const fragmentShader=`
-varying vec3 P,N;
+varying vec3 P,N,localPoint;
 varying float M;
-uniform vec3 paint;
+${wrapShader}
+uniform float vinyl,tint;
+uniform vec3 lamp,paint;
 uniform vec4 hubs;
-uniform float kind,brake;
+uniform float kind,brake,grid;
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,73.4)))*4375.3);}
 vec3 sky(vec3 d){
   float h=max(0.,d.y);
@@ -84,11 +88,15 @@ void main(){
     if(edge>96. && road>10.)c=vec3(.32,.30,.34);
     float line=stripe(road-8.,.11);
     float dash=stripe(road,.085)*step(1.9,mod(max(q.x,q.y),6.))*step(10.,max(q.x,q.y));
-    if(edge<87.){
+    if(edge<87. && grid<.5){
       float r=length(P.xz);
       line=stripe(r-63.,.16)+stripe(r-27.,.16);
       dash=stripe(length(vec2(abs(P.x)-32.,P.z))-31.,.15);
       c*=1.-.23*stripe(r-44.,1.8);
+    }
+    if(grid>.5 && abs(P.x)<8.){
+      line+=stripe(abs(P.x)-4.,.084)*step(2.,mod(P.z,6.));
+      dash=stripe(P.x,.11);
     }
     c+=.52*line+vec3(.88,.52,.12)*dash;
     if(edge>397.)c=vec3(.11,.19,.26)+sky(reflect(v,vec3(0.,1.,0.)))*.26;
@@ -108,10 +116,11 @@ void main(){
     vec3 env=sky(reflect(v,n));
     vec3 base=M<.5?paint:M==4.||M==5.||M==17.?vec3(.56):M==15.?vec3(.24):vec3(.073,.075,.094);
     c=base*(.53+.36*n.y+.26*max(0.,dot(n,normalize(vec3(1.,1.,-.5)))))+env*(.12+.57*f);
-    if(M==1.)c=env*.51;
+    if(M==0.)c=vinylPaint(c,localPoint,vinyl);
+    if(M==1.)c=env*.51*(1.-.85*tint);
     if(M==6.)c=base*(.81+.32*n.y);
     if(M==8.||M==9.)c=vec3(.74+.26*brake,.045,.02);
-    if(M==10.)c=vec3(.87,.96,1.);
+    if(M==10.)c=lamp;
     if(M==13.||M==16.)c=vec3(.94,.46,.09);
   }
   gl_FragColor=vec4(mix(c,min(sky(v),vec3(1.,.65,.52)),smoothstep(38.,490.,distance(P,cameraPosition))*.96),1.);
@@ -126,7 +135,8 @@ export function createDistrict(app,mode,T){
   const materials=[],geometries=[];
   function material(kind,color=new Color()){
     const mat=new Material({vertexShader,fragmentShader,side:DoubleSide,
-      uniforms:{kind:{value:kind},paint:{value:color},hubs:{value:hubs},brake:{value:0}}});
+      uniforms:{kind:{value:kind},grid:{value:drift?0:1},paint:{value:color},hubs:{value:hubs},brake:{value:0},
+        wrapInk:{value:new Color()},wrapLayout:{value:new Vector4()},vinyl:{value:0},tint:{value:0},lamp:{value:new Color(1,1,1)}}});
     materials.push(mat);return mat;
   }
   // Batch all facades into one mesh. Keep the horizon behind the district.
@@ -177,10 +187,19 @@ export function createDistrict(app,mode,T){
       root.add(wheel);wheels.push(wheel);
     }
     scene.add(root);
-    return {root,id:data.id,place(a){
+    let lastPaint;
+    return {root,id:data.id,place(a,style){
+      if(style){
+        const u=mat.uniforms,code=app.prefs.paints[data.id];
+        if(code!==lastPaint){u.paint.value.copy(paint(code));lastPaint=code}
+        u.wrapInk.value.set(style.ink);u.vinyl.value=style.vinyl;
+        u.wrapLayout.value.set(style.width/100,style.offset/100,Math.tan(style.slant*Math.PI/180),style.opacity/100);
+        u.tint.value=style.tint/100;u.lamp.value.set(style.lamp);
+        root.children[0].position.y=style.height*.001;
+      }
       root.position.set(a.x,.014,a.z);root.rotation.y=-a.yaw;
       mat.uniforms.brake.value=a.brake||0;
-      wheels.forEach((w,i)=>w.rotation.set(a.spin,i<2?-a.steer*.47:0,0,"YXZ"));
+      wheels.forEach((w,i)=>w.rotation.set(a.spin,i<2?-a.steer*.47:0,Math.sign(w.position.x)*(style?.camber||0)*Math.PI/180,"YZX"));
     }};
   }
   // Reuse a fixed ring of ground triangles for the two rear tyre tracks.
@@ -231,6 +250,10 @@ export function createDistrict(app,mode,T){
       ctx.fillRect(6+i*21,6,4,172);ctx.fillRect(6,6+i*21,172,4);
     }
     ctx.fillRect(71,71,42,42);
+    if(!drift){
+      ctx.fillStyle='#82ffda';ctx.font='bold 10px system-ui';
+      for(const [x,z,name] of stops)ctx.fillText(name[0],88+x*.34,95+z*.31);
+    }
     for(const a of [peer,p])if(a){
       ctx.save();ctx.translate(92+a.x*21/96,92+a.z*21/96);ctx.rotate(a.yaw);
       ctx.fillStyle=a===p?"#fcba6d":"#75efff";
@@ -254,13 +277,19 @@ export function createDistrict(app,mode,T){
       return true;
     };
   }
-  return {mode,reset(){previous=null;p={...spawn(pair?.seat),score:p.score}},
-    close(){closed=true;pause.remove();hud.remove();map.remove();for(const o of [...materials,...geometries])o.dispose()},
+  const town=drift?null:city(app,scene,T,materials,geometries);
+  return {mode,service(){town?.service(p)},reset(){previous=null;p={...spawn(pair?.seat),score:p.score}},
+    close(){town?.close();closed=true;pause.remove();hud.remove();map.remove();for(const o of [...materials,...geometries])o.dispose()},
     tick(input,elapsed){
       const paused=!!app.menu.page||app.duo.locked;
       pause.hidden=!!app.menu.page;hud.hidden=map.hidden=!!app.menu.page||!!app.hideHud;
       const dt=clamp(elapsed,0,.08);
       if(!paused){
+        const f=state.tour;
+        if(f?.fuel){
+          f.litres=Math.max(0,f.litres-dt*(.00032+abs(p.v)*(.000065+.00022*input.throttle)));
+          if(!f.litres)input={...input,throttle:0,brake:p.v>0?input.brake:0};
+        }
         for(let t=dt;t>0;t-=1/120)drive(p,input,Math.min(t,1/120),drift);
         trace();
         p.brake=Number(!!(input.brake||input.hand));
@@ -278,7 +307,8 @@ export function createDistrict(app,mode,T){
         if(local)scene.remove(local.root);
         local=car(game.data[state.carId],paint(app.prefs.paints[state.carId]));
       }
-      local.place(p);
+      local.place(p,state.tour?.car);
+      town?.tick(p,state.time,paused?0:dt,hud.hidden);
       hubs.set(p.x,p.z,peer?.x??999,peer?.z??999);
       const angle=p.yaw+Math.atan2(p.side,Math.max(6,p.v))*.48+(input.back?Math.PI:0)+input.look*1.4;
       const dist=[6.6,8,5.6,9,7][game.camIndex]||7;
@@ -292,7 +322,7 @@ export function createDistrict(app,mode,T){
       const points=drift?"   /   "+Math.floor(p.score)+" pts   ×"+Math.min(5,1+p.chain/3).toFixed(1):"";
       const other=pair?(app.duo.locked?"   /   "+document.getElementById("duoCount").textContent:
         !peer||app.duo.link.clock-last>2600?"   /   Connecting…":"   /   P"+(2-pair.seat)+"  "+(drift?pair.target.score+" pts":Math.round(hypot(p.x-peer.x,p.z-peer.z))+" m")):"";
-      hud.textContent=modes[mode]+"    /    "+Math.round(abs(p.v)*(app.prefs.imperial?2.237:3.6))+(app.prefs.imperial?" mph":" km/h")+points+other;
+      hud.textContent=modes[mode+2]+"    /    "+Math.round(abs(p.v)*(app.prefs.imperial?2.237:3.6))+(app.prefs.imperial?" mph":" km/h")+points+other;
       drawMap();
     }};
 }

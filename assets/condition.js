@@ -61,15 +61,15 @@ export function conditionPanel(root){
   const panel=document.createElement("aside");
   panel.className="condition";
   panel.setAttribute("aria-label","Vehicle condition");
-  panel.innerHTML=diagram+'<footer role="status"></footer><button type="button" data-do="recover"></button>';
+  panel.innerHTML=diagram;
   root.append(panel);
   const find=q=>panel.querySelector(q);
   const parts=[find(".shell"),find(".motor"),...panel.querySelectorAll(".wheel")];
-  const rotor=find(".rotors"),repair=find("button"),status=find("footer"),svg=find("svg");
+  const rotor=find(".rotors"),svg=find("svg");
   const tint=value=>value==="BURST"||value<40?"#ff7959":value<95?"#ffc562":"#bfe5da";
   let last="";
-  return (car,message,touch)=>{
-    const r=readings(car),key=JSON.stringify([car.carId,r,message,touch]);
+  return car=>{
+    const r=readings(car),key=JSON.stringify([car.carId,r]);
     if(key===last)return;
     last=key;
     const y=car.carId===4?31:car.carId===3||car.carId===0?128:105;
@@ -85,9 +85,5 @@ export function conditionPanel(root){
     rotor.style.fill=tint(r.brakes);
     panel.style.setProperty("--disc",tint(r.brakes));
     svg.setAttribute("aria-label",["Body","Engine",...wheels].map((label,i)=>label+" "+values[i]).join(", ")+", "+rotor.textContent);
-    status.textContent=message||(r.alignment?"Steering pull "+r.alignment.toFixed(1)+"\u00b0":"");
-    status.hidden=!status.textContent;
-    repair.hidden=!(car.wrecked||r.engine<100||r.body<100||r.alignment||r.tyres.some(v=>v!==100));
-    repair.textContent=touch?"Tap to repair":"R  /  Repair";
   };
 }

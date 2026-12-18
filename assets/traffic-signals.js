@@ -1,52 +1,44 @@
 // Indicators, hazard lights, headlight flashes and horns for AI traffic.
 // The planner in traffic-ai.js decides when; this file shows and plays them.
 
-const BLINK=1/1.5;           // indicators flash about 90 times a minute
 
-// Called for each visible traffic car every frame. Adds four amber lamps to
-// the model the first time, switches them with the car's signals and returns
-// the headlight level to use (raised while the driver flashes the lights).
-export function signalLamps(model,car,lampsOn,kit){
-  let lamps=model.userData.signalLamps;
-  if(!lamps){
-    lamps=model.userData.signalLamps=makeLamps(model,kit);
+// Lens centres in local metres, measured from the front and rear lamp
+// materials of each variant. The fragment shader lights the shell itself.
+const lenses=[
+  [[.87,1.10,-2.65],[.90,1.19,2.76]],
+  [[.84,1.18,-2.68],[.89,1.15,2.73]],
+  [[.70,1.19,-2.07],[.76,.83,2.06]],
+  [[.71,.63,-1.72],[.69,.69,2.03]],
+  [[.74,.55,-1.93],[.73,.71,2.08]],
+  [[.76,.60,-1.88],[.77,.73,1.96]],
+  [[.755,.65,-2.17],[.76,.83,2.19]],
+  [[.81,.79,-2.22],[.74,.87,2.29]],
+  [[.73,.67,-2.17],[.81,.78,2.13]],
+  [[.72,.54,-2.05],[.655,.727,2.05]],
+  [[.55,1.09,-2.10],[.76,1.16,2.07]],
+  [[.68,.97,-2.33],[.76,1.07,2.29]]
+];
+
+export function signalUniforms(variant,Vector4){
+  const [front,rear]=lenses[variant];
+  return {
+    signalFront:{value:new Vector4(...front,0)},
+    signalRear:{value:new Vector4(...rear,0)}
+  };
+}
+
+// W stores the left and right switches respectively. Reset both on reuse.
+export function signalLamps(model,car,lampsOn,time=performance.now()/1000){
+  const on=!car.remote&&(time*(car.blinkRate??90)/60)%1<.55;
+  const {signalFront,signalRear}=model.params;
+  if(signalFront){
+    signalFront.value.w=on&&(car.hazard||car.signal<0)?1:0;
+    signalRear.value.w=on&&(car.hazard||car.signal>0)?1:0;
   }
-  const t=performance.now()/1000;
-  const on=(t%BLINK)<BLINK*.55;
-  const left=!car.remote&&(car.hazard||car.signal<0)&&on;
-  const right=!car.remote&&(car.hazard||car.signal>0)&&on;
-  lamps[0].visible=lamps[2].visible=left;
-  lamps[1].visible=lamps[3].visible=right;
   if(car.remote||!(car.flashT>0))return lampsOn;
   // Two quick flashes of the main beam, like a driver pulling the stalk.
   const phase=(1.3-car.flashT)%.65;
   return phase<.18||(phase>.3&&phase<.46)?Math.max(1.6,lampsOn*1.8):lampsOn;
-}
-
-function makeLamps(model,{Mesh,Box,Basic}){
-  // Sit the lamps on the body's corners, using the shell's own outline.
-  const g=model.shell?.geometry;
-  if(g&&!g.boundingBox)g.computeBoundingBox();
-  const box=g?.boundingBox;
-  const d=model.data||{};
-  const half=box?box.max.x-.15:(d.offset??.8)+.13;
-  const rearZ=box?box.max.z-.015:(d.rear??1.3)+.95;
-  const frontZ=box?box.min.z+.015:(d.front??-1.25)-1.02;
-  const high=(d.radius??.33)*2+.2;
-  const geometry=new Box(.17,.075,.06);
-  const material=new Basic({color:0xffa21a,toneMapped:false});
-  const layer=model.shell?.layers?.mask;
-  const out=[];
-  // Order: front left, front right, rear left, rear right (car faces -z, right is +x).
-  for(const [x,z,y] of [[-half,frontZ,high-.12],[half,frontZ,high-.12],[-half,rearZ,high],[half,rearZ,high]]){
-    const m=new Mesh(geometry,material);
-    m.position.set(x,y,z);
-    m.visible=false;
-    if(layer!=null)m.layers.mask=layer;
-    model.add(m);
-    out.push(m);
-  }
-  return out;
 }
 
 // Plays a short car horn when a traffic driver honks.

@@ -321,7 +321,7 @@ test("Drift adds linked bends in all six sections and restores the pass exactly"
       selectDriftRoad(drift);
       const worker={postMessage({data}){this.result=data}};
       runInNewContext(roadWorkerSource(),{self:worker});
-      worker.onmessage({data:roadTables});
+      worker.onmessage({data:[roadTables,roadWidths]});
       for(const index of [0,1,80,236]){
         worker.onmessage({data:{kind:"road",index}});
         for(const {name,packet} of m7(index*de)){
@@ -364,5 +364,145 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
     }
     assert.ok(after<before*.65,"tight bends "+before+" -> "+after);
     assert.ok(newMin>=oldMin-1e-6,"tightest bend "+oldMin+" -> "+newMin);
+  `);
+});
+
+test("all nine vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["amg-gt3","aventador-svj","defender-130","g700","koenigsegg-one1","porsche911","ram-trx","raptor-r","wrangler"]){
+    for(const suffix of ["","-lite"]){
+      const file=readFileSync("models/"+name+suffix+".car");
+      const scale=file.readUInt32LE()===827479124?10000:12000;
+      let offset=28;
+      for(const wheel of [false,true]){
+        const count=file.readUInt32LE(offset),indices=file.readUInt32LE(offset+4);
+        offset+=8;
+        assert.ok(count>0&&indices>0&&indices%3===0);
+        if(wheel){
+          let radius=0;
+          for(let i=offset;i<offset+count*16;i+=16){
+            assert.ok(Math.abs(file.readInt16LE(i)/scale)<.24,name);
+            radius=Math.max(radius,Math.hypot(file.readInt16LE(i+2),file.readInt16LE(i+4))/scale);
+          }
+          assert.ok(Math.abs(radius-file.readFloatLE(8))<.017,name+suffix);
+        }
+        offset+=count*16;
+        for(let j=0;j<indices;j++,offset+=4)
+          if(file.readUInt32LE(offset)>=count)assert.fail(name+" invalid index");
+      }
+      assert.equal(offset,file.length);
+    }
+  }
+});
+
+test("road taper keeps tyres, walls, scenery and spawning traffic aligned",()=>{
+  runGame(`
+    for(const d of [0,58,88,130,400,740,1510,2200,4920,12000,22400]){
+      const w=profile.extra(d);
+      if([88,740,1510,2200].includes(d))assert.equal(w,0);
+      if(d===0||d===400){
+        const road=m7(d).find(({name})=>name==="road").packet.position;
+        const width=Math.hypot(road[18]-road[0],road[20]-road[2]);
+        assert.ok(Math.abs(width-15)<.001,"asphalt width "+width);
+      }
+      for(const sign of [-1,1]){
+        const npc=T0(()=>.5,d,sign);
+        assert.ok(Math.abs(npc.l*sign-2.033-w*.5)<.001);
+        assert.ok(Y2(d,sign)-Math.abs(npc.l)>2);
+        for(const x of [0,2,3.96,4.585,8,12,24,32]){
+          const l=x*sign;
+          assert.ok(Math.abs(profile.original(d,profile.lateral(d,l))-l)<1e-6);
+        }
+      }
+    }
+  `);
+});
+
+test("NPCs stay inside their lanes along the entire pass in both directions",()=>{
+  runGame(`
+    for(const sign of [1,-1]){
+      const npc=T0(()=>.4,sign===1?0:Nt,sign);
+      const state={traffic:[npc],time:0,d:-5000,l:0,vel:0,yaw:0};
+      for(let j=0;j<120000&&npc.d>=0&&npc.d<=Nt;j++){
+        state.time=j/60;
+        if(j%6===0)wR(state);
+        AR(npc,1/60);
+        const l=npc.l*sign;
+        if(!(l>1.2&&l+1.25<Y2(npc.d,sign)))
+          assert.fail("lane clearance at "+npc.d+" offset "+l);
+      }
+      assert.ok(sign===1?npc.d>Nt:npc.d<0);
+    }
+  `);
+});
+
+test("Aventador hood has no glass inlays and both LED assemblies survive simplification",()=>{
+  for(const suffix of ["","-lite"]){
+    const file=readFileSync("models/aventador-svj"+suffix+".car");
+    const sides=new Set();
+    for(let i=36;i<36+file.readUInt32LE(28)*16;i+=16){
+      const x=file.readInt16LE(i)/12000,y=file.readInt16LE(i+2)/12000,z=file.readInt16LE(i+4)/12000;
+      const material=file.readInt16LE(i+12);
+      if(z< -1.47&&Math.abs(x)<.53&&y>.48)assert.notEqual(material,1);
+      if(z>1.3&&y>.78&&Math.abs(x)>.84)assert.notEqual(material,7);
+      if(z< -1.7&&material===10)sides.add(Math.sign(x));
+    }
+    assert.equal(sides.size,2);
+  }
+});
+
+test("Aventador rear light strips remain visible from the chase camera at both detail levels",()=>{
+  for(const suffix of ["","-lite"]){
+    const data=readFileSync("models/aventador-svj"+suffix+".car");
+    const start=36+16*data.readUInt32LE(28);
+    const rear=[],lamps=[];
+    function vertex(offset){
+      const v=36+16*data.readUInt32LE(offset);
+      const x=data.readInt16LE(v)/12000,z=data.readInt16LE(v+4)/12000;
+      return [x,data.readInt16LE(v+2)/12000-.4*z,z,data.readInt16LE(v+12)];
+    }
+    for(let p=start;p<start+data.readUInt32LE(32)*4;p+=12){
+      const a=vertex(p);
+      if(a[2]<1.7)continue;
+      const tri=[a,vertex(p+4),vertex(p+8)];
+      if(a[3]===8)lamps.push(tri);
+      else rear.push(tri);
+    }
+    assert.equal(lamps.length,40);
+    // Project each light triangle centre against the rear body and test depth.
+    for(const [a,b,c] of lamps){
+      const [x,y,z]=a.map((v,k)=>(v+b[k]+c[k])/3);
+      for(const [p,q,r] of rear){
+        const dx=q[0]-p[0],dy=q[1]-p[1],ex=r[0]-p[0],ey=r[1]-p[1];
+        const det=dx*ey-dy*ex;
+        if(Math.abs(det)<1e-10)continue;
+        const u=((x-p[0])*ey-(y-p[1])*ex)/det;
+        const v=((y-p[1])*dx-(x-p[0])*dy)/det;
+        if(u>=0&&v>=0&&u+v<=1)
+          assert.ok(p[2]*(1-u-v)+q[2]*u+r[2]*v<z,"blocked lamp at "+x+suffix);
+      }
+    }
+  }
+});
+
+test("traction, ABS, limiter and vibration settings affect the live simulator",()=>{
+  runGame(`
+    function drive(config,brake=0){
+      const car=new PR();
+      car.select(3);car.reset(400);
+      Object.assign(car,{vel:25,driverSettings:config,throttle:brake?0:1,brake,driveLoad:1,tcs:.7,abs:.7});
+      return Ok(car,i1[3],1/120);
+    }
+    const assisted=drive({traction:true,tractionPower:75});
+    assert.ok(assisted[0]>0&&assisted[0]<drive({traction:false})[0]);
+    assert.ok(drive({abs:true},1)[1]<drive({abs:false},1)[1]);
+    assert.equal(drive({limiter:true,limit:70})[0],0);
+    const motor=new NR(),events=[];
+    motor.attach({connected:true,vibrationActuator:{playEffect:(type,s)=>events.push([type,s])}});
+    motor.strength=.5;motor.weak=.6;motor.strong=.4;motor.flush(100);
+    assert.equal(events[0][0],"dual-rumble");
+    assert.equal(events[0][1].weakMagnitude,.3);
+    assert.equal(events[0][1].strongMagnitude,.2);
+    motor.attach(null);motor.flush(200);
+    assert.equal(events.length,1);
   `);
 });

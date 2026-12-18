@@ -1,5 +1,28 @@
 # VYRO — After Hours
 
+## Immersion controls
+
+Choose **Pause → Change car** to select a vehicle and paint. Choose **Customise** for wheels, trim and tuning.
+
+Open **F3** while driving, or choose **Immersion** in Settings. The Driving, Garage, World and Presets tabs save locally. **F2** opens keyboard and controller bindings, traction strength, steering response and vibration.
+
+| Default | Action |
+| --- | --- |
+| Right Shift | Hold clutch in Clutch manual mode. Press the accelerator while holding the clutch to restart after stalling. |
+| Z / X | Shift down / up. In Clutch manual, depress the clutch first. |
+| W + S | Launch control in first gear at rest. Release S to launch. |
+| [ / ] | Cycle wiper speed / fold mirrors |
+| Backslash | Toggle the driver door while stopped |
+| G | Walk or enter the car on the mountain road |
+| F4 | Play or exit the last 20 seconds of a solo mountain drive |
+| F6 | Refuel or use a city service while stopped |
+
+Fuel simulation starts off. On the pass, stop on either shoulder within 24 m of a kilometre marker. F6 gives a small roadside reserve if the tank is below one litre away from fuel stops. In **Free Roam → Open street grid**, follow the minimap letters for Fuel, Garage, Dealer and Parking. Stop next to a sign before using F6. The dealer cycles available cars in solo play. The four-lane city road and its traffic are in a separate scene from the mountain pass. The grid uses simplified driving physics.
+
+For a wheel exposed as a Gamepad, centre the wheel and release the pedals. Select **F2 → Feedback → Calibrate**, then assign both steering directions, the pedals and buttons under Controller. The game uses browser dual rumble where available. It does not send directional steering torque.
+
+The replay records player motion, with the live scene for scenery and traffic. The weather effects include screen-space snow and fog. Door, plate and exhaust locations are estimates on the shared car formats. Build presets are local and do not sync to other players.
+
 WebGL driving game featuring the 2024 Porsche 911 GT3 RS Weissach (`911 GT3 RS`), full raytracing/reflections, drifting & chassis physics, and 2-player **Private drive** Co-op.
 
 ## Deploy on Vercel (Best Performance / Global CDN)
@@ -65,3 +88,33 @@ Per-car settings (source file, wheelbase, which source materials become paint, g
 
 - Mercedes-Benz AMG BRABUS G700 (The Obsidian) by Echoo on Sketchfab, licensed CC Attribution-NonCommercial-NoDerivs. The licence does not allow sharing modified versions, and the converted file is one, so do not publish or deploy it without the author's permission.
 - 2021 RAM 1500 TRX and 2024 Ford F-150 Raptor R: add the author and licence from each model's Sketchfab page.
+
+## Driver settings
+
+Press **F2** while driving or select **Driver settings** in the pause menu. Keyboard and controller assignments save in this browser. Select a binding and press a key, press a gamepad button, or move a stick. Assigning an occupied input swaps the two actions. Delete clears a binding and Esc cancels capture. Reset tab restores the defaults on the current tab.
+
+| Action | Keyboard | Standard controller |
+| --- | --- | --- |
+| Accelerate / brake | W / S | RT / LT |
+| Steer | A / D | Left stick |
+| Look around / back | Q / E / B | Right stick, pull down for rear view |
+| Handbrake | Space | A |
+| Shift down / up in manual | Z / X | LB / RB |
+| Traction control / ABS | T / Y | Assign in Controller |
+| Speed limiter | U | Assign in Controller |
+| Horn | Hold J | Hold B |
+| Left / right indicators | Comma / period | D-pad left / right |
+| Hazards | Slash | D-pad down |
+| Auto / off / dipped / high | L | D-pad up |
+| Switch high and dipped | K | Assign in Controller |
+| Flash headlights | Hold left Shift | Hold R3 |
+| Radio | O | View / Share |
+| Previous built-in track / next song | I / N | Assign in Controller |
+| Camera / cruise / repair | C / V / R | Y / L3 / X |
+| Pause | Esc | Menu / Options |
+
+Driving includes traction intervention, ABS, a throttle limiter in km/h, horn volume, indicator speed, auto-cancel, indicator sound and a status overlay. The limiter cuts engine power and does not brake downhill. Feedback includes a rumble test, vibration intensity, stick dead zone, response curve, steering sensitivity and camera sensitivity. Rumble requires a controller and browser with dual-rumble support.
+
+### Traffic assets
+
+Run `node --test` to check the simulation, controls and meshes. The lightweight meshes are checked in. To regenerate the eight simplified garage variants from the full models, install meshoptimizer 1.3.0 as a build tool and run `node tools/rebuild-traffic.mjs`. Run `python tools/build-svj.py <svj.glb> <svj.zip>` for both Aventador variants after any legacy conversions. The other three traffic vehicles remain in the original compressed bundle.

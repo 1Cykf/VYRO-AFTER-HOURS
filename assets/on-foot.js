@@ -1,3 +1,4 @@
+import {extraWidth} from "./road-width.js";
 import {offRoad} from "./branches.js?v=2";
 const {abs,sin,cos,hypot,PI}=Math;
 export function insideCar(x,z,car){
@@ -35,12 +36,13 @@ export function installWalking(app,point,heading,length){
   const pose=()=>({x:car.l,z:-car.d,yaw:car.yaw,v:car.vel,side:car.sideVel});
   const blocked=(x,z)=>{
     if(z>0||z< -length||abs(-z-car.d)>115)return true;
-    if(car.run?.mode===1?offRoad(-z,x,.32):abs(x)>3.96)return true;
+    if(car.run?.mode===1?offRoad(-z,x,.32):abs(x)>3.96+extraWidth(-z))return true;
     return car.nearby.some(o=>o.active&&abs(o.d+z)<2.65&&abs(o.l-x)<1.15);
   };
-  let walker,drag,notice=0;
+  let walker,drag,notice=0,entry=null;
   function clear(){
-    walker=null;drag=null;game.pedestrian=null;car.parked=false;
+    walker=null;drag=null;entry=null;game.pedestrian=null;car.parked=false;
+    if(car.tour)car.tour.entryFade=0;
     root.classList.remove("walking");control.hidden=true;
     app.clearInput();app.invalidate();game.force=true;
   }
@@ -49,7 +51,12 @@ export function installWalking(app,point,heading,length){
     const p=pose();
     if(walker){
       if(hypot(walker.x-p.x,walker.z-p.z)>3.85){notice=performance.now()+2000;return}
-      clear();return;
+      if(!entry){
+        const angle=Math.atan2(p.x-walker.x,walker.z-p.z);
+        entry={...walker,time:0,turn:Math.atan2(sin(angle-walker.yaw),cos(angle-walker.yaw))};
+        if(car.tour)car.tour.open=true;
+      }
+      return;
     }
     if(car.wrecked||hypot(p.v,p.side)>.8){notice=performance.now()+1900;return}
     walker=stepOut(p,blocked);
@@ -63,7 +70,7 @@ export function installWalking(app,point,heading,length){
   }
   control.onclick=()=>{control.blur();toggle()};
   addEventListener("pointerdown",e=>{
-    if(walker&&!app.menu.page&&!e.target.closest?.("button,[data-hold],#touch,input"))drag=[e.pointerId,e.clientX,e.clientY];
+    if(walker&&!entry&&!app.menu.page&&!e.target.closest?.("button,[data-hold],#touch,input"))drag=[e.pointerId,e.clientX,e.clientY];
   });
   addEventListener("pointermove",e=>{
     if(!walker||!drag||e.pointerId!==drag[0]||app.menu.page)return;
@@ -81,7 +88,18 @@ export function installWalking(app,point,heading,length){
       if(!control.hidden)control.textContent=car.wrecked?"Repair first":!slow?"Stop to exit":"Move clear of the wall";
       return;
     }
-    if(!paused)walk(walker,p,input,dt,blocked);
+    if(!paused&&entry){
+      const t=Math.min(1,(entry.time+=dt)/.85);
+      const approach=t*t*(3-2*t),turn=Math.min(1,t*2.4);
+      const distance=hypot(p.x-entry.x,p.z-entry.z);
+      const travel=approach*Math.max(0,1-1.03/Math.max(1,distance));
+      walker.x=entry.x+(p.x-entry.x)*travel;
+      walker.z=entry.z+(p.z-entry.z)*travel;
+      walker.yaw=entry.yaw+entry.turn*turn*turn*(3-2*turn);
+      walker.pitch=entry.pitch*(1-turn)-.32*sin(PI*t);
+      if(car.tour)car.tour.entryFade=Math.max(0,(t-.7)/.3);
+      if(t>=1){clear();return}
+    }else if(!paused)walk(walker,p,input,dt,blocked);
     const range=hypot(p.x-walker.x,p.z-walker.z);
     const relative=Math.atan2(p.x-walker.x,walker.z-p.z)-walker.yaw;
     const arrow=["↑","↗","→","↘","↓","↙","←","↖"][(Math.round(relative*4/PI)%8+8)%8];
@@ -91,7 +109,8 @@ export function installWalking(app,point,heading,length){
   function camera(cam){
     const w=walker;
     if(!w)return;
-    const eye=1.66+w.bob*sin(w.stride);
+    const dip=entry ? .48*Math.max(0,(entry.time-.34)/.51) : 0;
+    const eye=1.66+w.bob*sin(w.stride)-dip;
     cam.position.copy(point(-w.z,w.x,eye));
     const a=w.yaw+heading(-w.z,w.x);
     cam.rotation.set(w.pitch,-a,0,"YXZ");cam.fov=68;cam.near=.065;

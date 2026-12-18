@@ -1,10 +1,11 @@
+import {extraWidth} from "./road-width.js";
 // Local survey for the east-west road. d is northing from the original
 // station datum, l is signed distance across the pass, both in metres.
 // Away from the intersection this is a fixed frame, independent of the bends
 // on the main road. The existing network packets carry these coordinates.
 export const junction=88,edge=4.585;
 export const mouths=d=>Math.abs(d-junction)<=8;
-export const across=(d,l)=>Math.abs(l)>edge&&d<690;
+export const across=(d,l)=>d<690&&Math.abs(l)>edge+extraWidth(d);
 const {hypot,sin,cos,abs,min,max}=Math;
 const clamp=x=>max(0,min(1,x));
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));
@@ -90,7 +91,7 @@ export function surfaceDistance(d,l,road=nearest(l,d)){
   return road.dist;
 }
 export function crossHit(d,l,r=0){
-  const passDepth=abs(l)+r-4.31;
+  const passDepth=abs(l)+r-4.31-extraWidth(d);
   if(passDepth<=0)return;
   const n=nearest(l,d);
   if(!n)return [min(1,passDepth),0,Math.sign(l)];

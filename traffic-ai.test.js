@@ -57,3 +57,50 @@ test("normal driving uses no indicators",()=>{
   assert.equal(e.hazard,false);
   assert.equal(e.pass,null);
 });
+
+test("cars follow both sides of a widening road without signalling a lane change",()=>{
+  for(const sign of [-1,1]){
+    const e=car({sign,l:2.03*sign,speed:20});
+    const state=player({traffic:[e],d:1700});
+    const h={...road,extra:d=>Math.min(2.915,Math.max(0,(d-1000)*sign*.06))};
+    for(let step=0;step<80;step++){
+      state.time+=.1;
+      planTraffic(state,h);
+      assert.equal(e.signal,0);
+      e.d+=2*sign;
+      e.l=(2.033+h.extra(e.d)*.5)*sign;
+    }
+    assert.ok(e.l*sign>3.48&&e.l*sign<3.50);
+  }
+});
+
+test("wider passing lane and shoulder leave room for a pickup",()=>{
+  const h={...road,extra:()=>2.915};
+  const e=car({l:3.49}),state=player({traffic:[e],l:3.49});
+  for(let step=0;step<65;step++){
+    state.time+=.1;
+    planTraffic(state,h);
+  }
+  assert.ok(e.targetLane<-3.4);
+  const f=car({speed:18,l:3.49});
+  planTraffic(player({traffic:[f],d:1080,l:3.49,vel:-20}),h);
+  assert.ok(f.targetLane>5.8&&f.targetLane+1.25<4.31+2.915);
+});
+
+import {signalUniforms,signalLamps} from "./assets/traffic-signals.js";
+
+test("indicators light the correct side of every model and clear on reuse",()=>{
+  class Vec{constructor(x,y,z,w){Object.assign(this,{x,y,z,w})}}
+  for(let variant=0;variant<12;variant++){
+    const params=signalUniforms(variant,Vec);
+    const front=params.signalFront.value,rear=params.signalRear.value;
+    assert.ok(front.z<0&&rear.z>0);
+    for(const [car,time,left,right] of [
+      [{signal:-1},0,1,0],[{signal:1},0,0,1],[{hazard:true},0,1,1],
+      [{hazard:true},.48,0,0],[{remote:true,hazard:true},0,0,0],[{},0,0,0]
+    ]){
+      signalLamps({params},car,0,time);
+      assert.deepEqual([front.w,rear.w],[left,right]);
+    }
+  }
+});

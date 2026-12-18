@@ -169,9 +169,14 @@ class VyroHandler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def end_headers(self):
-        # Prevent browser caching bugs during updates & allow local multi-window usage
-        if self.path.startswith("/api/"):
+        # Keep app shell/scripts fresh while allowing immutable packs & textures to cache
+        path = self.path.split("?", 1)[0]
+        if path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")
+        elif path == "/" or path.endswith((".html", ".js", ".css")):
+            self.send_header("Cache-Control", "no-cache, must-revalidate")
+        elif path.endswith((".bin", ".car", ".webp", ".png", ".woff2", ".json")):
+            self.send_header("Cache-Control", "public, max-age=3600")
         super().end_headers()
 
     def log_message(self, fmt, *args):
