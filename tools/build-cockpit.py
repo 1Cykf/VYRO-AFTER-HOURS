@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Build a driver compartment (models/<car>-cockpit.bin and .webp) from a car's
+source model, in the format the 911, GT3 and Koenigsegg cockpits use.
+
+    CAR_SOURCES=<folder> python3 tools/build-cockpit.py [car ...]
+
+Everything the driver can see is kept at the source's own detail, with its own
+textures packed into one atlas. Screens, mirrors and the windscreen become live
+surfaces; the steering wheel becomes a separate mesh so it can turn."""
+import ctypes
+import gzip
+import os
+import pickle
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+from PIL import Image
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import cabin_parts  # noqa: E402
+ROOT = os.path.dirname(HERE)
+CACHE = os.environ.get("CABIN_CACHE", os.path.join(tempfile.gettempdir(), "vyro-cabins"))
+
+# Surface numbers in the cabin shader.
+PAINT, CARBON, DIALS, MAP, MIRROR, WING, SCREEN, SIDE = 18, 9, 20, 21, 24, 25, 26, 27
+LEATHER, PLASTIC, GLOSS, METAL, FABRIC = 90, 91, 92, 93, 94
+G = ctypes.POINTER(ctypes.c_float)
+I = ctypes.POINTER(ctypes.c_int)
+
+
+def lib():
+    so = os.path.join(CACHE, "cabin_rays.so")
+    src = os.path.join(HERE, "cabin_rays.c")
+    if not os.path.exists(so) or os.path.getmtime(so) < os.path.getmtime(src):
+        subprocess.check_call(["cc", "-O2", "-shared", "-fPIC", "-o", so, src, "-lm"])
+    return ctypes.CDLL(so)
+
+
+def fp(a): return a.ctypes.data_as(G)
+def ip(a): return a.ctypes.data_as(I)
+
+
+def navy(c):
+    """The G-Class file's leather is pure cobalt; bring it to Brabus navy."""
+    lum = c @ np.array([.25, .45, .3])
+    return np.stack([.028 + .16 * lum, .045 + .24 * lum, .095 + .46 * lum], -1)
+
+
+def same(c): return c
+
+
+def gain(k, lift=0.0): return lambda c: np.clip(c * k + lift, 0, 1)
+
+
+# Positions are in game space: metres, -z ahead, origin on the ground.
+CARS = {
+    "ram-trx": {
+        "eye": (-.47, 1.73, -.18), "wheel": (24, (-.4785, 1.398, -.91), .2),
+        "screens": [(DIALS, (-.47, 1.417, -1.188), None), (MAP, (0, 1.386, -1.0265), (.166, .262, .233)),
+                    (MIRROR, (-.034, 1.76, -.956), None), (WING, (-1.06, 1.509, -1.039), None)],
+        "rules": [(r"Paint_Mat", PAINT), (r"Carbon", CARBON), (r"InteriorTilling|Grille9", LEATHER, gain(1.15, .02)),
+                  (r"InteriorA", LEATHER), (r"Coloured", METAL), (r"Engine", GLOSS), (r".", PLASTIC)],
+    },
+    "raptor-r": {
+        "eye": (-.48, 1.75, -.26), "wheel": (8, (-.4575, 1.43, -.94), .21),
+        "screens": [(DIALS, (-.503, 1.454, -1.205), None), (MAP, (.048, 1.456, -1.079), None),
+                    (MIRROR, (-.056, 1.805, -1.03), None), (WING, (-1.063, 1.393, -1.064), None)],
+        "rules": [(r"Paaint", PAINT), (r"Caarbon", CARBON), (r"INT_cloth", FABRIC), (r"Leather_Int", LEATHER, gain(1, .045)),
+                  (r"costuras", PLASTIC), (r"Metal_Int|Exhaust|Cabin_C", METAL, gain(.8, .02)), (r".", PLASTIC, gain(1, .03))],
+    },
+    "g700": {
+        "eye": (-.435, 1.66, .2), "wheel": (88, (-.4345, 1.345, -.445), .215),
+        "screens": [(DIALS, (-.446, 1.401, -.699), None), (MAP, (.014, 1.432, -.706), None),
+                    (MIRROR, (-.033, 1.815, -.506), None),
+                    (WING, (-1.001, 1.383, -.679), None)],
+        "rules": [(r"bodypaint", PAINT), (r"m_carbon", CARBON), (r"plastic5_(1|2|12|17)\.|ptn_leather", LEATHER, navy),
+                  (r"leather02_weave_0\.", FABRIC), (r"right_wheel", GLOSS), (r"plastic5_4\.", GLOSS),
+                  (r"door_handles", PLASTIC, gain(1, .04)), (r".", PLASTIC, gain(1, .03))],
+    },
+    "aventador-svj": {
+        "eye": (-.37, .93, .16), "solid": r"_9_14\|", "wheel": (146, (-.349, .7235, -.38), .19),
+        "screens": [(DIALS, (-.373, .78, -.638), None), (MAP, (0, .625, -.546), None), (MIRROR, (-.0, .964, -.504), None),
+                    (WING, (-.97, .826, -.658), None)],
+        "rules": [(r"_9_14\|", FABRIC, (.05, .05, .053)), (r"Material\.(007|020|010)\b", LEATHER, gain(1, .03)), (r"Material\.019", FABRIC),
+                  (r".", PLASTIC, lambda c: np.minimum(c * .9 + .03, .6))],
+    },
+    "defender-130": {
+        "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
+        "screens": [(DIALS, (-.415, 1.21, -.914), None), (MAP, (.034, 1.196, -.784), None), (WING, (-.911, 1.364, -.714), None)],
+        "rules": [(r"^bodypaint", PAINT), (r"VPLEP0517", PLASTIC), (r"^interior", LEATHER), (r"^(crom|Crom)", METAL), (r".", PLASTIC)],
+        "tinted": True, "extra": cabin_parts.defender,
+    },
+    "wrangler": {
+        "eye": (-.404, 1.675, .24), "helm": ((-.404, 1.415, -.365), -.39, 1.121),
+        "screens": [(WING, None, None)],
+        # the source's blocky dash, wheel and mirror make way for a modelled one
+        "drop": lambda c, l: ((np.abs(c[:, 0]) < .8) & (c[:, 2] < -.27) & (c[:, 2] > -1.0) & (c[:, 1] > .95) & (c[:, 1] < 1.6) & np.isin(l, (22, 23)) & (np.abs(c[:, 0]) < np.where(c[:, 1] > 1.46, .6, .8)))
+            | ((np.abs(c[:, 0]) < .2) & (c[:, 2] < -.2) & (c[:, 2] > -.8) & (c[:, 1] > 1.6) & (c[:, 1] < 1.812) & np.isin(l, (22, 23))),
+        "rules": [(r"CarPaaint", PAINT), (r"^interior", LEATHER, (.115, .116, .12)), (r"^CP", PLASTIC, (.075, .077, .081)),
+                  (r"^C2", PLASTIC, (.05, .051, .054)), (r".", PLASTIC, (.045, .046, .05))],
+        "extra": cabin_parts.wrangler,
+    },
+}
+
+
+def dump(name):
+    """Game-space geometry of the source, straight from the car converter."""
+    path = os.path.join(CACHE, name + ".npz")
+    if not os.path.exists(path) or os.environ.get("CABIN_FRESH"):
+        subprocess.run([sys.executable, "-W", "ignore", os.path.join(HERE, "convert-car.py"), name],
+                       env=dict(os.environ, CAR_DUMP=path), check=False)
+    d = np.load(path)
+    d = {k: d[k] for k in d.files}
+    with open(path + ".img", "rb") as f:
+        d["img"] = pickle.load(f)
+    return d
+
+
+def project(P, eye, yaw, pitch, fov, W, H):
+    Q = P - eye
+    cy, sy, cp, sp = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch)
+    x = Q[:, 0] * cy + Q[:, 2] * sy
+    z = Q[:, 0] * sy - Q[:, 2] * cy
+    y, z = Q[:, 1] * cp - z * sp, Q[:, 1] * sp + z * cp
+    f = H / 2 / np.tan(np.radians(fov) / 2)
+    ok = z > .02
+    q = np.where(ok, z, 1)
+    return np.stack([W / 2 + f * x / q, H / 2 - f * y / q, np.where(ok, z, -1)], 1).astype(np.float32)
+
+
+LOOK = [(y, p) for p in (-.95, -.15, .6) for y in np.radians([0, 50, -50, 100, -100, 150, -150])] + [(0, -.3)]
+
+
+def visible(C, P, T, eye, spread=.07, W=1500, H=1200):
+    """Triangles seen from anywhere the driver's head goes."""
+    seen = np.zeros(len(T), bool)
+    T = np.ascontiguousarray(T.astype(np.int32))
+    for off in ((0, 0, 0), (-spread, .03, 0), (spread, .03, 0), (0, -.06, -.06), (0, .04, .08)):
+        for yaw, pitch in LOOK:
+            v = project(P, np.array(eye) + off, yaw, pitch, 78, W, H)
+            z = np.zeros(W * H, np.float32); i = np.full(W * H, -1, np.int32)
+            C.raster(fp(v), ip(T), len(T), W, H, fp(z), ip(i))
+            seen[np.unique(i[i >= 0])] = True
+    return seen
+
+
+def components(P, T):
+    _, w = np.unique(np.round(P * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    t = w.ravel()[T]
+    n = t.max() + 1
+    g = coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n))
+    return connected_components(g, False)[1][t[:, 0]]
+
+
+def facing(P, T):
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+
+class Mesh:
+    """Triangle soup on the way to a cockpit file."""
+    def __init__(self): self.p, self.n, self.uv, self.m = [], [], [], []
+
+    def add(self, p, n, uv, m):
+        self.p.append(np.asarray(p, float).reshape(-1, 3, 3)); k = len(self.p[-1])
+        self.n.append(np.asarray(n, float).reshape(-1, 3, 3)); self.uv.append(np.asarray(uv, float).reshape(-1, 3, 2))
+        self.m.append(np.broadcast_to(np.asarray(m), (k,)).copy())
+
+    def get(self):
+        if not self.p: return np.zeros((0, 3, 3)), np.zeros((0, 3, 3)), np.zeros((0, 3, 2)), np.zeros(0, int)
+        return tuple(np.concatenate(a) for a in (self.p, self.n, self.uv, self.m))
+
+
+class Extra:
+    """What tools/cabin_parts.py draws with. Wheel parts come in the wheel's
+    own frame: metres about the pivot, z towards the driver."""
+    def __init__(self, atlas, pending, cabin, c0, phi, grip):
+        self.atlas, self.pending, self.cabin, self.c0, self.swatch = atlas, pending, cabin, np.array(c0), {}
+        self.R = np.array([[1, 0, 0], [0, np.cos(phi), -np.sin(phi)], [0, np.sin(phi), np.cos(phi)]])
+
+    def __call__(self, mesh, colour, kind, wheel=False):
+        if colour not in self.swatch: self.swatch[colour] = self.atlas.add(np.broadcast_to(np.array(colour, float), (8, 8, 3)))
+        self.put(self.swatch[colour], *mesh, np.full((len(mesh[0]), 3, 2), .5), kind, wheel)
+
+    def photo(self, panel, picture, kind, wheel=False): self.put(self.atlas.add(picture), *panel, kind, wheel)
+
+    def live(self, q, n, uv, surf): self.cabin.add(q, n, uv, surf)
+
+    def put(self, k, q, n, uv, kind, wheel):
+        if wheel: q, n = q @ self.R.T + self.c0, n @ self.R.T
+        self.pending.append((k, q, n, uv, np.full(len(q), kind), np.full(len(q), wheel)))
+
+
+class Atlas:
+    """Each material's used part of its picture, shelf-packed into one sheet."""
+    def __init__(self, width=2048): self.w, self.items = width, []
+
+    def add(self, im): self.items.append(im); return len(self.items) - 1
+
+    def pack(self, pad=4):
+        order = sorted(range(len(self.items)), key=lambda i: -self.items[i].shape[0])
+        x = y = shelf = 0; at = {}
+        for i in order:
+            h, w = self.items[i].shape[:2]
+            if x + w + 2 * pad > self.w: x, y, shelf = 0, y + shelf, 0
+            at[i] = (x + pad, y + pad); x += w + 2 * pad; shelf = max(shelf, h + 2 * pad)
+        H = 256
+        while H < y + shelf: H *= 2
+        if H > 4096:  # too much: shrink the largest pictures and try again
+            for i, im in enumerate(self.items):
+                if max(im.shape[:2]) > 200:
+                    self.items[i] = np.asarray(Image.fromarray((im * 255).astype(np.uint8)).resize(
+                        (max(1, int(im.shape[1] * .72)), max(1, int(im.shape[0] * .72))), Image.LANCZOS), float) / 255
+            return self.pack(pad)
+        sheet = np.full((H, self.w, 3), .1)
+        for i, (x, y) in at.items():
+            im = np.pad(self.items[i], ((pad, pad), (pad, pad), (0, 0)), mode="edge")
+            sheet[y - pad:y - pad + im.shape[0], x - pad:x - pad + im.shape[1]] = im
+        return sheet, at
+
+
+def plane_patch(P, T, cand, seed, limit):
+    """Flat patch of triangles through a seed point: a screen or a mirror."""
+    c = P[T[cand]].mean(1)
+    fn = facing(P, T[cand])
+    near = np.argsort(np.linalg.norm(c - seed, axis=1))[:1]
+    n0, c0 = fn[near[0]], c[near[0]]
+    tri = P[T[cand]]
+    flat = (np.abs((tri - c0) @ n0).max(1) < .007) & (np.abs(fn @ n0) > .97)
+    if limit: flat &= (np.abs(tri - np.array(limit[0])).max(1) < np.array(limit[1])).all(1)
+    idx = np.where(flat)[0]
+    k = components(P, T[cand][idx])
+    keep = idx[k == k[np.where(idx == near[0])[0][0]]]
+    n0 = n0 * np.sign(n0[2] if abs(n0[2]) > .05 else 1)
+    return cand[keep], n0
+
+
+def plane_uv(Q, n):
+    u = np.array([n[2], 0, -n[0]]); u /= np.linalg.norm(u)
+    v = np.cross(n, u)
+    a = np.stack([Q @ u, Q @ v], -1)
+    lo, hi = a.reshape(-1, 2).min(0), a.reshape(-1, 2).max(0)
+    return (a - lo) / (hi - lo), hi - lo
+
+
+def find_wheel(cfg, d, P, T, L, solid):
+    li, centre, R = cfg["wheel"]
+    near = solid[np.linalg.norm(P[T[solid]].mean(1) - centre, axis=1) < R * 1.25]
+    comp = components(P, T[near])
+    best, pick = 0, None
+    for k in np.unique(comp[L[T[near][:, 0]] == li]):
+        q = P[np.unique(T[near][comp == k])]
+        if len(q) > best and np.ptp(q[:, 0]) > R * 1.2: best, pick = len(q), q
+    w, v = np.linalg.eigh(np.cov((pick - pick.mean(0)).T))
+    axis = v[:, 0] * np.sign(v[2, 0]); axis[0] = 0; axis /= np.linalg.norm(axis)
+    phi = -np.arcsin(axis[1])
+    up = np.array([0, np.cos(phi), np.sin(phi)])
+    h = (pick - centre) @ axis
+    mid = np.array([(pick[:, 0].min() + pick[:, 0].max()) / 2, 0, 0])
+    a = pick @ up
+    rim = (np.ptp(pick[:, 0])) / 2
+    top = max(a.max() - rim, (a.max() + a.min()) / 2) if np.ptp(a) < 2 * rim else (a.max() + a.min()) / 2
+    zed = pick @ axis
+    outer = np.hypot(pick[:, 0] - mid[0], a - top) > rim - .025
+    c0 = mid + up * top + axis * np.median(zed[outer])
+    reach = np.hypot(pick[:, 0] - c0[0], (pick - c0) @ up).max() + .012
+    on = []
+    for k in np.unique(comp):
+        t = near[comp == k]; q = P[np.unique(T[t])]
+        hh = (q - c0) @ axis; r = np.hypot(q[:, 0] - c0[0], (q - c0) @ up)
+        if r.max() < reach and hh.min() > -.2 and hh.max() < .12: on.append(t)
+        elif os.environ.get("CABIN_DEBUG") and len(t) > 150: print("   left", len(t), "r", r.min().round(3), r.max().round(3), "h", hh.min().round(3), hh.max().round(3), d["labels"][L[T[t[0]][0]]][:30])
+    on = np.concatenate(on)
+    grip = cfg.get("grip", (rim - .016) / .165)
+    print(f"  wheel centre {c0.round(4).tolist()} phi {phi:.4f} rim {rim:.4f} grip scale {grip:.3f}, {len(on)} triangles")
+    return c0, phi, grip, on
+
+
+def build(name, C):
+    cfg = CARS[name]
+    d = dump(name)
+    P, N, T, L, U = d["P"], d["N"], d["T"], d["LAB"], d["U"]
+    eye = np.array(cfg["eye"])
+    if cfg.get("drop"):
+        T = T[~cfg["drop"](P[T].mean(1), L[T[:, 0]])]
+    glass = d["TAG"][T[:, 0]] == 1
+    if cfg.get("solid"):
+        glass &= ~np.array([bool(re.search(cfg["solid"], x)) for x in d["labels"]])[L[T[:, 0]]]
+    area = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1) > 1e-12
+    solid = np.where(~glass & area)[0]
+    seen = solid[visible(C, P, T[solid], eye)]
+    print(f"{name}: {len(seen)} triangles in view")
+
+    # The steering wheel: pieces that sit wholly inside its cylinder.
+    if cfg.get("helm"):
+        c0, phi, grip = np.array(cfg["helm"][0]), cfg["helm"][1], cfg["helm"][2]; on = np.zeros(0, int)
+    else:
+        c0, phi, grip, on = find_wheel(cfg, d, P, T, L, solid)
+    onset = np.zeros(len(T), bool); onset[on] = True
+
+    cabin, wheel, panes = Mesh(), Mesh(), Mesh()
+    used = np.zeros(len(T), bool)
+    for surf, seed, limit in cfg["screens"]:
+        if seed is None:  # the flattest pane of the driver's door mirror
+            c = P[T[seen]].mean(1); fn = facing(P, T[seen])
+            area2 = np.linalg.norm(np.cross(P[T[seen][:, 1]] - P[T[seen][:, 0]], P[T[seen][:, 2]] - P[T[seen][:, 0]]), axis=1)
+            k = np.where((c[:, 0] < -.78) & (np.abs(c[:, 2] + .4) < .5) & (c[:, 1] > 1.2) & (c[:, 1] < 1.6) & (np.abs(fn[:, 2]) > .8))[0]
+            seed = c[k[np.argmax(area2[k])]]
+        if len(limit or ()) == 3:  # a plain panel: width, height, tilt
+            w, h, tilt = limit
+            v = np.array([0, np.cos(tilt), -np.sin(tilt)]); n = np.array([0, np.sin(tilt), np.cos(tilt)])
+            x = np.array([w / 2, 0, 0]); v = v * h / 2; c = np.array(seed)
+            q = np.array([[c - x - v, c + x - v, c + x + v], [c - x - v, c + x + v, c - x + v]])
+            cabin.add(q, np.broadcast_to(n, q.shape), [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]], surf)
+            continue
+        ids, n = plane_patch(P, T, seen, np.array(seed), limit)
+        Q = P[T[ids]]
+        uv, size = plane_uv(Q, n)
+        print(f"  surface {surf}: {len(ids)} triangles, {size[0]:.3f} x {size[1]:.3f} m, aspect {size[0] / size[1]:.2f}")
+        cabin.add(Q, np.broadcast_to(n, Q.shape), uv, surf); used[ids] = True
+
+    # Everything else, by material.
+    atlas = Atlas(); pending = []; shared = {}
+    rules = [(re.compile(r[0]), r[1], r[2] if len(r) > 2 else None) for r in cfg["rules"]]
+    lum = np.array([.3, .59, .11])
+    rest = np.concatenate([seen[~used[seen] & ~onset[seen]], on])
+    lab = L[T[rest][:, 0]]
+    for l in np.unique(lab):
+        ids = rest[lab == l]
+        label = d["labels"][l]
+        kind, tone = next((k, f) for rx, k, f in rules if rx.search(label))
+        tone = tone or same
+        plain = isinstance(tone, tuple)
+        if plain: tone = (lambda rgb: lambda c: np.broadcast_to(np.array(rgb, float), np.shape(c)))(tone)
+        Q, M = P[T[ids]], N[T[ids]]
+        fn = facing(P, T[ids])[:, None]
+        M = np.where(np.linalg.norm(M, axis=2, keepdims=True) < .1, fn, M)
+        tw = onset[ids]
+        if kind in (PAINT, CARBON):
+            pending.append((None, Q, M, None, np.full(len(ids), kind), tw)); continue
+        pic = "" if plain else d["pictures"][l]
+        uv = U[T[ids]].copy()
+        uv -= np.floor(uv.min(1, keepdims=True) + 1e-4)
+        inside = (uv.max((1, 2)) <= 1.002) & (pic in d["img"])
+        if pic in d["img"]:
+            im = np.asarray(d["img"][pic].convert("RGB"), float) / 255
+        dye = 1.0
+        if pic in d["img"] and cfg.get("tinted"):  # the material darkens its picture: recover by how much
+            w = U[T[ids]].reshape(-1, 2) % 1; hh, ww = im.shape[:2]
+            raw = (im[(w[:, 1] * (hh - 1)).astype(int), (w[:, 0] * (ww - 1)).astype(int)] ** 2.2).mean()
+            dye = (d["C"][T[ids]].reshape(-1, 4)[:, :3].mean() / max(raw, 1e-4)) ** (1 / 2.2)
+            dye = max(dye, .16) if dye < .7 else 1.0
+            im = im * dye
+        flatc = d["C"][T[ids]].reshape(-1, 4)[:, :3].mean(0)
+        if (~inside).any():
+            mean = im.reshape(-1, 3).mean(0) if pic in d["img"] else flatc
+            k = atlas.add(np.broadcast_to(np.clip(tone(mean[None])[0], 0, 1), (8, 8, 3)))
+            sel = ~inside
+            pending.append((k, Q[sel], M[sel], np.full((sel.sum(), 3, 2), .5), np.full(sel.sum(), kind), tw[sel]))
+        if inside.any():
+            u = uv[inside]; lo, hi = np.clip(u.min((0, 1)), 0, 1), np.clip(u.max((0, 1)), 0, 1)
+            h, w = im.shape[:2]
+            x0, y0 = int(lo[0] * w), int(lo[1] * h)
+            x1, y1 = max(x0 + 1, int(np.ceil(hi[0] * w))), max(y0 + 1, int(np.ceil(hi[1] * h)))
+            crop = im[y0:y1, x0:x1]
+            # about a texel a millimetre in reach, coarser outside
+            q3 = Q[inside].reshape(-1, 3); far = np.linalg.norm(q3 - eye, axis=1).min()
+            cap = np.clip(np.ptp(q3, 0).max() * 1300 / max(1, far * 1.6) ** 1.5, 24, 1012)
+            sc = min(1, cap / max(crop.shape[:2]))
+            if sc < 1:
+                crop = np.asarray(Image.fromarray((crop * 255).astype(np.uint8)).resize((max(1, int(crop.shape[1] * sc)), max(1, int(crop.shape[0] * sc))), Image.LANCZOS), float) / 255
+            elif max(crop.shape[:2]) < 8:
+                crop = np.repeat(np.repeat(crop, 8, 0), 8, 1)
+            key = (pic, x0, y0, x1, y1, crop.shape, round(float(dye), 2), id(tone) if len(rules) else 0)
+            if key not in shared: shared[key] = atlas.add(np.clip(tone(crop.reshape(-1, 3)).reshape(crop.shape), 0, 1))
+            k = shared[key]
+            q = (u * [w, h] - [x0, y0]) / [x1 - x0, y1 - y0]
+            pending.append((k, Q[inside], M[inside], q, np.full(inside.sum(), kind), tw[inside]))
+    if cfg.get("extra"):
+        cfg["extra"](Extra(atlas, pending, cabin, c0, phi, grip))
+    if os.environ.get("CABIN_DEBUG"): print(sorted((i.shape[:2] for i in atlas.items), reverse=True)[:30], len(atlas.items))
+    sheet, at = atlas.pack()
+    H, W = sheet.shape[:2]
+    for k, Q, M, uv, m, tw in pending:
+        if k is None:
+            # box-mapped in metres, for the procedural paint and carbon
+            ax = np.abs(facing(Q.reshape(-1, 3), np.arange(len(Q) * 3).reshape(-1, 3))).argmax(1)
+            uv = np.stack([Q[i][:, {0: [2, 1], 1: [0, 2], 2: [0, 1]}[ax[i]]] for i in range(len(Q))]) if len(Q) else np.zeros((0, 3, 2))
+        else:
+            h, w = atlas.items[k].shape[:2]; x, y = at[k]
+            # metal only where the picture is bright; dark parts of it are plastic
+            if m[0] == METAL:
+                cc = (uv.mean(1) * [w - 1, h - 1]).clip(0, [w - 1, h - 1]).astype(int)
+                m = np.where(atlas.items[k][cc[:, 1], cc[:, 0]] @ lum > .2, METAL, PLASTIC)
+            uv = np.stack([(x + np.clip(uv[..., 0], 0, 1) * (w - 1) + .5) / W, (y + np.clip(uv[..., 1], 0, 1) * (h - 1) + .5) / H], -1)
+        cabin.add(Q[~tw], M[~tw], uv[~tw], m[~tw]); wheel.add(Q[tw], M[tw], uv[tw], m[tw])
+
+    # Glass: the innermost pane in each direction.
+    gi = np.where(glass & area)[0]
+    if len(gi):
+        gi = gi[visible(C, P, T[gi], eye, W=900, H=700)]
+        Q, fn, c = P[T[gi]], facing(P, T[gi]), P[T[gi]].mean(1)
+        front = (c[:, 2] < eye[2] - .25) & (np.abs(fn[:, 2]) > np.abs(fn[:, 0]) * .9) & (np.abs(c[:, 0]) < .85) & (c[:, 2] > eye[2] - 1.7)
+        near = np.linalg.norm(c - eye, axis=1) < 2.6
+        for sel, surf, b in ((front, SCREEN, .035), (~front & near & (c[:, 1] > eye[1] - .45), SIDE, .16)):
+            if not sel.any(): continue
+            q = Q[sel]; e = q.reshape(-1, 3); lo, hi = e.min(0), e.max(0)
+            ax = (0, 1) if surf == SCREEN else (2, 1)
+            uv = np.stack([(q[..., ax[0]] - lo[ax[0]]) / (hi - lo)[ax[0]], (q[..., 1] - lo[1]) / (hi - lo)[1]], -1)
+            n = fn[sel] * np.sign(np.sum(fn[sel] * (eye - c[sel]), 1, keepdims=True))
+            panes.add(q, np.repeat(n[:, None], 3, 1), b + uv * (1 - 2 * b), surf)
+    write(name, C, cfg, cabin, wheel, panes, c0, phi, grip, sheet)
+
+
+def index(Q, M, uv, m, occ):
+    v = np.zeros(len(Q) * 3, [("p", "<i2", 3), ("n", "i1", 3), ("m", "u1"), ("uv", "<i2", 2), ("o", "u1"), ("r", "u1")])
+    v["p"] = np.clip(np.round(Q.reshape(-1, 3) * 12000), -32767, 32767)
+    n = M.reshape(-1, 3); n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    v["n"] = np.round(n * 127)
+    v["m"] = np.repeat(m, 3)
+    v["uv"] = np.clip(np.round(uv.reshape(-1, 2) * 8192), -32767, 32767)
+    v["o"] = np.clip(occ * 255, 0, 255)
+    u, ix = np.unique(v.view("V16"), return_inverse=True)
+    return struct.pack("<2I", len(u), len(ix)) + u.tobytes() + ix.astype("<u4").tobytes(), len(u)
+
+
+def write(name, C, cfg, cabin, wheel, panes, c0, phi, grip, sheet):
+    parts = [cabin.get(), wheel.get(), panes.get()]
+    # Occluders: the cabin and the wheel where it sits at rest.
+    B = np.concatenate([parts[0][0], parts[1][0]]).reshape(-1, 3)
+    keep = np.abs(B).max(1) < 2.6
+    occ = []
+    tri = np.ascontiguousarray(np.arange(len(B), dtype=np.int32))
+    Bf = np.ascontiguousarray(B.astype(np.float32))
+    for q, n, uv, m in parts[:2]:
+        V = q.reshape(-1, 3); M = n.reshape(-1, 3).copy()
+        M /= np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)
+        # light arrives on the side the driver sees
+        M *= np.where(np.sum(M * (np.array(cfg["eye"]) - V), 1, keepdims=True) < 0, -1, 1)
+        key, first, inv = np.unique(np.round(np.c_[V * 2000, M * 8]).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+        out = np.zeros(len(first), np.float32)
+        vf, nf = np.ascontiguousarray(V[first].astype(np.float32)), np.ascontiguousarray(M[first].astype(np.float32))
+        C.occlude(fp(Bf), ip(tri), len(B) // 3, fp(vf), fp(nf), len(first), ctypes.c_float(.28), ctypes.c_float(.03), 56, fp(out))
+        occ.append(np.clip(.2 + .95 * out[inv.ravel()], 0, 1))
+    occ.append(np.full(len(parts[2][0]) * 3, .94))
+    live = np.isin(np.repeat(parts[0][3], 3), (DIALS, MAP, MIRROR, WING)); occ[0][live] = 1
+    # Wheel in its own frame: centre at the pivot, z along the column.
+    Rx = np.array([[1, 0, 0], [0, np.cos(phi), np.sin(phi)], [0, -np.sin(phi), np.cos(phi)]])
+    q, n, uv, m = parts[1]
+    parts[1] = ((q - c0) @ Rx.T / grip, n @ Rx.T, uv, m)
+    out = struct.pack(">I", 0x434B5034) + struct.pack("<4f", *c0, phi)
+    for (q, n, uv, m), o in zip(parts, occ):
+        b, nv = index(q, n, uv, m, o); out += b
+        print(f"  {len(q)} triangles, {nv} vertices, surfaces {dict(zip(*[a.tolist() for a in np.unique(m, return_counts=True)]))}")
+    dest = os.environ.get("CABIN_OUT", os.path.join(ROOT, "models"))
+    with open(os.path.join(dest, name + "-cockpit.bin"), "wb") as f:
+        f.write(gzip.compress(out, 9, mtime=0))
+    Image.fromarray((sheet * 255).round().astype(np.uint8)).save(os.path.join(dest, name + "-cockpit.webp"), quality=88, method=6)
+    print(f"  {os.path.getsize(os.path.join(dest, name + '-cockpit.bin')) // 1024} KB + atlas {sheet.shape[1]}x{sheet.shape[0]}, "
+          f"{os.path.getsize(os.path.join(dest, name + '-cockpit.webp')) // 1024} KB")
+
+
+if __name__ == "__main__":
+    os.makedirs(CACHE, exist_ok=True)
+    C = lib()
+    for car in sys.argv[1:] or CARS:
+        build(car, C)

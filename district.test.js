@@ -321,7 +321,7 @@ test("Drift adds linked bends in all six sections and restores the pass exactly"
       selectDriftRoad(drift);
       const worker={postMessage({data}){this.result=data}};
       runInNewContext(roadWorkerSource(),{self:worker});
-      if(drift)worker.onmessage({data:roadTables});
+      worker.onmessage({data:roadTables});
       for(const index of [0,1,80,236]){
         worker.onmessage({data:{kind:"road",index}});
         for(const {name,packet} of m7(index*de)){

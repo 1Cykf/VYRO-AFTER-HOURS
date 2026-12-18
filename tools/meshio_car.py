@@ -7,6 +7,7 @@ Only geometry is read; textures are ignored because the game's car shader
 works from material tags rather than image maps.
 """
 import json
+import os
 import struct
 import zlib
 
@@ -55,7 +56,7 @@ def load_glb(path):
         return arr
 
     mats = [m.get("name", "mat%d" % i) for i, m in enumerate(gl.get("materials", []))]
-    images = {}
+    images, full = {}, {}
 
     def image(ti):
         tex = gl["textures"][ti]
@@ -74,6 +75,7 @@ def load_glb(path):
                 else:
                     im = None
                 if im is not None:
+                    full[src] = im.copy()
                     im.thumbnail((256, 256))
                     images[src] = np.asarray(im, np.float64) / 255.0
                 else:
@@ -99,7 +101,8 @@ def load_glb(path):
                 col = img[y, x] * f
         return {"rgba": col, "metal": pbr.get("metallicFactor", 1.0) if pbr.get("metallicFactor") is not None else 1.0,
                 "rough": pbr.get("roughnessFactor", 1.0) if pbr.get("roughnessFactor") is not None else 1.0,
-                "blend": m.get("alphaMode") == "BLEND", "tex": t is not None}
+                "blend": m.get("alphaMode") == "BLEND", "tex": t is not None, "factor": f,
+                "img": gl["textures"][t["index"]].get("source") if t is not None and uv is not None else None}
 
     parts = []
 
@@ -142,14 +145,16 @@ def load_glb(path):
                     rgba = np.tile(rgba[0], (len(P), 1))
                 parts.append({"name": name + "|" + mesh.get("name", ""),
                               "mat": mats[m] if m is not None else "",
-                              "pos": P, "nrm": N, "tri": tri.astype(np.int64), "rgba": rgba, **lk})
+                              "pos": P, "nrm": N, "tri": tri.astype(np.int64), "rgba": rgba, "uv": uv, **lk})
         for c in node.get("children", []):
             walk(c, world, name)
 
     scene = gl["scenes"][gl.get("scene", 0)]
     for r in scene["nodes"]:
         walk(r, np.eye(4), "")
-    return parts, {"up": "y", "unit": 1.0}
+    INFO = {"up": "y", "unit": 1.0}
+    INFO["images"] = full
+    return parts, INFO
 
 
 # ---------------------------------------------------------------------- FBX
@@ -257,6 +262,23 @@ def load_fbx(path):
             models[uid] = o
         elif o["name"] == "Material":
             mats[uid] = o["props"][1].split("\x00")[0]
+    tex_file, mat_tex = {}, {}
+    for o in objects:
+        if o["name"] == "Texture":
+            c = _child(o, "RelativeFilename") or _child(o, "FileName")
+            if c:
+                tex_file[o["props"][0]] = os.path.basename(c["props"][0].replace("\\", "/"))
+    for c in byname["Connections"]["children"]:
+        if c["props"][0] == "OP" and c["props"][1] in tex_file and c["props"][2] in mats and c["props"][3] == "DiffuseColor":
+            mat_tex[mats[c["props"][2]]] = tex_file[c["props"][1]]
+    info["images"] = {}
+    here = os.path.dirname(path)
+    for name in set(mat_tex.values()):
+        for d in (here, os.path.join(here, "textures"), os.path.join(here, "..", "textures")):
+            if os.path.exists(os.path.join(d, name)):
+                from PIL import Image
+                info["images"][name] = Image.open(os.path.join(d, name)).convert("RGBA")
+                break
     parent = {}
     geom_model = {}
     model_mats = {}
@@ -336,6 +358,14 @@ def load_fbx(path):
                 N = arr
             elif mapping in ("ByVertex", "ByVertice", "ByControlPoint"):
                 N = arr[idx]
+        UV = None
+        lu = _child(g, "LayerElementUV")
+        if lu:
+            arr = _child(lu, "UV")["props"][0].reshape(-1, 2).astype(float)
+            if _child(lu, "ReferenceInformationType")["props"][0] == "IndexToDirect":
+                arr = arr[_child(lu, "UVIndex")["props"][0]]
+            UV = arr if _child(lu, "MappingInformationType")["props"][0] == "ByPolygonVertex" else arr[idx]
+            UV = np.stack([UV[:, 0], 1 - UV[:, 1]], 1)
         # materials per polygon
         names = model_mats.get(mid, [""])
         pm = np.zeros(int(ends.sum()), np.int64)
@@ -372,7 +402,8 @@ def load_fbx(path):
             remap = np.full(len(P), -1, np.int64); remap[used] = np.arange(len(used))
             parts.append({"name": mname, "mat": names[mi] if mi < len(names) else "",
                           "pos": P[used], "nrm": NN[used] if NN is not None else None,
-                          "tri": remap[t]})
+                          "tri": remap[t], "uv": UV[used] if UV is not None else None,
+                          "img": mat_tex.get(names[mi] if mi < len(names) else "")})
     return parts, info
 
 

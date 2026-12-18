@@ -94,9 +94,17 @@ CARS = {
     },
     "aventador-svj": {
         "src": "svj/source/blancx415cc4545c svj.glb",
-        "front": "-z", "wheelbase": 2.70, "rim": 0.80, "budget": (240000, 20000),
+        "front": "-z", "wheelbase": 2.70, "rim": 0.80, "budget": (170000, 16000),
         # source-space hubs (z, y, radius): any part wholly inside one, off the centre line, is wheel
         "wheel_hubs": [(-1.24, -0.315, 0.40), (1.775, -0.26, 0.42)],
+        # the forged spokes share materials with body panels: split them per triangle
+        "rim_tris": [(-1.24, -0.315, 0.315), (1.775, -0.26, 0.325)],
+        # the twin-turbo kit is dark in the source: keep its grey metal from
+        # reading as bright alloy, and its red fittings from lighting as lamps
+        "retag": [
+            (r"upsvj", lambda P: np.ones(len(P), bool), TRIM_GREY, (METAL,)),
+            (r"upsvj", lambda P: np.ones(len(P), bool), RED_LENS, (TAIL, BRAKE, HEADLAMP)),
+        ],
         "zones": [
             # Y-shaped LED daytime lights and projectors inside each headlamp
             {"c": (0.62, 0.56, -1.93), "r": 0.2, "mirror": True,
@@ -105,13 +113,25 @@ CARS = {
         # the open-bay rear has no lamps of its own: a Y-shaped LED on each corner
         "rear_strips": [{"line": [(0.62, 0.79), (0.78, 0.79), (0.9, 0.85)], "w": 0.026},
                         {"line": [(0.78, 0.79), (0.9, 0.73)], "w": 0.026}],
+        # the source has no engine cover: drop the bolt-on twin-turbo kit and close
+        # the bay with a louvred deck, a slatted grille and centre exhausts
+        "rear_deck": {
+            "z": (0.62, 2.16), "louvre_from": 0.98,
+            "edge": [(0.6, 1.08), (0.8, 1.07), (1.0, 1.06), (1.2, 1.03), (1.4, 1.0), (1.6, 0.97),
+                     (1.8, 0.9), (1.9, 0.87), (2.0, 0.86), (2.1, 0.82), (2.16, 0.8)],
+            "width": [(0.6, 0.64), (1.8, 0.64), (2.0, 0.76), (2.16, 0.8)],
+            "tail_z": 2.17, "tail_half": 0.8, "tail_bottom": 0.5,
+            "exhausts": [(0.1, 0.70, 0.048, 2.1, 2.235)],
+        },
         "rules": [
             (r"/Plane\|", None),
+            (r"upsvj", None),
             (r"/Object_(302|306|314|318)\|", DISC),
             (r"/Object_(304|310|316|320)\|", CALIPER),
             (r"^(Material\.010|Material\.001|Material\.011|tire_pirelli_pzerocorsa_d\.003_9_31)\|", PAINT),
             (r"^Material\.(131|012|016)\|", GLOSS_BLACK),
             (r"^Material\.(017|250)\|", RED_LENS),
+            (r"^Material\.223\|", TRIM_GREY),
             (r"^tire_pirelli_pzerocorsa_d\.003_65_[012]\|", INTERIOR),
             (r".", "auto"),
         ],
@@ -133,6 +153,34 @@ CARS = {
             (r"^glows\|", "lamp"),
             (r"^plate\|", CREAM),
             (r"^trans_Badges\|", CHROME),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "defender-130": {
+        "src": "defender130/source/LandRover_Defender_130_Outbound_2024_owner_build_Sketchfab.glb",
+        "front": "+z", "wheelbase": 3.022, "rim": 0.68,
+        # tyres and rims share their materials with the tailgate spare: take the
+        # road wheels by position (z, y, radius) in source space
+        "wheel_tris": {"mat": r"^(Tyre|Blk_rim|wheel_rim|crome|bolt|badge)\|", "x": 0.6,
+                       "hubs": [(-1.18, 0.386, 0.415), (1.84, 0.386, 0.415)]},
+        "rules": [
+            (r"^(Shadow|Top_Shadow|Defoggers|tex|badge|Grille_tex_plane|grill_hole_texture)\b", None),
+            (r"^Tyre\|", TYRE),
+            (r"^(Blk_rim|wheel_rim)\|", RIM),
+            (r"^(crome|bolt)\|", CHROME),
+            (r"^caliper\|", CALIPER),
+            (r"^bodypaint", PAINT),
+            (r"^interior\|", "trim"),
+            (r"^(Clear_glass|Dark_glass|Roof_gls|Glass|outerglass|IND_glass)\|", GLASS),
+            (r"^light ", METAL),  # the light-coloured skid plates, not lamps
+            (r"^filmate\|", HEADLAMP),
+            (r"^(Red_Part|Rear_indicator)", TAIL),
+            (r"^Break_Light", BRAKE),
+            (r"^(Indicator_lights|reflectors)", AMBER),
+            (r"^(reflector|side_reflectors|housing|white_part|MR_glass|crm_frame|Crom|crom|Key|badges)\b", CHROME),
+            (r"^car_make_tex", CREAM),
+            (r"^(gloss_blk|Blk_shiny|blk_shiny_part|Blk_part|block_part|23defender_VPLEP0435|Camera|front_black_tex)\|", GLOSS_BLACK),
+            (r"^(23defender_VPLEP0434|23defender_VPLEP0447)\|", METAL),
             (r".", MATTE_BLACK),
         ],
     },
@@ -310,7 +358,7 @@ DROP = -9
 def convert(name, cfg, outdir):
     parts, info = meshio_car.load(os.path.join(SRC, cfg["src"]))
     P, N, T, TAG, WHEEL, LAB = [], [], [], [], [], []
-    labels = []
+    labels, colour, looks, coords, pictures = [], [], [], [], []
     base = 0
     rules = [(re.compile(rx), v) for rx, v in cfg["rules"]]
     for p in parts:
@@ -333,7 +381,8 @@ def convert(name, cfg, outdir):
             remap = np.full(len(p["pos"]), -1); remap[used] = np.arange(len(used))
             p = dict(p, pos=p["pos"][used], tri=remap[p["tri"]],
                      nrm=p["nrm"][used] if p["nrm"] is not None else None,
-                     rgba=p["rgba"][used] if "rgba" in p else None)
+                     rgba=p["rgba"][used] if "rgba" in p else None,
+                     uv=p["uv"][used] if p.get("uv") is not None else None)
             if p["rgba"] is None:
                 p.pop("rgba")
         n = len(p["pos"])
@@ -356,6 +405,10 @@ def convert(name, cfg, outdir):
         on_wheel = action in ("wheel",) or action in (TYRE, RIM) or bool(re.search(cfg.get("wheel_parts", "^$"), label))
         WHEEL.append(np.full(n, on_wheel))
         LAB.append(np.full(n, len(labels))); labels.append(label)
+        colour.append(np.asarray(p["rgba"], float) if p.get("rgba") is not None else np.full((n, 4), 0.2))
+        coords.append(p["uv"] if p.get("uv") is not None else np.zeros((n, 2)))
+        pictures.append(str(p["img"]) if p.get("uv") is not None and p.get("img") is not None else "")
+        looks.append((float(p.get("metal") or 0.0), float(p.get("rough") if p.get("rough") is not None else 0.5), bool(p.get("blend"))))
         base += n
     P = np.concatenate(P); N = np.concatenate(N); T = np.concatenate(T)
     TAG = np.concatenate(TAG); WHEEL = np.concatenate(WHEEL); LAB = np.concatenate(LAB)
@@ -374,6 +427,40 @@ def convert(name, cfg, outdir):
     if cfg["front"] == "+z":
         R = np.diag([-1.0, 1.0, -1.0])
         P, N = P @ R.T, N @ R.T
+
+    # Road wheels that share a mesh with a spare: whole triangles near a hub.
+    if cfg.get("wheel_tris"):
+        wt_ = cfg["wheel_tris"]; rx = re.compile(wt_["mat"])
+        near = np.zeros(len(P), bool)
+        for hz, hy, hr in wt_["hubs"]:
+            hz = -hz if cfg["front"] == "+z" else hz
+            near |= np.hypot(P[:, 2] - hz, P[:, 1] - hy) < hr
+        mine = np.array([bool(rx.search(l)) for l in labels])[LAB]
+        WHEEL = np.where(mine, near & (np.abs(P[:, 0]) > wt_["x"]), WHEEL)
+
+    # Rim pieces that share a material (and so a part) with the body: move each
+    # triangle that lies wholly inside a rim circle, outboard of the tyre's
+    # inner wall, onto the wheel. Source space, like "wheel_hubs".
+    if cfg.get("rim_tris"):
+        tyre0 = WHEEL & np.isin(TAG, (TYRE, -1))
+        on = np.zeros(len(P), bool)
+        for hz, hy, hr in cfg["rim_tris"]:
+            near = tyre0 & (np.hypot(P[:, 2] - hz, P[:, 1] - hy) < hr * 1.6)
+            inner = np.abs(P[near, 0]).min() - 0.015
+            on |= (np.hypot(P[:, 2] - hz, P[:, 1] - hy) < hr) & (np.abs(P[:, 0]) > inner)
+        cand = ~WHEEL & on & ~np.isin(TAG, (DISC, CALIPER))
+        tw = np.where(cand[T].all(1))[0]
+        if len(tw):
+            old = T[tw].ravel()
+            new = np.arange(len(P), len(P) + len(old))
+            P = np.concatenate([P, P[old]]); N = np.concatenate([N, N[old]])
+            LAB = np.concatenate([LAB, LAB[old]]); WHEEL = np.concatenate([WHEEL, np.ones(len(old), bool)])
+            t = TAG[old].copy()
+            t[np.isin(t, (PAINT, INTERIOR, CREAM))] = RIM
+            TAG = np.concatenate([TAG, t])
+            T = T.copy(); T[tw] = new.reshape(-1, 3)
+            if os.environ.get("CAR_HUBS"):
+                print("rim_tris moved", len(tw), "triangles; tags", dict(zip(*np.unique(t, return_counts=True))))
 
     # Wheels: split into four corners and measure each hub from its tyre.
     wv = WHEEL.copy()
@@ -415,6 +502,16 @@ def convert(name, cfg, outdir):
     TAG[(TAG == TAIL) & (P[:, 2] < -0.5)] = RED_LENS
     if "front_red" in cfg:
         TAG[(TAG == RED_LENS) & (P[:, 2] < -1.5) & (P[:, 1] < 1.5)] = cfg["front_red"]
+    if os.environ.get("CAR_DUMP"):
+        # vertices added by rim_tris repeat the wheel's colour; nothing indoors uses them
+        C = np.concatenate(colour); C = np.concatenate([C, np.full((len(P) - len(C), 4), 0.2)])
+        U = np.concatenate(coords); U = np.concatenate([U, np.zeros((len(P) - len(U), 2))])
+        import pickle
+        with open(os.environ["CAR_DUMP"] + ".img", "wb") as f:
+            pickle.dump({str(k): v for k, v in info.get("images", {}).items()}, f)
+        np.savez(os.environ["CAR_DUMP"], U=U, pictures=np.array(pictures), P=P, N=N, T=T, TAG=TAG, LAB=LAB, WHEEL=WHEEL, C=C,
+                 labels=np.array(labels), looks=np.array(looks, float))
+        raise SystemExit
     if os.environ.get("CAR_PROBE"):
         x, y, z, r = map(float, os.environ["CAR_PROBE"].split(","))
         d = np.sqrt(np.sum((P - np.array([x, y, z])) ** 2, 1)); inside = d < r
@@ -426,10 +523,14 @@ def convert(name, cfg, outdir):
         raise SystemExit
     # Retag: one source material where a test on game-space position passes
     # (a headliner above a height, say). Runs before the zones.
-    for rx, test, tag in cfg.get("retag", []):
+    # An optional fourth item limits it to vertices that already carry one of
+    # those tags.
+    for rx, test, tag, *only in cfg.get("retag", []):
         rx = re.compile(rx)
-        hit = np.array([bool(rx.search(l)) for l in labels])[LAB]
-        TAG[hit & test(P)] = tag
+        hit = np.array([bool(rx.search(l)) for l in labels])[LAB] & test(P)
+        if only:
+            hit &= np.isin(TAG, only[0])
+        TAG[hit] = tag
     # Zones: re-tag one source material inside a sphere, optionally only within
     # a radial band around the z axis through the centre (round lamps, badges).
     for zn in cfg.get("zones", []):
@@ -546,6 +647,81 @@ def convert(name, cfg, outdir):
             WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
             T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
             tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
+
+    # An engine cover and rear grille for a source whose engine bay is open
+    # (game space). The deck follows the fender edge heights "edge" [(z, y)],
+    # between |x| < "width" [(z, x)]; body colour ahead of "louvre_from",
+    # louvred black behind it; a slatted grille closes the tail at "tail_z".
+    dk = cfg.get("rear_deck")
+    if dk:
+        pts, tris, tags = [], [], []
+        def quad(a, b, c, d, tag, up=None):
+            a, b, c, d = map(np.asarray, (a, b, c, d))
+            n = np.cross(b - a, d - a); n = n / (np.linalg.norm(n) + 1e-12)
+            if up is not None and np.dot(n, up) < 0:
+                b, d = d, b; n = -n
+            base = len(pts)
+            for q in (a, b, c, d):
+                pts.append((q, n))
+            tris.extend([(base, base + 1, base + 2), (base, base + 2, base + 3)])
+            tags.extend([tag, tag])
+        ez, ey = np.array(dk["edge"]).T
+        wz, wx = np.array(dk["width"]).T
+        z0, z1, zl = dk["z"][0], dk["z"][1], dk["louvre_from"]
+        def half(z): return float(np.interp(z, wz, wx))
+        def deck_y(x, z):
+            h = half(z)
+            return float(np.interp(z, ez, ey)) - 0.012 + dk.get("crown", 0.025) * (1 - min(1.0, (x / h) ** 2))
+        nx = 12
+        zs = np.unique(np.r_[np.arange(z0, z1, 0.03), z1, zl])
+        pitch, lw = dk.get("pitch", 0.055), dk.get("louvre_half", 0.46)
+        for za, zb in zip(zs[:-1], zs[1:]):
+            louvred = za >= zl - 1e-6
+            slat = louvred and int((za - zl) / pitch + 1e-6) % 2 == 0
+            for i in range(nx):
+                ua, ub = -1 + 2 * i / nx, -1 + 2 * (i + 1) / nx
+                xa0, xb0, xa1, xb1 = ua * half(za), ub * half(za), ua * half(zb), ub * half(zb)
+                inner = louvred and max(abs(ua), abs(ub)) * max(half(za), half(zb)) <= lw + 1e-6
+                tag = PAINT if not louvred else ((GLOSS_BLACK if slat else MATTE_BLACK) if inner else GLOSS_BLACK)
+                lift = 0.006 if inner and slat else 0.0
+                quad((xa0, deck_y(xa0, za) + lift, za), (xb0, deck_y(xb0, za) + lift, za),
+                     (xb1, deck_y(xb1, zb) + lift, zb), (xa1, deck_y(xa1, zb) + lift, zb), tag, up=(0, 1, 0))
+        # rear grille: horizontal slats from the bumper up to the deck's trailing edge
+        gz, gw, gy0 = dk["tail_z"], dk["tail_half"], dk["tail_bottom"]
+        top = deck_y(0, z1)
+        ys = np.arange(gy0, top, 0.022)
+        for j, (ya, yb) in enumerate(zip(ys[:-1], np.r_[ys[1:-1], top])):
+            for i in range(nx):
+                xa, xb = -gw + 2 * gw * i / nx, -gw + 2 * gw * (i + 1) / nx
+                ta, tb = min(yb, deck_y(xa, z1)), min(yb, deck_y(xb, z1))
+                if ta <= ya + 1e-4 and tb <= ya + 1e-4:
+                    continue
+                dz = 0.006 if j % 2 == 0 else 0.0
+                quad((xa, ya, gz + dz), (xb, ya, gz + dz), (xb, max(tb, ya), gz + dz), (xa, max(ta, ya), gz + dz),
+                     GLOSS_BLACK if j % 2 == 0 else MATTE_BLACK, up=(0, 0, 1))
+        # twin centre exhausts, hexagonal like the SVJ's
+        for ex in dk.get("exhausts", []):
+            cx, cy, r, za, zb = ex
+            for sx in (1, -1):
+                for k_ in range(6):
+                    a0, a1 = np.pi / 6 + k_ * np.pi / 3, np.pi / 6 + (k_ + 1) * np.pi / 3
+                    p0 = (sx * cx + r * np.cos(a0), cy + r * np.sin(a0)); p1 = (sx * cx + r * np.cos(a1), cy + r * np.sin(a1))
+                    quad((p0[0], p0[1], za), (p1[0], p1[1], za), (p1[0], p1[1], zb), (p0[0], p0[1], zb), CHROME)
+                    # dark bore, set slightly back from the lip
+                    quad((sx * cx, cy, zb - 0.03), (p0[0] * .82 + sx * cx * .18, p0[1] * .82 + cy * .18, zb - 0.03),
+                         (p1[0] * .82 + sx * cx * .18, p1[1] * .82 + cy * .18, zb - 0.03), (sx * cx, cy, zb - 0.03), MATTE_BLACK, up=(0, 0, 1))
+        n0 = len(P)
+        P = np.vstack([P, np.array([q for q, _ in pts])]); N = np.vstack([N, np.array([n for _, n in pts])])
+        vt = np.repeat(np.array(tags), 3)
+        # quads give 4 vertices, 2 triangles: tag vertices by their triangle
+        vtag = np.zeros(len(pts), int)
+        for (a, b, c), t in zip(tris, tags):
+            vtag[[a, b, c]] = t
+        TAG = np.concatenate([TAG, vtag])
+        body = np.concatenate([body, np.ones(len(pts), bool)])
+        WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
+        T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
+        tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
 
     def build(budget_body, budget_wheel, nbins):
         b = reduce_to(P, N, T[tri_b], TAG, budget_body, nbins=nbins)
