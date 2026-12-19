@@ -1,8 +1,8 @@
 import {extraWidth} from "./road-width.js";
 
 // Local dimensions in metres. Build each span in one indexed mesh.
-const steel=[.075,.235,.251],cap=[.19,.38,.38],wire=[.59,.64,.63],
-      concrete=[.46,.446,.411],dark=[.095,.123,.136],amber=[.94,.55,.19];
+const steel=[.066,.092,.115],wire=[.125,.148,.172],
+      concrete=[.255,.265,.275],dark=[.065,.079,.092],amber=[.94,.55,.19];
 function girder(b,p,q,width,depth,color,finish=0){
   const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z,len=Math.hypot(x,y,z);
   if(len<.0001)return;
@@ -24,10 +24,10 @@ function girder(b,p,q,width,depth,color,finish=0){
 // approach curves so even the innermost cables remain outside the lanes.
 export function stayedSpan(b,at,start,end){
   const length=end-start,d=(start+end)/2,H=Math.min(34,length*.285);
-  const porcelain=[.79,.784,.718],accent=[.73,.173,.068];
+  const graphite=[.205,.24,.275],accent=[.46,.136,.055];
   for(const side of [-1,1]){
     const foot=at(d,side,6.05,-1.82),tip=at(d,side,3.58,H);
-    girder(b,foot,tip,1.48,1.18,porcelain);
+    girder(b,foot,tip,1.48,1.18,graphite);
     girder(b,at(d,side,6.05,-1.94),at(d,side,5.83,2.25),2.1,1.8,steel);
     girder(b,at(d,side,3.58,H-.22),at(d,side,3.58,H+.48),1.52,1.23,accent);
     for(const direction of [-1,1])for(let j=0;j<7;j++){
@@ -47,7 +47,7 @@ export function stayedSpan(b,at,start,end){
     }
   }
   const y=H*.52,x=6.05-2.47*(y+1.82)/(H+1.82);
-  girder(b,at(d,-1,x,y),at(d,1,x,y),1.09,1.26,porcelain);
+  girder(b,at(d,-1,x,y),at(d,1,x,y),1.09,1.26,graphite);
   girder(b,at(d,-1,x,y-.66),at(d,1,x,y-.66),.32,.074,amber,1);
 }
 

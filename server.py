@@ -20,6 +20,7 @@ mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("video/mp4", ".mp4")
 mimetypes.add_type("audio/mpeg", ".mp3")
 mimetypes.add_type("application/octet-stream", ".car")
 mimetypes.add_type("application/octet-stream", ".bin")
@@ -175,7 +176,7 @@ class VyroHandler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
         elif path == "/" or path.endswith((".html", ".js", ".css")):
             self.send_header("Cache-Control", "no-cache, must-revalidate")
-        elif path.endswith((".bin", ".car", ".webp", ".png", ".woff2", ".json")):
+        elif path.endswith((".bin", ".car", ".webp", ".png", ".woff2", ".json", ".mp4")):
             self.send_header("Cache-Control", "public, max-age=3600")
         super().end_headers()
 
@@ -197,6 +198,28 @@ class VyroHandler(SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/spotify":
             self.send_json(200, {"clientId": os.environ.get("SPOTIFY_CLIENT_ID", "").strip()})
             return
+        range_hdr = self.headers.get("Range")
+        if range_hdr and range_hdr.startswith("bytes="):
+            fs_path = self.translate_path(self.path)
+            if os.path.isfile(fs_path):
+                size = os.path.getsize(fs_path)
+                m = re.match(r"bytes=(\d*)-(\d*)", range_hdr.strip())
+                if m:
+                    s_str, e_str = m.groups()
+                    start = int(s_str) if s_str else max(0, size - int(e_str))
+                    end = min(size - 1, int(e_str)) if (s_str and e_str) else size - 1
+                    if 0 <= start <= end < size:
+                        length = end - start + 1
+                        self.send_response(206)
+                        self.send_header("Content-Type", self.guess_type(fs_path))
+                        self.send_header("Accept-Ranges", "bytes")
+                        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                        self.send_header("Content-Length", str(length))
+                        self.end_headers()
+                        with open(fs_path, "rb") as f:
+                            f.seek(start)
+                            self.wfile.write(f.read(length))
+                        return
         super().do_GET()
 
     def do_POST(self):
