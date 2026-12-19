@@ -181,8 +181,8 @@ def _drop_alpha_cutout(p, info, action):
     a_v = rgba[:, 3]
     if a_v.min() >= 0.45:
         return p
-    # Windows use GLASS blending unless it is the special mMAT_Glass_013 mix
-    if action == GLASS and "mMAT_Glass" not in p["mat"]:
+    # Windows use GLASS blending; never punch holes in mMAT_Glass_013 (blackout borders handled as GLOSS_BLACK)
+    if action == GLASS or action == "m3_glass":
         return p
     T = p["tri"]
     tri_a = a_v[T].max(axis=1)
@@ -193,12 +193,7 @@ def _drop_alpha_cutout(p, info, action):
         ix = np.clip(np.round(np.mod(uv_mid[:, 0], 1.0) * (w - 1)), 0, w - 1).astype(int)
         iy = np.clip(np.round(np.mod(uv_mid[:, 1], 1.0) * (h - 1)), 0, h - 1).astype(int)
         tri_a = np.maximum(tri_a, arr[iy, ix, 3])
-    if action == GLASS and "mMAT_Glass" in p["mat"]:
-        # Keep translucent window tint, drop opaque borders/circles and a==0 voids
-        tri_a_min = np.minimum(a_v[T].min(axis=1), tri_a)
-        keep = (tri_a >= 0.05) & (tri_a_min <= 0.65)
-    else:
-        keep = tri_a >= 0.35
+    keep = tri_a >= 0.35
     if keep.all():
         return p
     T2 = T[keep]
@@ -447,9 +442,9 @@ ZIP_CARS = {
             (r"mMAT_Tire_Brake.*\|.*SM_Brake", CALIPER),
             (r"mMAT_Details_Disk", DISC),
             (r"mMAT_Carpaint_Blue", PAINT),
-            (r"mMAT_Carbon", INTERIOR),  # Carbon wing / louvers
+            (r"mMAT_Carbon", GLOSS_BLACK),  # Carbon wing / louvers
             (r"mMAT_Glass.*SM_FrontKit", None),  # Outer headlight cover hides bulbs
-            (r"mMAT_Glass", GLASS),
+            (r"mMAT_Glass", "m3_glass"),
             (r"^red_glass\|", TAIL),
             (r"mMAT_Lights", "lamp"),
             (r"mMAT_Details_INT", "trim"),
@@ -719,7 +714,7 @@ ZIP_CARS = {
             (r"mm_windows", GLASS),
             (r"^Glass_Emiss\|", "lamp"),
             (r"^emiss\||mm_lights", "lamp"),
-            (r"mm_badges", "ext"),
+            (r"mm_badges", None),
             (r"carbon", INTERIOR),
             (r"mm_chassis|mm_misc", "ext"),
             (r"^int|^mt0|^mat0|^sw\|", "trim"),
@@ -733,7 +728,7 @@ ZIP_CARS = {
         "rim": 0.60,
         "budget": (280000, 16000),
         "rules": [
-            (r"^Buttons\|^Wood\|^Screens", None),  # Drop tiny buried cabin clutter to preserve Paint curves
+            (r"^Buttons\|^Wood\|^Screens\|^Leather_Points\|^Leather_Handles\|^Fabric", None),  # Drop tiny buried cabin clutter to preserve Paint curves
             (r"^Wheel\|", "wheel"),
             (r"^CarPaint\|", PAINT),
             (r"^Light_glass\|", None),
@@ -1000,6 +995,9 @@ def convert_one(slug, cfg, outdir):
             # Supra TexturedA has a jagged door decal on X outer side; keep trim/mirrors/grilles as ext
             tags = classify_ext_trim(rgba)
             act_code = 4
+        elif action == "m3_glass":
+            tags = np.full(n, GLASS)
+            act_code = 5
         elif action == "trim":
             tags = classify_interior_trim(rgba)
             act_code = 0
@@ -1110,15 +1108,119 @@ def convert_one(slug, cfg, outdir):
     # Supra door gladiator graphic (TexturedA) sits inside a physical cutout in PaintA;
     # re-tag its outer door flank vertices as PAINT so the door skin is solid and seamless.
     if (ACTION == 4).any():
-        door_fill = (ACTION == 4) & (np.abs(P[:, 0]) > 0.80) & (P[:, 2] > -1.20) & (P[:, 2] < 0.60) & (P[:, 1] > 0.35) & (P[:, 1] < 0.76)
+        door_fill = (ACTION == 4) & (np.abs(P[:, 0]) > 0.72) & (P[:, 2] > -1.25) & (P[:, 2] < 0.65) & (P[:, 1] > 0.30) & (P[:, 1] < 0.84)
         TAG[door_fill] = PAINT
 
-    # Peugeot 9X8: inset inner carbon/chassis/misc backing 2.5mm along normals to prevent paint Z-fighting
-    if slug == "peugeot-9x8":
-        nl = np.linalg.norm(N, axis=1, keepdims=True)
-        nu = N / np.maximum(nl, 1e-9)
-        back = (~WHEEL) & np.isin(TAG, (INTERIOR, MATTE_BLACK, GLOSS_BLACK, METAL))
-        P[back] -= nu[back] * 0.0025
+    # BMW M3 GTR mMAT_Glass: blackout borders (alpha >= 0.70) become GLOSS_BLACK instead of punching holes;
+    # keep rear-quarter Lexan window clean by not turning quarter-window decals black and dropping protruding fuel-cap rings.
+    if (ACTION == 5).any():
+        in_qtr = (np.abs(P[:, 0]) > 0.63) & (P[:, 2] > 0.78) & (P[:, 2] < 1.18) & (P[:, 1] > 0.87)
+        frit = (ACTION == 5) & (RGBA[:, 3] >= 0.70) & (~in_qtr)
+        TAG[frit] = GLOSS_BLACK
+        qtr_tc = P[T].mean(1)
+        qtr_ring = (np.abs(qtr_tc[:, 0]) > 0.64) & (qtr_tc[:, 2] > 0.82) & (qtr_tc[:, 2] < 1.14) & (qtr_tc[:, 1] > 0.88) & (qtr_tc[:, 1] < 1.08) & np.isin(TAG[T[:, 0]], (MATTE_BLACK, CHROME))
+        if qtr_ring.any():
+            P, N, T, TAG, WHEEL, LAB, RGBA, ACTION = _drop_tri_mask(P, N, T, TAG, WHEEL, LAB, RGBA, ACTION, qtr_ring)
+            body = ~WHEEL
+
+    # LC300: capture wheel spokes/barrels/hubs (Chrome/MetalBlack/etc. inside the 4 wheel wells)
+    if slug == "land-cruiser-300":
+        for qd, (c, r, sel) in hub.items():
+            rho_v = np.hypot(P[:, 1] - c[1], P[:, 2] - c[2])
+            in_v = (rho_v < r * 0.95) & (np.abs(P[:, 0] - c[0]) < 0.18)
+            in_w = in_v[T].all(1)
+            if in_w.any():
+                # Avoid stray exterior body paint/glass near wheel arch lip
+                v_in = np.unique(T[in_w])
+                cand_v = v_in[~np.isin(TAG[v_in], (PAINT, GLASS, HEADLAMP, TAIL, AMBER, RED_LENS))]
+                if len(cand_v):
+                    WHEEL[cand_v] = True
+                    # Bright metallic parts inside wheel well -> RIM, dark metallic -> GLOSS_BLACK
+                    is_bright = np.isin(TAG[cand_v], (CHROME, METAL)) & (RGBA[cand_v, :3].max(1) > 0.40)
+                    TAG[cand_v[is_bright]] = RIM
+                    TAG[cand_v[~is_bright]] = GLOSS_BLACK
+
+    # Drop hidden inward-facing sheet-metal back-walls of thin double-walled PAINT shells (e.g. LC300, Ghost)
+    from scipy.spatial import cKDTree
+    p_tri_idx = np.where((~WHEEL[T].any(1)) & (TAG[T[:, 0]] == PAINT) & (TAG[T[:, 1]] == PAINT) & (TAG[T[:, 2]] == PAINT))[0]
+    if len(p_tri_idx) > 20:
+        ptc = P[T[p_tri_idx]].mean(1)
+        pfn = np.cross(P[T[p_tri_idx, 1]] - P[T[p_tri_idx, 0]], P[T[p_tri_idx, 2]] - P[T[p_tri_idx, 0]])
+        pfn /= np.maximum(np.linalg.norm(pfn, axis=1, keepdims=True), 1e-9)
+        ptree = cKDTree(ptc)
+        d_pp, idx_pp = ptree.query(ptc, k=min(8, len(ptc)), workers=-1)
+        spine = np.column_stack([np.zeros(len(ptc)), np.full(len(ptc), body_h * 0.44), np.clip(ptc[:, 2], z_front_ax, z_rear_ax)])
+        dvec = ptc - spine
+        out_score = (dvec * pfn).sum(1) / np.maximum(np.linalg.norm(dvec, axis=1), 1e-6)
+        drop_local = np.zeros(len(p_tri_idx), bool)
+        for k_col in range(1, d_pp.shape[1]):
+            nbr = idx_pp[:, k_col]
+            dist = d_pp[:, k_col]
+            back_to_back = (dist < 0.014) & ((pfn * pfn[nbr]).sum(1) < -0.55) & (((ptc[nbr] - ptc) * pfn).sum(1) < -0.15 * np.maximum(dist, 1e-5))
+            drop_local |= back_to_back & (out_score < -0.04) & (out_score[nbr] > 0.04)
+        if drop_local.any():
+            drop_mask_dw = np.zeros(len(T), bool)
+            drop_mask_dw[p_tri_idx[drop_local]] = True
+            P, N, T, TAG, WHEEL, LAB, RGBA, ACTION = _drop_tri_mask(P, N, T, TAG, WHEEL, LAB, RGBA, ACTION, drop_mask_dw)
+            body = ~WHEEL
+
+    # Prevent coplanar Z-fighting / interior bleed on PAINT across all vehicles
+    p_tri_idx = np.where((~WHEEL[T].any(1)) & (TAG[T[:, 0]] == PAINT) & (TAG[T[:, 1]] == PAINT) & (TAG[T[:, 2]] == PAINT))[0]
+    if len(p_tri_idx) > 20:
+        p_v0, p_v1, p_v2 = P[T[p_tri_idx, 0]], P[T[p_tri_idx, 1]], P[T[p_tri_idx, 2]]
+        ptc = (p_v0 + p_v1 + p_v2) / 3.0
+        pfn = np.cross(p_v1 - p_v0, p_v2 - p_v0)
+        pfn /= np.maximum(np.linalg.norm(pfn, axis=1, keepdims=True), 1e-9)
+        if slug == "peugeot-9x8":
+            p_samples = np.concatenate([p_v0, p_v1, p_v2, ptc, 0.5 * (p_v0 + p_v1), 0.5 * (p_v1 + p_v2), 0.5 * (p_v2 + p_v0)])
+            ptree = cKDTree(p_samples)
+            p_sample_n = np.tile(pfn, (7, 1))
+        else:
+            p_samples = ptc
+            ptree = cKDTree(ptc)
+            p_sample_n = pfn
+        back_tags = (INTERIOR, MATTE_BLACK, GLOSS_BLACK, TRIM_BLACK, TRIM_GREY, METAL) + ((CHROME,) if slug == "peugeot-9x8" else ())
+        c_tri_idx = np.where((~WHEEL[T].any(1)) & np.isin(TAG[T[:, 0]], back_tags) & np.isin(TAG[T[:, 1]], back_tags) & np.isin(TAG[T[:, 2]], back_tags))[0]
+        if len(c_tri_idx):
+            ctc = P[T[c_tri_idx]].mean(1)
+            cfn = np.cross(P[T[c_tri_idx, 1]] - P[T[c_tri_idx, 0]], P[T[c_tri_idx, 2]] - P[T[c_tri_idx, 0]])
+            cfn /= np.maximum(np.linalg.norm(cfn, axis=1, keepdims=True), 1e-9)
+            d_cp, nn_cp = ptree.query(ctc, k=1, workers=-1)
+            pn_near = p_sample_n[nn_cp]
+            signed_off = ((ctc - p_samples[nn_cp]) * pn_near).sum(1)
+            cos_cp = (cfn * pn_near).sum(1)
+            tt0 = TAG[T[c_tri_idx, 0]]
+            is_cab_tag = np.isin(tt0, (INTERIOR, TRIM_BLACK, TRIM_GREY))
+            # Drop strictly hidden coplanar backing triangles right on/under PAINT (prevents Z-fighting & reduce_to bleed)
+            drop_copl = (
+                (is_cab_tag & (d_cp < 0.0055) & (cos_cp > 0.35) & (signed_off > -0.0035) & (signed_off < 0.0020))
+                | ((~is_cab_tag) & (d_cp < 0.0045) & (cos_cp > 0.45) & (signed_off > -0.0030) & (signed_off < 0.0003))
+            )
+            if slug == "peugeot-9x8":
+                # Drop floating race-decal / overlapping carbon layers (-5..+8mm over Lizard Green body panels)
+                drop_copl |= (d_cp < 0.015) & (np.abs(cos_cp) > 0.65) & (signed_off > -0.0050) & (signed_off < 0.0080)
+            # Inset deeper nearby backing (up to 7.5mm behind PAINT, only moving vertices purely in bleed tris)
+            need_inset = (~drop_copl) & (
+                (is_cab_tag & (d_cp < 0.0085) & (signed_off < 0.0040))
+                | ((~is_cab_tag) & (d_cp < 0.0075) & (np.abs(cos_cp) > 0.50) & (signed_off > -0.0075) & (signed_off < 0.0003))
+            )
+            if need_inset.any():
+                bleed_t = c_tri_idx[need_inset]
+                non_bleed_mask = np.ones(len(T), bool)
+                non_bleed_mask[bleed_t] = False
+                non_bleed_mask[c_tri_idx[drop_copl]] = False
+                fixed_v = np.unique(T[non_bleed_mask])
+                bleed_v = np.unique(T[bleed_t])
+                move_v = bleed_v[~np.isin(bleed_v, fixed_v)]
+                if len(move_v):
+                    # Push each safe backing vertex inward along its nearest PAINT face normal
+                    _, v_nn = ptree.query(P[move_v], k=1, workers=-1)
+                    P[move_v] -= p_sample_n[v_nn] * 0.0065
+            if drop_copl.any():
+                drop_mask_cp = np.zeros(len(T), bool)
+                drop_mask_cp[c_tri_idx[drop_copl]] = True
+                P, N, T, TAG, WHEEL, LAB, RGBA, ACTION = _drop_tri_mask(P, N, T, TAG, WHEEL, LAB, RGBA, ACTION, drop_mask_cp)
+                body = ~WHEEL
 
     # Drop GLASS (m==1) outer lamp cover triangles ahead of front axle / inside taillight zones
     # (Windshields & rear cabin windows NEVER live over the headlights or low inside rear bumper!)

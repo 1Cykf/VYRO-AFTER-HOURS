@@ -25,7 +25,13 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import preview_car  # noqa: E402
-from car_sculpt import smooth_weld_by_tag  # noqa: E402
+from car_sculpt import (  # noqa: E402
+    ATLAS_UV,
+    CkMesh as SharedCkMesh,
+    add_pleated_seat,
+    make_classic_atlas,
+    smooth_weld_by_tag,
+)
 
 _spec = importlib.util.spec_from_file_location("convert_car", os.path.join(HERE, "convert-car.py"))
 _cc = importlib.util.module_from_spec(_spec)
@@ -624,21 +630,17 @@ def build_headlamps(mb: MeshBuilder):
         bowl[k] = p @ R.T + np.array([hx, hy, hz])
     mb.add_grid(bowl, CHROME, flip=False, mirror_x=True, smooth=True)
 
-    # Upper main headlamp bulb (HEADLAMP = 10) & lower amber turn indicator (AMBER = 13)
-    up_center = np.array([0.0, 0.038, 0.022]) @ R.T + np.array([hx, hy, hz])
-    mb.add_ellipsoid(up_center, (0.052, 0.052, 0.018), HEADLAMP, nu=10, nv=18,
+    # Glowing crystal optic cores inside gleaming chrome parabolic reflector bowl (no opaque dark tint cover)
+    up_center = np.array([0.0, 0.036, 0.016]) @ R.T + np.array([hx, hy, hz])
+    mb.add_ellipsoid(up_center, (0.056, 0.056, 0.020), HEADLAMP, nu=12, nv=22,
                      rot=(tilt_x, tilt_y, 0.0), mirror_x=True)
-    lo_center = np.array([0.0, -0.052, 0.022]) @ R.T + np.array([hx, hy, hz])
-    mb.add_ellipsoid(lo_center, (0.038, 0.034, 0.016), AMBER, nu=8, nv=14,
+    # Central silver fluted bulb cap ring
+    bulb_cap = np.array([0.0, 0.036, 0.003]) @ R.T + np.array([hx, hy, hz])
+    mb.add_ellipsoid(bulb_cap, (0.016, 0.016, 0.006), CHROME, nu=6, nv=12,
                      rot=(tilt_x, tilt_y, 0.0), mirror_x=True)
-
-    # Outer convex clear glass cover lens (GLASS = 1)
-    lens_pts = np.zeros((5, n_seg, 3), dtype=np.float64)
-    for k, r_frac in enumerate([1.0, 0.78, 0.52, 0.25, 0.02]):
-        bulge_z = -0.020 * (1.0 - r_frac ** 2)
-        p = oval_local * np.array([r_frac, r_frac, 1.0]) + np.array([0.0, 0.0, bulge_z])
-        lens_pts[k] = p @ R.T + np.array([hx, hy, hz])
-    mb.add_grid(lens_pts, GLASS, flip=True, mirror_x=True, smooth=True)
+    lo_center = np.array([0.0, -0.050, 0.018]) @ R.T + np.array([hx, hy, hz])
+    mb.add_ellipsoid(lo_center, (0.040, 0.034, 0.016), AMBER, nu=8, nv=16,
+                     rot=(tilt_x, tilt_y, 0.0), mirror_x=True)
 
 
 def build_side_trim_and_mirror(mb: MeshBuilder):
@@ -814,58 +816,54 @@ def build_underbody_and_cockpit(mb: MeshBuilder):
     mb.add_box((0.0, 0.53, -0.74), (0.72, 0.30, 0.03), TRIM_BLACK, subdiv=(6, 4))
     mb.add_box((0.0, 0.56, 0.57), (0.73, 0.29, 0.04), TRIM_TAN, subdiv=(6, 4))
 
-    # Painted dashboard face + saddle-tan leather upper cowl pad
-    mb.add_box((0.0, 0.745, -0.68), (0.69, 0.095, 0.08), PAINT, subdiv=(6, 2))
-    pad_x = np.linspace(-0.69, 0.69, 20)
+    # Painted dashboard face + saddle-tan leather upper cowl pad (gently curved)
+    mb.add_box((0.0, 0.745, -0.68), (0.69, 0.095, 0.08), PAINT, subdiv=(8, 2))
+    pad_x = np.linspace(-0.69, 0.69, 24)
     pad_u = np.linspace(0.0, np.pi, 10)
     pad_grid = np.zeros((len(pad_x), len(pad_u), 3), dtype=np.float64)
     for i, x in enumerate(pad_x):
+        arc_z = -0.045 * (x / 0.69) ** 2
         pad_grid[i, :, 0] = x
         pad_grid[i, :, 1] = 0.815 + 0.035 * np.sin(pad_u)
-        pad_grid[i, :, 2] = -0.75 + 0.11 * (1.0 - np.cos(pad_u)) * 0.5
+        pad_grid[i, :, 2] = -0.75 + arc_z + 0.11 * (1.0 - np.cos(pad_u)) * 0.5
     mb.add_grid(pad_grid, TRIM_TAN, flip=True, smooth=True)
 
     # Driver instrument binnacle hood + twin round chrome VDO dials
-    mb.add_ellipsoid((-0.355, 0.825, -0.65), (0.165, 0.065, 0.085), TRIM_TAN, nu=10, nv=16,
+    mb.add_ellipsoid((-0.355, 0.825, -0.65), (0.165, 0.065, 0.085), TRIM_TAN, nu=12, nv=18,
                      u_range=(0.0, np.pi * 0.55))
     for gx in (-0.425, -0.285):
-        mb.add_cylinder((gx, 0.775, -0.62), (gx, 0.775, -0.602), 0.046, 0.046, CHROME, segs=18)
-        mb.add_cylinder((gx, 0.775, -0.608), (gx, 0.775, -0.600), 0.039, 0.039, CREAM, segs=18)
+        mb.add_cylinder((gx, 0.775, -0.62), (gx, 0.775, -0.602), 0.046, 0.046, CHROME, segs=20)
+        mb.add_cylinder((gx, 0.775, -0.608), (gx, 0.775, -0.600), 0.039, 0.039, CREAM, segs=20)
 
     mb.add_box((0.0, 0.745, -0.618), (0.095, 0.055, 0.015), CHROME)
     mb.add_box((0.0, 0.745, -0.612), (0.082, 0.042, 0.010), MATTE_BLACK)
     mb.add_tube([(0.20, 0.76, -0.62), (0.22, 0.76, -0.57), (0.50, 0.76, -0.57), (0.52, 0.76, -0.62)],
-                0.009, CHROME, segs=8)
+                0.0085, CHROME, segs=8)
 
-    # Classic 300 SL large 2-spoke ivory & chrome steering wheel
+    # Classic 300 SL slender 2-spoke ivory & chrome steering wheel
     wc = np.array(WHEEL_CENTER)
     R_w = rot_matrix(rx=WHEEL_PHI)
     col_end = wc + np.array([0.0, 0.0, -0.24]) @ R_w.T
-    mb.add_cylinder(col_end, wc, 0.022, 0.020, TRIM_BLACK, segs=12)
-    th_w = np.linspace(0, 2 * np.pi, 36)
+    mb.add_cylinder(col_end, wc, 0.020, 0.018, TRIM_BLACK, segs=12)
+    th_w = np.linspace(0, 2 * np.pi, 40)
     rim_local = np.stack([0.195 * np.cos(th_w), 0.195 * np.sin(th_w), np.zeros_like(th_w)], axis=-1)
-    mb.add_tube(rim_local @ R_w.T + wc, 0.013, CREAM, segs=10, closed_ends=False, smooth=True)
-    th_hr = np.linspace(np.pi * 1.05, np.pi * 1.95, 18)
-    hr_local = np.stack([0.135 * np.cos(th_hr), 0.135 * np.sin(th_hr), np.full_like(th_hr, 0.012)], axis=-1)
-    mb.add_tube(hr_local @ R_w.T + wc, 0.005, CHROME, segs=8, closed_ends=True)
+    mb.add_tube(rim_local @ R_w.T + wc, 0.0092, CREAM, segs=12, closed_ends=False, smooth=True)
+    th_hr = np.linspace(-0.15 * np.pi, 1.15 * np.pi, 22)
+    hr_local = np.stack([0.135 * np.cos(th_hr), 0.135 * np.sin(th_hr), np.full_like(th_hr, 0.014)], axis=-1)
+    mb.add_tube(hr_local @ R_w.T + wc, 0.004, CHROME, segs=8, closed_ends=True)
     for sx in (-1, 1):
         p0 = np.array([0.0, 0.0, 0.005]) @ R_w.T + wc
-        p1 = np.array([sx * 0.19, -0.015, 0.0]) @ R_w.T + wc
-        mb.add_cylinder(p0, p1, 0.012, 0.009, CHROME, segs=8)
-    mb.add_ellipsoid(wc + np.array([0.0, 0.0, 0.010]) @ R_w.T, (0.042, 0.042, 0.018), CREAM, nu=8, nv=14, rot=(WHEEL_PHI, 0, 0))
+        p1 = np.array([sx * 0.19, -0.014, 0.0]) @ R_w.T + wc
+        mb.add_cylinder(p0, p1, 0.010, 0.007, CHROME, segs=8)
+    mb.add_ellipsoid(wc + np.array([0.0, 0.0, 0.012]) @ R_w.T, (0.026, 0.026, 0.010), CREAM, nu=8, nv=14, rot=(WHEEL_PHI, 0, 0))
 
     # Gear shifter & ivory knob
-    mb.add_cylinder((0.0, 0.43, -0.34), (0.0, 0.61, -0.27), 0.007, 0.006, CHROME, segs=8)
-    mb.add_ellipsoid((0.0, 0.625, -0.264), (0.021, 0.021, 0.021), CREAM, nu=8, nv=12)
+    mb.add_cylinder((0.0, 0.43, -0.34), (0.0, 0.61, -0.27), 0.0065, 0.0055, CHROME, segs=8)
+    mb.add_ellipsoid((0.0, 0.622, -0.264), (0.020, 0.020, 0.020), CREAM, nu=8, nv=12)
 
-    # Two sculpted saddle-tan leather bucket seats (properly visible above roadster beltline!)
-    for sx in (-0.355, 0.355):
-        mb.add_ellipsoid((sx, 0.395, 0.03), (0.215, 0.095, 0.235), TRIM_TAN, nu=12, nv=18)
-        for bx in (-0.175, 0.175):
-            mb.add_ellipsoid((sx + bx, 0.425, 0.05), (0.055, 0.075, 0.22), TRIM_TAN, nu=10, nv=14)
-        mb.add_ellipsoid((sx, 0.675, 0.315), (0.220, 0.265, 0.090), TRIM_TAN, nu=12, nv=18, rot=(-0.26, 0.0, 0.0))
-        for bx in (-0.170, 0.170):
-            mb.add_ellipsoid((sx + bx, 0.655, 0.290), (0.055, 0.235, 0.080), TRIM_TAN, nu=10, nv=14, rot=(-0.26, 0.0, 0.0))
+    # Sculpted pleated saddle-tan leather bucket seats (properly detailed & visible!)
+    add_pleated_seat(mb, -0.355, 0.345, 0.255, width=0.45, depth=0.46, back_h=0.52, recline=0.26,
+                     leather_m=TRIM_TAN, mirror_x=True)
 
 
 # ---------------------------------------------------------------------------
@@ -915,13 +913,13 @@ def build_wheel():
         b_grid[i, :, 2] = pr * np.cos(th)
     mb.add_grid(b_grid, CHROME, flip=False, smooth=True)
 
-    n_spokes = 10
+    n_spokes = 14
     for k in range(n_spokes):
         a0 = 2 * np.pi * k / n_spokes
-        da = 2 * np.pi / n_spokes * 0.66
-        a_mid = np.linspace(a0 - da * 0.5, a0 + da * 0.5, 4)
+        da = 2 * np.pi / n_spokes * 0.56
+        a_mid = np.linspace(a0 - da * 0.5, a0 + da * 0.5, 5)
         sp_grid = np.zeros((3, len(a_mid), 3), dtype=np.float64)
-        for i, (px, pr) in enumerate([(hw * 0.66, 0.100), (hw * 0.76, 0.155), (hw * 0.84, 0.188)]):
+        for i, (px, pr) in enumerate([(hw * 0.60, 0.098), (hw * 0.75, 0.155), (hw * 0.85, 0.192)]):
             sp_grid[i, :, 0] = px
             sp_grid[i, :, 1] = pr * np.sin(a_mid)
             sp_grid[i, :, 2] = pr * np.cos(a_mid)
@@ -956,216 +954,172 @@ def build_cockpit_files(outdir):
     CK_MIRROR = 24
     CK_WING = 25
     CK_SCREEN = 26
+    CK_SIDE = 27
+    CK_CHROME = 7
+    CK_METAL_SATIN = 31
+    CK_BLACK_GLOSS = 5
     CK_LEATHER = 90
     CK_PLASTIC = 91
+    CK_GLOSS = 92
     CK_METAL = 93
+    CK_FABRIC = 94
 
-    W_tex, H_tex = 256, 128
-    rng = np.random.default_rng(1957)
-    sheet = np.zeros((H_tex, W_tex, 3), dtype=np.uint8)
-    noise = rng.integers(-6, 7, size=(H_tex, W_tex // 2, 3))
-    sheet[:, :W_tex // 2] = np.clip(np.array([128, 78, 46])[None, None, :] + noise, 0, 255).astype(np.uint8)
-    m_noise = rng.integers(-5, 6, size=(H_tex // 2, W_tex // 2, 3))
-    sheet[:H_tex // 2, W_tex // 2:] = np.clip(np.array([202, 207, 212])[None, None, :] + m_noise, 0, 255)
-    c_noise = rng.integers(-4, 5, size=(H_tex // 2, W_tex // 2, 3))
-    sheet[H_tex // 2:, W_tex // 2:] = np.clip(np.array([40, 42, 46])[None, None, :] + c_noise, 0, 255)
+    sheet = make_classic_atlas(seed=1957, size=512, leather_rgb=(0.64, 0.34, 0.16))
+    cabin, wheel, glass = SharedCkMesh(), SharedCkMesh(), SharedCkMesh()
 
-    class CkMesh:
-        def __init__(self):
-            self.P, self.N, self.UV, self.M, self.T = [], [], [], [], []
-            self.nv = 0
-
-        def add_grid(self, grid, surf, uv_box=(0.05, 0.05, 0.45, 0.95), flip=False, mirror_x=False, smooth=True):
-            nu, nv, _ = grid.shape
-            pts = grid.reshape(-1, 3)
-            u0, v0, u1, v1 = uv_box
-            us = np.linspace(u0, u1, nv)
-            vs = np.linspace(v0, v1, nu)
-            uu, vv = np.meshgrid(us, vs)
-            uvs = np.stack([uu.ravel(), vv.ravel()], axis=-1)
-            tris = []
-            for i in range(nu - 1):
-                for j in range(nv - 1):
-                    a, b, c, d = i * nv + j, (i + 1) * nv + j, (i + 1) * nv + j + 1, i * nv + j + 1
-                    tris.extend([(a, c, b), (a, d, c)] if flip else [(a, b, c), (a, c, d)])
-            tris = np.array(tris, dtype=np.int64)
-            self._append(pts, tris, uvs, surf, smooth=smooth)
-            if mirror_x:
-                mp = pts.copy()
-                mp[:, 0] *= -1.0
-                self._append(mp, tris[:, ::-1].copy(), uvs.copy(), surf, smooth=smooth)
-
-        def add_quad(self, a, b, c, d, surf, uv_box=(0.05, 0.05, 0.45, 0.95), flip=False):
-            pts = np.array([a, b, c, d], dtype=np.float64)
-            u0, v0, u1, v1 = uv_box
-            uvs = np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]], dtype=np.float64)
-            tris = np.array([[0, 2, 1], [0, 3, 2]] if flip else [[0, 1, 2], [0, 2, 3]], dtype=np.int64)
-            self._append(pts, tris, uvs, surf, smooth=False)
-
-        def add_tube(self, path, r, surf, segs=12, uv_box=(0.55, 0.05, 0.95, 0.45), aspect=(1.0, 1.0)):
-            mb_tmp = MeshBuilder()
-            mb_tmp.add_tube(path, r, surf, segs=segs, closed_ends=True, aspect=aspect)
-            pts, nrm, tris, _ = mb_tmp.build()
-            u0, v0, u1, v1 = uv_box
-            uvs = np.full((len(pts), 2), [(u0 + u1) * 0.5, (v0 + v1) * 0.5])
-            self._append(pts, tris, uvs, surf, nrm=nrm)
-
-        def add_ellipsoid(self, c, rad, surf, uv_box=(0.05, 0.05, 0.45, 0.95), rot=(0, 0, 0)):
-            mb_tmp = MeshBuilder()
-            mb_tmp.add_ellipsoid(c, rad, surf, nu=10, nv=16, rot=rot)
-            pts, nrm, tris, _ = mb_tmp.build()
-            u0, v0, u1, v1 = uv_box
-            uvs = np.full((len(pts), 2), [(u0 + u1) * 0.5, (v0 + v1) * 0.5])
-            self._append(pts, tris, uvs, surf, nrm=nrm)
-
-        def _append(self, pts, tris, uvs, surf, nrm=None, smooth=True):
-            if nrm is None:
-                nrm = _cc.face_normals(pts, tris)
-                nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
-            base = self.nv
-            self.P.append(pts)
-            self.N.append(nrm)
-            self.UV.append(uvs)
-            self.M.append(np.full(len(pts), surf, dtype=np.uint8))
-            self.T.append(tris + base)
-            self.nv += len(pts)
-
-        def pack(self, scale=12000):
-            P = np.concatenate(self.P)
-            N = np.concatenate(self.N)
-            UV = np.concatenate(self.UV)
-            M = np.concatenate(self.M)
-            T = np.concatenate(self.T)
-            v = np.zeros(len(P), [("p", "<i2", 3), ("n", "i1", 3), ("m", "u1"), ("uv", "<i2", 2), ("o", "u1"), ("r", "u1")])
-            v["p"] = np.clip(np.round(P * scale), -32767, 32767)
-            v["n"] = np.clip(np.round(N * 127), -127, 127)
-            v["m"] = M
-            v["uv"] = np.clip(np.round(UV * 8192), -32767, 32767)
-            v["o"] = 232
-            v["r"] = 0
-            return struct.pack("<2I", len(v), T.size) + v.tobytes() + T.astype("<u4").tobytes()
-
-    cabin = CkMesh()
-    wheel = CkMesh()
-    glass = CkMesh()
-
-    z_h = np.linspace(-2.22, -0.73, 28)
-    u_h = np.linspace(-1.0, 1.0, 24)
+    # Long sculpted W198 hood with twin signature power-domes + chrome fender moldings
+    z_h = np.linspace(-2.22, -0.73, 32)
+    u_h = np.linspace(-1.0, 1.0, 28)
     w_h, _, y_belt_h, y_ctr_h = roadster_dimensions(z_h)
     hood_ck = np.zeros((len(z_h), len(u_h), 3), dtype=np.float64)
     for i, z in enumerate(z_h):
-        xe = w_h[i] - 0.048
-        ye = y_belt_h[i]
-        yc = y_ctr_h[i]
+        xe, ye, yc = w_h[i] - 0.048, y_belt_h[i], y_ctr_h[i]
         fender_ridge = np.exp(-((np.abs(u_h) - 0.74) / 0.18) ** 2) * 0.018 * smoothstep(-2.22, -1.65, z)
         bulge = hood_power_bulges(u_h, np.full_like(u_h, z))
         hood_ck[i, :, 0] = u_h * xe
         hood_ck[i, :, 1] = yc + (ye - yc) * (np.abs(u_h) ** 2.1) + fender_ridge + bulge - 0.010 * (np.abs(u_h) ** 6)
         hood_ck[i, :, 2] = z
     cabin.add_grid(hood_ck, CK_PAINT, flip=True)
+    # Central chrome bonnet molding spear & cowl washer nozzles
+    cabin.add_tube([(0.0, float(hood_ck[2, len(u_h)//2, 1]) + 0.004, float(z_h[2])),
+                    (0.0, float(hood_ck[-2, len(u_h)//2, 1]) + 0.004, float(z_h[-2]))], 0.0045, CK_CHROME, segs=8)
+    for nx in (-0.22, 0.22):
+        cabin.add_ellipsoid((nx, 0.858, -0.805), (0.008, 0.007, 0.010), CK_CHROME)
 
-    z_dc = np.linspace(-0.74, 0.56, 12)
+    # Door tops, stitched leather coaming, and inner door cards
+    z_dc = np.linspace(-0.74, 0.56, 16)
     coam = np.zeros((len(z_dc), 4, 3), dtype=np.float64)
     w_dc, _, yb_dc, _ = roadster_dimensions(z_dc)
     for i, z in enumerate(z_dc):
-        xe = w_dc[i] - 0.048
-        ye = yb_dc[i]
-        coam[i] = [(xe, ye, z), (xe - 0.045, ye + 0.012, z), (xe - 0.13, ye + 0.010, z), (xe - 0.145, 0.35, z)]
+        xe, ye = w_dc[i] - 0.048, yb_dc[i]
+        coam[i] = [(xe, ye, z), (xe - 0.045, ye + 0.014, z), (xe - 0.13, ye + 0.010, z), (xe - 0.145, 0.35, z)]
     cabin.add_grid(coam[:, :2], CK_PAINT, flip=True, mirror_x=True)
-    cabin.add_grid(coam[:, 1:], CK_LEATHER, uv_box=(0.05, 0.05, 0.45, 0.95), flip=True, mirror_x=True)
+    cabin.add_grid(coam[:, 1:], CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True, mirror_x=True)
+    # Chrome door latch & window winder handle inside doors
+    cabin.add_box((-0.715, 0.720, -0.34), (0.008, 0.012, 0.055), CK_CHROME, mirror_x=True)
+    cabin.add_tube([(-0.710, 0.630, -0.45), (-0.692, 0.630, -0.45), (-0.692, 0.680, -0.48)], 0.007, CK_CHROME, segs=8, mirror_x=True)
+    cabin.add_ellipsoid((-0.688, 0.682, -0.482), (0.011, 0.011, 0.011), 34)
 
-    cabin.add_quad((-0.68, 0.62, -0.60), (0.68, 0.62, -0.60), (0.68, 0.815, -0.635), (-0.68, 0.815, -0.635),
-                   CK_PAINT, flip=False)
-    pad_x = np.linspace(-0.69, 0.69, 18)
-    pad_u = np.linspace(0.0, np.pi, 8)
+    # Curved painted W198 Roadster lower dashboard + stitched leather padded upper dash cowl
+    nu_d = 32
+    xs_d = np.linspace(-0.69, 0.69, nu_d)
+    ys_l = np.linspace(0.615, 0.816, 10)
+    dash_g = np.zeros((len(ys_l), nu_d, 3), dtype=np.float64)
+    for j, y in enumerate(ys_l):
+        t = (y - 0.615) / (0.816 - 0.615)
+        dash_g[j, :, 0] = xs_d
+        dash_g[j, :, 1] = y - 0.016 * (xs_d / 0.69) ** 2
+        dash_g[j, :, 2] = -0.592 - 0.055 * (xs_d / 0.69) ** 2 - 0.014 * t
+    cabin.add_grid(dash_g, CK_PAINT, flip=False)
+
+    # Double-arched stitched saddle-tan leather upper dash roll
+    pad_x = np.linspace(-0.70, 0.70, 32)
+    pad_u = np.linspace(0.0, np.pi, 14)
     pad_g = np.zeros((len(pad_x), len(pad_u), 3), dtype=np.float64)
     for i, x in enumerate(pad_x):
+        arc_z = -0.055 * (x / 0.69) ** 2
+        eyebrow = 0.068 * np.exp(-((x + 0.355) / 0.165) ** 2)
+        y_drop = -0.016 * (x / 0.69) ** 2
         pad_g[i, :, 0] = x
-        pad_g[i, :, 1] = 0.812 + 0.032 * np.sin(pad_u)
-        pad_g[i, :, 2] = -0.745 + 0.115 * (1.0 - np.cos(pad_u)) * 0.5
-    cabin.add_grid(pad_g, CK_LEATHER, uv_box=(0.05, 0.05, 0.45, 0.95), flip=True)
+        pad_g[i, :, 1] = 0.815 + y_drop + (0.030 + eyebrow) * np.sin(pad_u)
+        pad_g[i, :, 2] = -0.755 + arc_z + (0.145 + eyebrow * 0.45) * (1.0 - np.cos(pad_u)) * 0.5
+    cabin.add_grid(pad_g, CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True)
 
-    bin_x = np.linspace(-0.54, -0.17, 16)
-    bin_z = np.linspace(-0.66, -0.57, 6)
-    bin_g = np.zeros((len(bin_z), len(bin_x), 3), dtype=np.float64)
-    for i, z in enumerate(bin_z):
-        t = (z + 0.66) / 0.09
-        arch = np.sqrt(np.maximum(0.0, 1.0 - ((bin_x + 0.355) / 0.185) ** 2))
-        bin_g[i, :, 0] = bin_x
-        bin_g[i, :, 1] = 0.805 + 0.078 * arch * (0.6 + 0.4 * t)
-        bin_g[i, :, 2] = z
-    cabin.add_grid(bin_g, CK_LEATHER, uv_box=(0.05, 0.05, 0.45, 0.95), flip=True)
+    # Recessed black instrument surround backing card (safely behind proud chrome dial bezels)
+    cabin.add_quad((-0.505, 0.715, -0.614), (-0.205, 0.715, -0.606),
+                   (-0.205, 0.835, -0.616), (-0.505, 0.835, -0.624), CK_BLACK_GLOSS, flip=False)
+    for k_g, gx, u0, u1 in ((0, -0.428, 0.04, 0.44), (1, -0.282, 0.56, 0.96)):
+        g_z = -0.582 - 0.048 * (gx / 0.69) ** 2
+        cabin.add_dial_pod((gx, 0.775, g_z), 0.047, -0.06, u0, u1, bezel_m=CK_CHROME, cup_m=CK_BLACK_GLOSS,
+                           uv_bezel=ATLAS_UV["brushed_alu"], rim_w=0.0055, segs=32)
 
-    for gx, u_box in ((-0.430, (0.04, 0.06, 0.44, 0.94)), (-0.280, (0.56, 0.06, 0.96, 0.94))):
-        th = np.linspace(0, 2 * np.pi, 28)
-        bz = np.stack([gx + 0.052 * np.cos(th), 0.775 + 0.052 * np.sin(th), np.full_like(th, -0.596)], axis=-1)
-        cabin.add_tube(bz, 0.006, CK_METAL, segs=8)
-        r_d = 0.049
-        cabin.add_quad(
-            (gx - r_d, 0.775 - r_d, -0.599),
-            (gx + r_d, 0.775 - r_d, -0.599),
-            (gx + r_d, 0.775 + r_d, -0.606),
-            (gx - r_d, 0.775 + r_d, -0.606),
-            CK_DIALS, uv_box=u_box, flip=False
-        )
+    # Center VDO quartz clock + brushed aluminum Becker Mexico radio faceplate + dash speaker grille
+    cabin.add_quad((-0.092, 0.822, -0.665), (0.092, 0.822, -0.665),
+                   (0.092, 0.830, -0.715), (-0.092, 0.830, -0.715), CK_FABRIC, uv_box=ATLAS_UV["carpet"])
+    cabin.add_dial_pod((0.0, 0.785, -0.588), 0.028, -0.05, 0.44, 0.56, bezel_m=CK_CHROME, cup_m=CK_BLACK_GLOSS, rim_w=0.004)
+    # Becker radio brushed fascia + ivory push-buttons + chrome rotary tuning knobs
+    cabin.add_box((0.0, 0.712, -0.588), (0.088, 0.028, 0.008), CK_METAL, uv_box=ATLAS_UV["brushed_alu"])
+    cabin.add_box((0.0, 0.718, -0.579), (0.056, 0.011, 0.004), CK_BLACK_GLOSS)
+    for bx in np.linspace(-0.042, 0.042, 5):
+        cabin.add_box((bx, 0.696, -0.577), (0.007, 0.004, 0.005), 34)
+    for kx in (-0.072, 0.072):
+        cabin.add_tube([(kx, 0.712, -0.584), (kx, 0.712, -0.564)], 0.009, CK_CHROME, segs=12)
+        cabin.add_ellipsoid((kx, 0.712, -0.562), (0.007, 0.007, 0.004), 34)
 
-    cabin.add_tube([(0.16, 0.76, -0.605), (0.18, 0.76, -0.55), (0.50, 0.76, -0.55), (0.52, 0.76, -0.605)],
-                   0.009, CK_METAL, segs=8)
-    cabin.add_quad((-0.68, 0.25, -0.62), (0.68, 0.25, -0.62), (0.68, 0.62, -0.60), (-0.68, 0.62, -0.60),
-                   CK_PLASTIC, uv_box=(0.55, 0.55, 0.95, 0.95))
-    tun_z = np.linspace(-0.62, 0.45, 10)
-    tun_u = np.linspace(-1.0, 1.0, 9)
+    # Row of classic ivory/chrome toggle knobs & starter button along lower dash edge
+    for kx in (-0.54, -0.17, -0.12, 0.13):
+        kz = -0.594 - 0.055 * (kx / 0.69) ** 2
+        cabin.add_tube([(kx, 0.658, kz), (kx, 0.658, kz + 0.018)], 0.006, CK_CHROME, segs=10)
+        cabin.add_ellipsoid((kx, 0.658, kz + 0.020), (0.008, 0.008, 0.005), 34)
+
+    # Passenger curved chrome grab handle & stitched glovebox door border
+    cabin.add_tube([(0.18, 0.755, -0.605), (0.20, 0.755, -0.548), (0.48, 0.755, -0.548), (0.50, 0.755, -0.618)],
+                   0.0075, CK_CHROME, segs=10)
+    cabin.add_box((0.34, 0.705, -0.600), (0.145, 0.048, 0.005), CK_PAINT)
+    cabin.add_box((0.46, 0.715, -0.594), (0.010, 0.010, 0.006), CK_CHROME)
+
+    # Under-dash woven footwell bulkhead + leather center transmission tunnel + slender shifter
+    cabin.add_quad((-0.68, 0.25, -0.64), (0.68, 0.25, -0.64), (0.68, 0.615, -0.60), (-0.68, 0.615, -0.60),
+                   CK_FABRIC, uv_box=ATLAS_UV["carpet"])
+    tun_z = np.linspace(-0.62, 0.45, 14)
+    tun_u = np.linspace(-1.0, 1.0, 11)
     tun_g = np.zeros((len(tun_z), len(tun_u), 3), dtype=np.float64)
     for i, z in enumerate(tun_z):
         tun_g[i, :, 0] = tun_u * 0.135
         tun_g[i, :, 1] = 0.25 + 0.21 * np.cos(tun_u * np.pi / 2) ** 0.75
         tun_g[i, :, 2] = z
-    cabin.add_grid(tun_g, CK_LEATHER, uv_box=(0.05, 0.05, 0.45, 0.95), flip=True)
-    cabin.add_tube([(0.0, 0.43, -0.34), (0.0, 0.61, -0.27)], 0.007, CK_METAL, segs=8)
-    cabin.add_ellipsoid((0.0, 0.625, -0.264), (0.021, 0.021, 0.021), 34)
+    cabin.add_grid(tun_g, CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True)
+    # Pleated leather shifter gaiter + slim chrome stalk + ivory knob
+    cabin.add_ellipsoid((0.0, 0.46, -0.34), (0.048, 0.032, 0.056), CK_LEATHER, uv_box=ATLAS_UV["leather_tan"])
+    cabin.add_tube([(0.0, 0.46, -0.34), (0.0, 0.615, -0.275)], 0.0058, CK_CHROME, segs=10)
+    cabin.add_ellipsoid((0.0, 0.628, -0.268), (0.020, 0.019, 0.020), 34)
 
-    nu_w, nv_w = 28, 8
-    u_w = np.linspace(-1.0, 1.0, nu_w)
-    v_w = np.linspace(0.0, 1.0, nv_w)
+    # Panoramic curved windscreen + polished chrome frame + quarter vent glass wings!
+    nu_w, nv_w = 32, 10
+    u_w, v_w = np.linspace(-1.0, 1.0, nu_w), np.linspace(0.0, 1.0, nv_w)
     ws = np.zeros((nv_w, nu_w, 3), dtype=np.float64)
     for j, t in enumerate(v_w):
         w = 0.725 - 0.055 * t
-        yb = 0.845 - 0.028 * (u_w ** 2)
-        yt = 1.185 - 0.035 * (u_w ** 2)
-        zb = -0.77 + 0.27 * (np.abs(u_w) ** 2.4)
-        zt = -0.45 + 0.24 * (np.abs(u_w) ** 2.4)
+        yb, yt = 0.845 - 0.028 * (u_w ** 2), 1.185 - 0.035 * (u_w ** 2)
+        zb, zt = -0.77 + 0.27 * (np.abs(u_w) ** 2.4), -0.45 + 0.24 * (np.abs(u_w) ** 2.4)
         ws[j, :, 0] = u_w * w
         ws[j, :, 1] = yb + (yt - yb) * t
         ws[j, :, 2] = zb + (zt - zb) * t
     glass.add_grid(ws, CK_SCREEN, uv_box=(0.04, 0.04, 0.96, 0.96), flip=False)
+    cabin.add_tube(ws[0], 0.011, CK_CHROME, segs=10)
+    cabin.add_tube(ws[-1], 0.012, CK_CHROME, segs=10)
+    cabin.add_tube(ws[:, 0], 0.013, CK_CHROME, segs=10)
+    cabin.add_tube(ws[:, -1], 0.013, CK_CHROME, segs=10)
+    # Angled triangular quarter-vent glass wings in chrome frames behind A-pillars
+    for sx in (-1.0, 1.0):
+        a_bot = np.array([sx * 0.720, 0.822, -0.505])
+        a_top = np.array([sx * 0.668, 1.148, -0.215])
+        q_back = np.array([sx * 0.726, 0.822, -0.265])
+        cabin.add_tube([a_bot, q_back, a_top], 0.007, CK_CHROME, segs=8)
+        glass.add_quad(a_bot, q_back, a_top, a_top * 0.99 + a_bot * 0.01, CK_SIDE, flip=(sx < 0))
 
-    cabin.add_tube(ws[0], 0.012, CK_METAL, segs=8)
-    cabin.add_tube(ws[-1], 0.013, CK_METAL, segs=8)
-    cabin.add_tube(ws[:, 0], 0.014, CK_METAL, segs=8)
-    cabin.add_tube(ws[:, -1], 0.014, CK_METAL, segs=8)
-
-    cabin.add_tube([(0.0, 0.845, -0.66), (0.0, 0.945, -0.63)], 0.007, CK_METAL, segs=8)
-    cabin.add_quad((-0.074, 0.934, -0.625), (0.074, 0.934, -0.625),
-                   (0.074, 0.976, -0.625), (-0.074, 0.976, -0.625), CK_METAL)
-    cabin.add_quad((-0.068, 0.938, -0.618), (0.068, 0.938, -0.618),
-                   (0.068, 0.972, -0.618), (-0.068, 0.972, -0.618),
+    # Slender chrome dash-mounted rearview mirror + beveled silver backing
+    cabin.add_tube([(0.0, 0.840, -0.66), (0.0, 0.945, -0.635)], 0.0055, CK_CHROME, segs=10)
+    cabin.add_box((0.0, 0.955, -0.630), (0.074, 0.022, 0.007), CK_CHROME)
+    cabin.add_quad((-0.068, 0.938, -0.621), (0.068, 0.938, -0.621),
+                   (0.068, 0.972, -0.621), (-0.068, 0.972, -0.621),
                    CK_MIRROR, uv_box=(0.05, 0.05, 0.95, 0.95))
 
-    cabin.add_tube([(-0.815, 0.835, -0.66), (-0.845, 0.900, -0.66)], 0.010, CK_METAL, segs=8)
-    cabin.add_ellipsoid((-0.850, 0.915, -0.655), (0.044, 0.036, 0.062), CK_METAL)
-    cabin.add_quad((-0.884, 0.892, -0.598), (-0.816, 0.892, -0.598),
-                   (-0.816, 0.938, -0.598), (-0.884, 0.938, -0.598),
+    # Classic driver-side round fender wing mirror
+    cabin.add_tube([(-0.815, 0.835, -0.66), (-0.845, 0.900, -0.66)], 0.0085, CK_CHROME, segs=10)
+    cabin.add_ellipsoid((-0.850, 0.915, -0.655), (0.044, 0.036, 0.062), CK_CHROME)
+    cabin.add_quad((-0.884, 0.892, -0.596), (-0.816, 0.892, -0.596),
+                   (-0.816, 0.938, -0.596), (-0.884, 0.938, -0.596),
                    CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
 
-    th_w = np.linspace(0, 2 * np.pi, 40)
-    rim_pts = np.stack([0.195 * np.cos(th_w), 0.195 * np.sin(th_w), np.zeros_like(th_w)], axis=-1)
-    wheel.add_tube(rim_pts, 0.013, 34, segs=12)
-    th_hr = np.linspace(np.pi * 1.04, np.pi * 1.96, 20)
-    hr_pts = np.stack([0.135 * np.cos(th_hr), 0.135 * np.sin(th_hr), np.full_like(th_hr, 0.012)], axis=-1)
-    wheel.add_tube(hr_pts, 0.005, CK_METAL, segs=8)
-    for sx in (-1, 1):
-        wheel.add_tube([(0.0, 0.0, 0.005), (sx * 0.190, -0.014, 0.0)], 0.010, CK_METAL, segs=8, aspect=(1.0, 0.6))
-    wheel.add_ellipsoid((0.0, 0.0, 0.010), (0.042, 0.042, 0.018), 34)
+    # Authentic slim 300 SL ivory Bakelite 2-spoke steering wheel + slender half chrome horn ring
+    wheel.add_classic_wheel(
+        (0.0, 0.0, 0.0), 0.0, rim_r=0.195, tube_r=0.0085,
+        rim_m=34, spoke_m=CK_CHROME, hub_m=CK_CHROME,
+        rim_uv=ATLAS_UV["ivory"], spoke_uv=ATLAS_UV["brushed_alu"],
+        spoke_angles=(-6.0, 186.0), spoke_w=(0.028, 0.020),
+        wire_spokes=False, horn_ring=True, emblem_m=34,
+    )
 
     c0 = WHEEL_CENTER
     out = struct.pack(">I", 0x434B5034) + struct.pack("<4f", *c0, WHEEL_PHI)
