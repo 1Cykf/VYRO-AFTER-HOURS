@@ -1,7 +1,7 @@
 // Layout and navigation for the pause menu.
 const GROUPS=[
   ['Drive',['standings','roam','drift','race','trial','bookmark','route','splits','duo-regroup']],
-  ['Car & world',['garage','walkToggle','changeValley','lobby','photo']],
+  ['Car & world',['garage','walkToggle','lobby','photo']],
   ['Game',['settings','driver','controls']],
 ];
 
