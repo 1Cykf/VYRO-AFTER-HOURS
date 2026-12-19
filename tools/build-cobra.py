@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Procedural 3D generator for the 1965 AC Shelby Cobra 427 Roadster.
+"""Procedural 3D generator for the 1965 Cobra 427 S/C.
 
 Generates:
-  - models/shelby-cobra.car
-  - models/shelby-cobra-lite.car
-  - models/shelby-cobra-cockpit.bin
-  - models/shelby-cobra-cockpit.webp
-  - tools/previews/shelby-cobra.png
-  - tools/previews/shelby-cobra-lite.png
+  - models/shelby-cobra.car and -lite.car
+  - models/shelby-cobra-cockpit.bin and .webp
+  - tools/previews/shelby-cobra.png and -lite.png
+
+Game space: +x right, +y up from ground (y=0), -z nose (forward), +z tail.
+The skin itself lives in cobra_body.py.
 """
 import os
-import struct
 import sys
 
 import numpy as np
@@ -19,549 +18,409 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+import cobra_body as body  # noqa: E402
 import preview_car  # noqa: E402
 from car_sculpt import (  # noqa: E402
-    AMBER, ATLAS_UV, CHROME, CREAM, DISC, GLASS, GLOSS_BLACK, HEADLAMP, MATTE_BLACK,
-    PAINT, RIM, TAIL, TRIM_BLACK, TRIM_GREY, TRIM_TAN, TYRE,
-    CkMesh, MeshBuilder, add_pleated_seat, add_recessed_headlamp,
-    make_classic_atlas, pack, rot_matrix, smooth_weld_by_tag, smoothstep, weld, write_cockpit_pack,
+    AMBER, ATLAS_UV, CHROME, CREAM, DISC, GLOSS_BLACK, HEADLAMP, MATTE_BLACK, METAL,
+    PAINT, TAIL, TRIM_BLACK, TRIM_TAN, TYRE,
+    CkMesh, add_pleated_seat, make_classic_atlas, rot_matrix, smoothstep, write_cockpit_pack,
 )
+from coachwork import CLEAR, MeshBuilder, Probe, Sheet, end_round, grid_sheet, loop, number_plate, shut_lines, sweep, turn, write_car  # noqa: E402
 
-Z_FRONT = -1.143
-Z_REAR = 1.143
+Z_FRONT, Z_REAR = body.AXLE_F, body.AXLE_R
 HALF_TRACK = 0.715
-R_WHEEL = 0.338
+R_WHEEL = body.HUB_Y
 R_RIM = 0.195
 WHEEL_W = 0.225
-R_ARCH = 0.392
 
 EYE = (-0.345, 0.990, 0.160)
 WHEEL_CENTER = (-0.345, 0.790, -0.435)
 WHEEL_PHI = -0.42
 
+PROBE = Probe(body.build())
+SCREEN = body.screen_grid(PROBE)
+SCOOP = body.scoop_grid(PROBE)
 
-def cobra_dimensions(z):
-    """Muscular flared-haunch 427 Cobra body proportions over z in [-1.98, 2.00]."""
-    w = 0.815 * np.ones_like(z)
-    # Taper nose smoothly from z=-1.35 to -1.98
-    t_nose = smoothstep(-1.98, -1.35, z)
-    w = np.where(z < -1.35, 0.50 + 0.335 * (t_nose ** 0.56), w)
-    # Flared 427 front & rear wheel arch swells
-    w += 0.068 * np.exp(-((z - Z_FRONT) / 0.34) ** 2)
-    w += 0.078 * np.exp(-((z - Z_REAR) / 0.38) ** 2)
-    # Taper rounded tail from z=1.35 to 2.00
-    t_tail = smoothstep(1.35, 2.00, z)
-    w -= 0.265 * (t_tail ** 1.25)
+def build_exterior(mb, lite=False):
+    parts = []
+    sheet = body.build(lite)
+    for axle in (Z_FRONT, Z_REAR):
+        _, sheet, edge = sheet.split(body.arch(axle))
+        build_wheelhouse(mb, edge, axle)
+    _, sheet, edge = sheet.split(body.mouth)
+    build_mouth(mb, edge, lite)
+    deep, sheet, edge = sheet.split(body.cooler)
+    parts.append((deep, MATTE_BLACK))
+    _, sheet, edge = sheet.split(body.vent)
+    build_vent(mb, edge)
+    _, sheet, edge = sheet.split(body.cabin)
+    build_coaming(mb, edge)
+    lens, sheet, edge = sheet.split(body.lamp)
+    build_headlamp(mb, edge)
+    if not lite:
+        rho = np.hypot(lens.P[:, 0] - body.LAMP[0], lens.P[:, 1] - body.LAMP[1]) / body.LAMP[2]
+        lens.P = lens.P + lens.N * (.022 * np.clip(1 - rho ** 2, 0, 1))[:, None]
+        lens.N = lens.N + np.stack([(lens.P[:, 0] - body.LAMP[0]) * 5, (lens.P[:, 1] - body.LAMP[1]) * 5, 0 * rho], 1)
+        lens.N /= np.linalg.norm(lens.N, axis=1, keepdims=True)
+        parts.append((lens, CLEAR))
+    under, sheet, _ = sheet.split(lambda P: P[:, 1] - .188)
+    parts.append((under, MATTE_BLACK))
+    sheet = shut_lines(sheet, (body.door, body.bonnet, body.boot), .0034 if lite else .0026, parts)
 
-    y_bot = np.full_like(z, 0.158)
-    y_bot += 0.150 * smoothstep(-1.40, -1.98, z) ** 1.4
-    y_bot += 0.160 * smoothstep(1.38, 2.00, z) ** 1.35
+    # Twin racing stripes are cut from the same surface, so they follow every curve.
+    band, sheet, _ = sheet.split(body.stripe)
+    parts.append((band, CREAM))
+    half = SCOOP[:, SCOOP.shape[1] // 2:]
+    scoop = grid_sheet(half)
+    if (scoop.N[:, 1] < 0).mean() > .5:
+        scoop = Sheet(scoop.P, -scoop.N, scoop.T)
+    band, rest, _ = scoop.split(body.stripe)
+    parts += [(band, CREAM), (rest, PAINT), (sheet, PAINT)]
 
-    y_belt = np.interp(
-        z,
-        [-1.98, -1.78, -1.42, -1.14, -0.68, -0.05, 0.55, 1.14, 1.62, 2.00],
-        [0.575, 0.695, 0.770, 0.805, 0.795, 0.750, 0.805, 0.835, 0.765, 0.625],
-    )
-    y_center = np.interp(
-        z,
-        [-1.98, -1.76, -1.40, -1.14, -0.68, 0.55, 0.82, 1.25, 1.68, 2.00],
-        [0.585, 0.690, 0.775, 0.815, 0.840, 0.825, 0.845, 0.825, 0.745, 0.635],
-    )
-    return w, y_bot, y_belt, y_center
+    build_scoop(mb)
+    build_front(mb)
+    build_tail(mb)
+    build_pipes(mb)
+    build_hoop_and_mirrors(mb)
+    build_windshield(mb, lite)
+    build_cabin(mb)
+    return parts
 
+def build_wheelhouse(mb, edge, axle):
+    """Rolled lip, then a dark barrel and inner wall around the wheel."""
+    tuck = lambda P: P - [.010, 0, 0]
+    back = lambda P: np.stack([np.minimum(P[:, 0], .44), P[:, 1], P[:, 2]], 1)
+    centre = lambda P: np.stack([0 * P[:, 0] + .44, 0 * P[:, 0] + .30, 0 * P[:, 0] + axle], 1)
+    outer = edge[0][(edge[0][:, :, 0] > .4405).any(1)]
+    sweep(mb, (outer, None), [tuck], PAINT)
+    sweep(mb, (tuck(outer.reshape(-1, 3)).reshape(-1, 2, 3), None), [back, centre], MATTE_BLACK)
 
-def arch_cutout_y(z):
-    _, y_bot, _, _ = cobra_dimensions(z)
-    y_open = y_bot.copy()
-    for za in (Z_FRONT, Z_REAR):
-        dz = np.abs(z - za)
-        inside = dz < R_ARCH
-        y_arch = R_WHEEL + np.sqrt(np.maximum(0.0, R_ARCH ** 2 - dz ** 2))
-        y_open = np.where(inside, np.maximum(y_open, y_arch), y_open)
-    return y_open
+def build_mouth(mb, edge, lite):
+    """Rolled intake with the radiator set well back behind a fine mesh."""
+    cy, rx, ry = body.MOUTH
+    push = lambda dz, k: (lambda P: np.stack([P[:, 0] * k, cy + (P[:, 1] - cy) * k, P[:, 2] + dz], 1))
+    flat = lambda P: np.stack([P[:, 0] * 0, P[:, 1] * 0 + cy, P[:, 2] * 0 - 1.70], 1)
+    sweep(mb, edge, [push(.014, .985), push(.050, .955)], PAINT)
+    inside = push(.050, .955)(push(.014, .985)(edge[0].reshape(-1, 3))).reshape(-1, 2, 3)
+    sweep(mb, (inside, None), [lambda P: np.stack([P[:, 0] * .95, cy + (P[:, 1] - cy) * .95, 0 * P[:, 2] - 1.72], 1), flat], MATTE_BLACK)
+    face = -1.775
+    reach = lambda k: (1 - min(1, abs(k)) ** 2.3) ** (1 / 2.3) * .93
+    for x in np.linspace(-.30, .30, 13 if lite else 31):
+        h = ry * reach(x / rx)
+        mb.add_box((x, cy, face), (.0013, h, .003), METAL)
+    for y in np.linspace(-.105, .105, 5 if lite else 11):
+        w = rx * reach(y / ry)
+        mb.add_box((0, cy + y, face - .003), (w, .0013, .003), METAL)
 
+def build_headlamp(mb, edge):
+    x, y, r = body.LAMP
+    ring = loop(edge, (0, 1), (x, y), full=False, step=2)
+    mid = ring[:-1].mean(0)
+    u = ring - mid
+    n = np.cross(u[len(u) // 4], u[0]); n /= np.linalg.norm(n); n *= -np.sign(n[2])   # faces forward
+    n = -n if n[2] > 0 else n
+    mb.add_tube(ring + n * .004, .0110, CHROME, segs=12, closed_ends=False, mirror_x=True)
+    mb.add_grid(np.stack([mid + u * k - n * d for k, d in ((.97, .004), (.90, .020), (.66, .038), (.36, .047), (.02, .050))]),
+                CHROME, mirror_x=True)
+    mb.add_ellipsoid(mid - n * .030, (.040, .040, .022), HEADLAMP, nu=10, nv=20, mirror_x=True)
+    # Small round indicator under each lamp.
+    (p,), (m,) = PROBE.on_front(.565, .428)
+    tilt = (np.arcsin(m[1]), -np.arctan2(m[0], -m[2]), 0.)
+    disc(mb, p, m, .034, CHROME, AMBER, tilt)
 
-def arch_flare(z, y):
-    flare = np.zeros_like(z)
-    for za in (Z_FRONT, Z_REAR):
-        dz = np.abs(z - za)
-        r_hub = np.hypot(dz, y - R_WHEEL)
-        band = np.exp(-((r_hub - (R_ARCH + 0.025)) / 0.042) ** 2)
-        above = smoothstep(R_WHEEL - 0.02, R_WHEEL + 0.14, y)
-        z_mask = 1.0 - smoothstep(R_ARCH + 0.02, R_ARCH + 0.15, dz)
-        flare += 0.042 * band * above * z_mask
-    return flare
+def disc(mb, p, n, r, rim, lens, rot):
+    """Round lamp in a bright ring, lying on the skin and facing along n."""
+    a = np.cross(n, [0, 1, 0]); a /= np.linalg.norm(a); b = np.cross(a, n)
+    th = np.linspace(0, 2 * np.pi, 25)
+    ring = lambda k, d: p + n * d + r * k * (np.cos(th)[:, None] * a + np.sin(th)[:, None] * b)
+    mb.add_tube(ring(1, .004), r * .16, rim, segs=10, closed_ends=False, mirror_x=True)
+    dome = np.stack([ring(k, .004 + .016 * np.sqrt(1 - min(k, .97) ** 2)) for k in (.97, .86, .68, .45, .22, .01)])
+    mb.add_grid(dome, lens, flip=True, mirror_x=True)
 
+def build_vent(mb, edge):
+    """Wing vent: folded edge, dark duct and slanted alloy louvres."""
+    z0, z1, y0, y1 = body.VENT
+    cy, cz = (y0 + y1) / 2, (z0 + z1) / 2
+    inn = lambda d, k: (lambda P: np.stack([P[:, 0] - d, cy + (P[:, 1] - cy) * k, cz + (P[:, 2] - cz) * k], 1))
+    sweep(mb, edge, [inn(.012, .99)], PAINT)
+    lip = inn(.012, .99)(edge[0].reshape(-1, 3)).reshape(-1, 2, 3)
+    sweep(mb, (lip, None), [inn(.09, 1.), lambda P: np.stack([0 * P[:, 0] + .66, 0 * P[:, 1] + cy, 0 * P[:, 2] + cz], 1)], MATTE_BLACK)
+    for t in (.16, .39, .62, .85):
+        ys = np.linspace(y0 + .010, y1 - .010, 8)
+        zs = z0 + (z1 - z0) * t + .10 * (ys - y0)
+        p, _ = PROBE.on_side(ys, zs)
+        front, rear = p + [-.034, 0, -.012], p + [-.005, 0, .012]
+        mb.add_grid(np.stack([front, rear]), METAL, mirror_x=True)
+        mb.add_grid(np.stack([front, rear]) - [.003, 0, 0], METAL, flip=True, mirror_x=True)
+        mb.add_tube(rear, .0026, METAL, segs=6, mirror_x=True)
 
-def build_cobra_body(mb: MeshBuilder, lite=False):
-    s = 0.48 if lite else 1.0
-    z_vals = np.unique(np.concatenate([
-        np.linspace(-1.98, -1.72, max(6, int(12 * s))),
-        np.linspace(-1.72, -1.48, max(5, int(10 * s))),
-        np.linspace(-1.48, -0.74, max(16, int(32 * s))),
-        np.linspace(-0.74, -0.35, max(8, int(14 * s))),
-        np.linspace(-0.35, 0.54, max(10, int(18 * s))),
-        np.linspace(0.54, 0.78, max(5, int(10 * s))),
-        np.linspace(0.78, 1.52, max(16, int(32 * s))),
-        np.linspace(1.52, 2.00, max(10, int(18 * s))),
-    ]))
-    nz = len(z_vals)
-    w_arr, _, y_belt_arr, _ = cobra_dimensions(z_vals)
-    y_open_arr = arch_cutout_y(z_vals)
+def build_coaming(mb, edge):
+    """Leather roll around the cockpit, then trimmed walls to the floor."""
+    cz = body.CABIN_Z
+    pull = lambda k, dy: (lambda P: np.stack([P[:, 0] * k, P[:, 1] + dy, cz + (P[:, 2] - cz) * k], 1))
+    ring = loop(edge, (0, 2), (0, cz), step=2)
+    mb.add_tube(ring + [0, .001, 0], .0115, TRIM_BLACK, segs=10, closed_ends=False)
+    sweep(mb, (edge[0], None), [pull(.965, -.030), pull(.985, -.20),
+                               lambda P: np.stack([P[:, 0], P[:, 1] * 0 + .21, P[:, 2]], 1)], TRIM_BLACK)
 
-    # 1. Outer flank skin
-    nv_side = 10 if lite else 18
-    v_side = np.linspace(0.0, 1.0, nv_side)
-    side_grid = np.zeros((nz, nv_side, 3), dtype=np.float64)
-    for i, z in enumerate(z_vals):
-        y0, y1 = y_open_arr[i], y_belt_arr[i]
-        ys = y0 + (y1 - y0) * v_side
-        tuck_low = 0.085 * ((1.0 - smoothstep(0.15, 0.44, ys)) ** 1.6)
-        tuck_top = 0.050 * (v_side ** 2.2)
-        xs = w_arr[i] - tuck_low - tuck_top + arch_flare(np.full_like(ys, z), ys)
-        nose_r = smoothstep(-1.68, -1.98, z)
-        tail_r = smoothstep(1.70, 2.00, z)
-        xs *= 1.0 - (0.16 * nose_r + 0.08 * tail_r) * (1.0 - np.sin(np.pi * np.clip(v_side, 0.08, 0.92))) ** 1.3
-        xs -= 0.036 * nose_r * (v_side ** 3.0)
-        z_curve = np.full_like(ys, z)
-        if z < -1.68:
-            z_curve += 0.055 * nose_r * (1.0 - v_side * 0.45)
-        side_grid[i, :, 0] = xs
-        side_grid[i, :, 1] = ys
-        side_grid[i, :, 2] = z_curve
-    mb.add_grid(side_grid, PAINT, flip=True, mirror_x=True, smooth=True)
+def build_scoop(mb):
+    """Dark throat, rolled lip and rivets of the bonnet scoop."""
+    rim = SCOOP[0]
+    floor, _ = PROBE.on_top(rim[:, 0], rim[:, 2])
+    floor[:, 1] += .003
+    mouth = np.stack([rim, (rim + floor) / 2, floor])
+    mb.add_grid(mouth + [0, 0, .030], MATTE_BLACK)
+    inner = np.stack([rim - [0, .004, 0], rim + [0, -.004, .030]])
+    mb.add_grid(inner, MATTE_BLACK, flip=True)
+    mb.add_tube(rim, .0055, PAINT, segs=8)
+    for i in range(2, len(SCOOP) - 2, 3):
+        for side in (0, -1):
+            p = SCOOP[i, side]
+            q, n = PROBE.on_top(p[0] + np.sign(p[0]) * .012, p[2])
+            mb.add_ellipsoid(q[0] + n[0] * .001, (.0046, .0030, .0046), CHROME, nu=6, nv=8)
 
-    # 2. Wheel arch lips & dark recessed wheelhouse drums
-    for za in (Z_FRONT, Z_REAR):
-        angs = np.linspace(-0.08, np.pi + 0.08, 26)
-        ca, sa = np.cos(angs), np.sin(angs)
-        arch_z = np.clip(za - R_ARCH * ca, za - R_ARCH + 0.005, za + R_ARCH - 0.005)
-        arch_y = R_WHEEL + R_ARCH * sa
-        w_a, _, _, _ = cobra_dimensions(arch_z)
-        x_out = w_a + arch_flare(arch_z, arch_y) - 0.085 * ((1.0 - smoothstep(0.15, 0.44, arch_y)) ** 1.6)
-        lip = np.zeros((len(angs), 3, 3), dtype=np.float64)
-        lip[:, 0] = np.stack([x_out, arch_y, arch_z], axis=-1)
-        lip[:, 1] = np.stack([x_out - 0.025, arch_y - 0.012, arch_z], axis=-1)
-        lip[:, 2] = np.stack([x_out - 0.055, arch_y - 0.022, arch_z], axis=-1)
-        mb.add_grid(lip, PAINT, flip=True, mirror_x=True, smooth=True)
+def jack_bar(mb, front):
+    """Slim tube bumperettes: an upright loop on two arms each side."""
+    z = body.NOSE - .050 if front else body.TAIL + .052
+    s = -1 if front else 1
+    x, y, w, h = (.245, .400, .050, .150) if front else (.270, .440, .050, .135)
+    t = np.linspace(0, 2 * np.pi, 33)
+    sq = lambda v: np.sign(v) * np.abs(v) ** .55
+    loop_ = np.stack([x + w * sq(np.cos(t)), y + h * sq(np.sin(t)), np.full(33, z)], 1)
+    mb.add_tube(loop_, .0125, CHROME, segs=12, closed_ends=False, mirror_x=True)
+    for dy in (-.085, .085) if not front else (-.145,):
+        mb.add_tube([(x, y + dy, z), (x, y + dy, z - s * .17)], .011, CHROME, segs=10, mirror_x=True)
+    if front:
+        bar = np.linspace(-x, x, 9)
+        mb.add_tube(np.stack([bar, 0 * bar + y - h, 0 * bar + z], 1), .0125, CHROME, segs=12)
 
-        r_d = 0.355
-        dz_d = np.clip(za - r_d * ca, za - r_d, za + r_d)
-        dy_d = R_WHEEL + r_d * sa
-        tub = np.zeros((len(angs), 3, 3), dtype=np.float64)
-        tub[:, 0] = lip[:, 2]
-        tub[:, 1] = np.stack([np.full_like(dy_d, 0.44), dy_d, dz_d], axis=-1)
-        tub[:, 2] = np.stack([np.full_like(dy_d, 0.44), np.full_like(dy_d, 0.20), dz_d], axis=-1)
-        mb.add_grid(tub, MATTE_BLACK, flip=True, mirror_x=True, smooth=True)
+def build_front(mb):
+    jack_bar(mb, True)
+    # Enamel badge on the nose, above the mouth.
+    (p,), (n,) = PROBE.on_front(0., .600)
+    tilt = float(np.arcsin(n[1]))
+    mb.add_ellipsoid(p + n * .002, (.024, .024, .005), CHROME, nu=8, nv=20, rot=(tilt, 0, 0))
+    mb.add_ellipsoid(p + n * .005, (.019, .019, .004), GLOSS_BLACK, nu=8, nv=20, rot=(tilt, 0, 0))
+    # Bonnet catches.
+    for z in (-1.50, -.90):
+        (q,), (m,) = PROBE.on_top(.335 if z < -1.2 else .385, z)
+        mb.add_ellipsoid(q + m * .002, (.017, .005, .017), CHROME, nu=6, nv=14, mirror_x=True)
 
-    # 3. Hood & front fender crown (z <= -0.68) + 427 Hood Scoop
-    z_hood = z_vals[z_vals <= -0.675]
-    x_he, y_he, z_he = side_grid[:len(z_hood), -1, 0], side_grid[:len(z_hood), -1, 1], side_grid[:len(z_hood), -1, 2]
-    _, _, _, y_hc = cobra_dimensions(z_hood)
-    nu_h = 16 if lite else 26
-    u_h = np.linspace(-1.0, 1.0, nu_h)
-    hood_grid = np.zeros((len(z_hood), nu_h, 3), dtype=np.float64)
-    for i, z in enumerate(z_hood):
-        xe, ye, ze, yc = x_he[i], y_he[i], z_he[i], y_hc[i]
-        ridge = np.exp(-((np.abs(u_h) - 0.72) / 0.18) ** 2) * 0.016 * smoothstep(-1.95, -1.42, z)
-        hood_grid[i, :, 0] = u_h * xe
-        hood_grid[i, :, 1] = yc + (ye - yc) * (np.abs(u_h) ** 2.05) + ridge - 0.010 * (np.abs(u_h) ** 6)
-        hood_grid[i, :, 2] = z + (ze - z) * (np.abs(u_h) ** 2.0)
-    mb.add_grid(hood_grid, PAINT, flip=True, smooth=True)
+def build_tail(mb):
+    jack_bar(mb, False)
+    for y, tag in ((.585, TAIL), (.500, AMBER)):
+        (p,), (n,) = PROBE.on_rear(.535, y)
+        disc(mb, p, n, .036, CHROME, tag, None)
+    # Plate on a small bracket with its own lamp.
+    z = body.TAIL + .010
+    mb.add_box((0, .432, z), (.186, .062, .005), CHROME)
+    mb.add_box((0, .432, z + .003), (.180, .056, .005), CREAM)
+    number_plate(mb, 'CSX 427', .432, z + .008)
+    mb.add_ellipsoid((0, .512, z + .004), (.042, .012, .016), CHROME, nu=8, nv=16)
+    (p,), (n,) = PROBE.on_rear(0., .625)
+    mb.add_tube([p + [-.045, 0, .004], p + [-.030, 0, .024], p + [.030, 0, .024], p + [.045, 0, .004]], .006, CHROME, segs=8)
+    # Flip-up racing filler on the right rear wing.
+    (p,), (n,) = PROBE.on_top(.520, 1.40)
+    side = np.cross(n, [0, 0, 1]); side /= np.linalg.norm(side)
+    mb.add_cylinder(p - n * .006, p + n * .022, .060, .056, CHROME, segs=28)
+    mb.add_cylinder(p + n * .020, p + n * .032, .046, .040, CHROME, segs=28)
+    mb.add_tube([p + n * .030 - side * .060, p + n * .042, p + n * .030 + side * .072], .0065, CHROME, segs=8)
+    for k in range(8):
+        a = k * np.pi / 4
+        back = np.cross(side, n)
+        q = p + (side * np.cos(a) + back * np.sin(a)) * .068
+        mb.add_ellipsoid(q + n * .001, (.004, .003, .004), CHROME, nu=5, nv=8)
 
-    # Signature 427 Cobra Hood Scoop (z in [-1.32, -0.78])
-    sc_z = np.linspace(-1.32, -0.78, 12)
-    sc_u = np.linspace(-1.0, 1.0, 14)
-    sc_grid = np.zeros((len(sc_z), len(sc_u), 3), dtype=np.float64)
-    for i, z in enumerate(sc_z):
-        t = (z + 1.32) / 0.54
-        hw_s = 0.14 + 0.03 * (1.0 - t)
-        _, _, _, yc = cobra_dimensions(np.array([z]))
-        h_s = 0.048 * (1.0 - t ** 1.7) + 0.008
-        sc_grid[i, :, 0] = sc_u * hw_s
-        sc_grid[i, :, 1] = yc[0] - 0.004 + h_s * np.cos(sc_u * np.pi / 2) ** 0.7
-        sc_grid[i, :, 2] = z
-    mb.add_grid(sc_grid, PAINT, flip=True, smooth=True)
-    # Dark open scoop mouth facing forward
-    mb.add_ellipsoid((0.0, 0.835, -1.315), (0.125, 0.028, 0.012), MATTE_BLACK, nu=8, nv=14)
-    mb.add_tube(sc_grid[0], 0.006, CHROME, segs=6)
+def smooth_path(points, n):
+    from scipy.interpolate import CubicSpline
+    p = np.array(points, float)
+    t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1) ** .5)]
+    return CubicSpline(t, p)(np.linspace(0, t[-1], n))
 
-    # 4. Rear decklid & boot (z >= 0.54)
-    i_rs = int(np.searchsorted(z_vals, 0.535))
-    z_deck = z_vals[i_rs:]
-    x_de, y_de, z_de = side_grid[i_rs:, -1, 0], side_grid[i_rs:, -1, 1], side_grid[i_rs:, -1, 2]
-    _, _, _, y_dc = cobra_dimensions(z_deck)
-    deck_grid = np.zeros((len(z_deck), nu_h, 3), dtype=np.float64)
-    for i, z in enumerate(z_deck):
-        xe, ye, ze, yc = x_de[i], y_de[i], z_de[i], y_dc[i]
-        deck_grid[i, :, 0] = u_h * xe
-        deck_grid[i, :, 1] = yc + (ye - yc) * (np.abs(u_h) ** 2.0)
-        deck_grid[i, :, 2] = z + (ze - z) * (np.abs(u_h) ** 2.0)
-    mb.add_grid(deck_grid, PAINT, flip=True, smooth=True)
+def build_pipes(mb):
+    """Four headers a side sweep out of the wing into one long side pipe."""
+    for i, z in enumerate((-.700, -.625, -.550, -.475)):
+        y = .345 - .012 * i
+        (p,), _ = PROBE.on_side(y, z)
+        path = smooth_path([p + [-.06, .006, -.01], p + [.012, 0, 0], [.872, y - .050, z + .050],
+                            [.880, .252, z + .125 - i * .012], [.880, .244, -.260]], 20)
+        mb.add_tube(path, .0205, CHROME, segs=12, mirror_x=True)
+    zs = np.array([-.300, -.235, -.180, .30, .50, .60, .665])
+    r = np.array([.040, .050, .0505, .0505, .0500, .040, .0385])
+    x = np.array([.880, .882, .882, .882, .884, .894, .912])
+    mb.add_tube(np.stack([x, np.full(7, .243), zs], 1), r, CHROME, segs=20, mirror_x=True)
+    mb.add_tube([(.908, .243, .648), (.9135, .243, .667)], .031, MATTE_BLACK, segs=16, mirror_x=True)
+    for z in (-.12, .42):
+        mb.add_tube([(.790, .250, z), (.870, .246, z)], .010, MATTE_BLACK, segs=8, mirror_x=True)
+        th = np.linspace(0, 2 * np.pi, 21)
+        mb.add_tube(np.stack([.882 + .052 * np.cos(th), .243 + .052 * np.sin(th), 0 * th + z], 1), .0045, METAL, segs=6,
+                    closed_ends=False, mirror_x=True)
 
-    # 5. Cockpit coaming & door tops
-    i_c0, i_c1 = len(z_hood) - 1, i_rs + 1
-    z_cab = z_vals[i_c0:i_c1]
-    coam = np.zeros((len(z_cab), 5, 3), dtype=np.float64)
-    for i, z in enumerate(z_cab):
-        xe, ye = side_grid[i_c0 + i, -1, 0], side_grid[i_c0 + i, -1, 1]
-        xi = xe - 0.130
-        coam[i] = [(xe, ye, z), (xe - 0.032, ye + 0.011, z), (xi + 0.032, ye + 0.012, z), (xi, ye - 0.012, z), (xi - 0.01, 0.24, z)]
-    mb.add_grid(coam[:, :2], PAINT, flip=True, mirror_x=True, smooth=True)
-    mb.add_grid(coam[:, 1:], TRIM_BLACK, flip=True, mirror_x=True, smooth=True)
+def build_hoop_and_mirrors(mb):
+    th = np.linspace(0, np.pi, 25)
+    cx, half, z = -.345, .200, .600
+    (base,), _ = PROBE.on_top(cx, z)
+    y0 = base[1] - .02
+    hoop = np.stack([cx + half * np.sign(np.cos(th)) * np.abs(np.cos(th)) ** .62,
+                     y0 + .345 * np.sin(th) ** .62, np.full(25, z)], 1)
+    mb.add_tube(hoop, .0225, CHROME, segs=14)
+    (foot,), _ = PROBE.on_top(cx + .10, 1.02)
+    mb.add_tube([(cx + .02, y0 + .335, z + .006), foot - [0, .01, 0]], .0195, CHROME, segs=12)
+    for x, zz in ((cx - half, z), (cx + half, z), (foot[0], 1.02)):
+        (p,), _ = PROBE.on_top(x, zz)
+        mb.add_ellipsoid(p, (.038, .008, .038), CHROME, nu=8, nv=18)
+    (foot,), _ = PROBE.on_top(-.700, -.60)
+    head = foot + [-.035, .095, 0]
+    mb.add_tube([foot, foot + [-.010, .055, 0], head], [.008, .006, .006], CHROME, segs=10)
+    mb.add_ellipsoid(foot, (.016, .005, .020), CHROME, nu=8, nv=14)
+    mb.add_ellipsoid(head, (.050, .050, .030), CHROME, nu=14, nv=22)
+    mb.add_ellipsoid(head + [0, 0, .023], (.043, .043, .008), METAL, nu=8, nv=20)
 
-    # 6. Front nose cone & iconic Cobra oval radiator mouth + oil cooler scoop
-    build_cobra_nose(mb, side_grid[0], hood_grid[0])
+def build_windshield(mb, lite):
+    ws = SCREEN
+    if not lite:
+        mb.add_grid(ws, CLEAR)
+    mb.add_tube(ws[0], .0090, CHROME, segs=10)
+    mb.add_tube(ws[-1], .0100, CHROME, segs=10)
+    for side in (0, -1):
+        foot = ws[0, side] - (ws[-1, side] - ws[0, side]) * .18
+        mb.add_tube(np.vstack([foot, ws[:, side]]), .0125, CHROME, segs=12, aspect=(.8, 1.1))
+    mid = len(ws[0]) // 2
+    for i, j in ((4, 13), (19, 28)):
+        off = np.array([0, .004, -.011])
+        root, tip = ws[0, i] + off, ws[1, j] + off
+        mb.add_tube([root, (root + tip) / 2 + [0, .004, -.003], tip], .0032, CHROME, segs=6)
+        mb.add_tube(np.linspace(ws[1, i] + off, ws[1, j + 2] + off, 8), .0030, MATTE_BLACK, segs=6)
+    # Wind wings hinged on the side posts.
+    for side, s in ((0, -1), (-1, 1)):
+        a, b = ws[1, side] + [s * .006, 0, .012], ws[-2, side] + [s * .006, 0, .012]
+        c, d = b + [s * .022, -.050, .150], a + [s * .022, .010, .215]
+        if not lite:
+            mb.add_quad(a, b, c, d, CLEAR)
+        mb.add_tube([a, b, c, d, a], .0040, CHROME, segs=6)
+    top = ws[-1, mid]
+    mb.add_tube([ws[0, mid] + [0, .004, .020], top + [0, -.130, .012]], .0050, CHROME, segs=8)
+    mb.add_ellipsoid(top + [0, -.118, .014], (.072, .021, .011), CHROME, nu=10, nv=20)
 
-    # 7. Rear rounded tail + twin round taillights + Le Mans fuel cap
-    build_cobra_tail(mb, side_grid[-1], deck_grid[-1])
-
-    # 8. Round headlamps + amber front blinkers + nerf bumperettes
-    build_cobra_lamps_and_bumpers(mb)
-
-    # 9. Signature chrome sidepipes + side fender gill vents + wing mirror + roll hoop
-    build_cobra_sidepipes_and_trim(mb)
-
-    # 10. Low swept windshield + cockpit tub + seats + 3-spoke steering wheel
-    build_cobra_cockpit_and_windshield(mb)
-
-
-def build_cobra_nose(mb: MeshBuilder, front_side_col, front_hood_row):
-    gx, gy, gz = 0.0, 0.435, -1.985
-    rx, ry = 0.325, 0.128
-
-    top_pts = front_hood_row[::-1]
-    left_pts = front_side_col[::-1].copy()
-    left_pts[:, 0] *= -1.0
-    bot_xs = np.linspace(left_pts[-1, 0], front_side_col[0, 0], 14)
-    bot_ys = 0.275 + 0.03 * (bot_xs / front_side_col[0, 0]) ** 2
-    bot_zs = -1.965 + 0.06 * (bot_xs / front_side_col[0, 0]) ** 2
-    bot_pts = np.stack([bot_xs, bot_ys, bot_zs], axis=-1)
-    perim = np.vstack([top_pts, left_pts[1:], bot_pts[1:], front_side_col[1:]])
-
-    n_ang = 56
-    angs = np.linspace(0, 2 * np.pi, n_ang)
-    p_ang = np.mod(np.arctan2(perim[:, 1] - gy, perim[:, 0] - gx), 2 * np.pi)
-    order = np.argsort(p_ang)
-    p_ang, perim = p_ang[order], perim[order]
-    p_ang_w = np.concatenate([p_ang - 2 * np.pi, p_ang, p_ang + 2 * np.pi])
-    perim_w = np.vstack([perim, perim, perim])
-
-    ring_out = np.stack([
-        np.interp(angs, p_ang_w, perim_w[:, 0]),
-        np.interp(angs, p_ang_w, perim_w[:, 1]),
-        np.interp(angs, p_ang_w, perim_w[:, 2]),
-    ], axis=-1)
-    ca, sa = np.cos(angs), np.sin(angs)
-    ring_in = np.stack([rx * ca, gy + ry * sa, gz + 0.045 * (ca ** 2)], axis=-1)
-
-    nose_cone = np.zeros((4, n_ang, 3), dtype=np.float64)
-    for k, t in enumerate([0.0, 0.35, 0.72, 1.0]):
-        s = smoothstep(0.0, 1.0, t)
-        nose_cone[k] = ring_out * (1.0 - s) + ring_in * s
-        nose_cone[k, :, 2] -= 0.020 * np.sin(np.pi * t)
-    mb.add_grid(nose_cone, PAINT, flip=False, smooth=True)
-
-    # Dark radiator mouth + aluminum radiator core fins + chrome lip
-    ring_back = np.stack([ring_in[:, 0] * 0.92, gy + (ring_in[:, 1] - gy) * 0.90, ring_in[:, 2] + 0.16], axis=-1)
-    mb.add_grid(np.stack([ring_in, ring_back], axis=1), MATTE_BLACK, flip=False, smooth=True)
-    back_cap = np.zeros((4, n_ang, 3), dtype=np.float64)
-    for k, frac in enumerate([1.0, 0.66, 0.33, 0.0]):
-        back_cap[k] = np.array([gx, gy, gz + 0.16]) * (1.0 - frac) + ring_back * frac
-    mb.add_grid(back_cap, MATTE_BLACK, flip=False, smooth=False)
-    mb.add_tube(ring_in, 0.011, CHROME, segs=10, closed_ends=False)
-    # Lower oil cooler scoop
-    mb.add_box((0.0, 0.275, -1.94), (0.20, 0.026, 0.04), MATTE_BLACK, subdiv=(4, 2))
-    mb.add_box((0.0, 0.255, -1.86), (0.50, 0.055, 0.16), MATTE_BLACK, subdiv=(4, 2))
-
-
-def build_cobra_tail(mb: MeshBuilder, rear_side_col, rear_deck_row):
-    nu = len(rear_deck_row)
-    u = np.linspace(-1.0, 1.0, nu)
-    y_bot_e, z_bot_e = rear_side_col[0, 1], rear_side_col[0, 2]
-    back_grid = np.zeros((10, nu, 3), dtype=np.float64)
-    for k, frac in enumerate(np.linspace(0.0, 1.0, 10)):
-        y_side_k = rear_side_col[-1, 1] + (y_bot_e - rear_side_col[-1, 1]) * frac
-        x_side_k = float(np.interp(y_side_k, rear_side_col[:, 1], rear_side_col[:, 0]))
-        for j in range(nu):
-            xt, yt, zt = rear_deck_row[j]
-            xs = u[j] * x_side_k
-            yb = y_bot_e - 0.02 * (1.0 - u[j] ** 2)
-            zb = z_bot_e + 0.04 * (1.0 - u[j] ** 2)
-            bulge = 0.045 * np.sin(np.pi * frac) * (1.0 - 0.42 * u[j] ** 2)
-            back_grid[k, j] = (xt + (xs - xt) * frac, yt + (yb - yt) * frac, zt + (zb - zt) * frac + bulge)
-    mb.add_grid(back_grid, PAINT, flip=False, smooth=True)
-    mb.add_box((0.0, 0.275, 1.84), (0.52, 0.05, 0.13), PAINT, rot_x=-0.12, subdiv=(6, 2))
-
-    # Classic Cobra vertical twin round taillights seated proud of rear transom
-    for ty, tag in ((0.555, TAIL), (0.475, AMBER)):
-        tx, tz = 0.445, 2.025
-        th = np.linspace(0, 2 * np.pi, 22)
-        R_t = rot_matrix(ry=0.14, rx=0.08)
-        bez = np.stack([0.036 * np.cos(th), 0.036 * np.sin(th), np.zeros_like(th)], axis=-1) @ R_t.T + np.array([tx, ty, tz])
-        mb.add_tube(bez, 0.009, CHROME, segs=8, closed_ends=False, mirror_x=True)
-        mb.add_ellipsoid((tx, ty, tz + 0.002), (0.032, 0.032, 0.014), tag, nu=8, nv=14, rot=(0.08, 0.14, 0.0), mirror_x=True)
-
-    # Chrome trunk handle, license plate & Le Mans flip-top fuel cap (right rear fender)
-    mb.add_box((0.0, 0.565, 2.045), (0.055, 0.011, 0.012), CHROME)
-    mb.add_box((0.0, 0.445, 2.035), (0.175, 0.052, 0.008), MATTE_BLACK, subdiv=(3, 2))
-    mb.add_cylinder((0.55, 0.785, 1.48), (0.55, 0.810, 1.48), 0.038, 0.036, CHROME, segs=16)
-
-
-def build_cobra_lamps_and_bumpers(mb: MeshBuilder):
-    # Classic round chrome-bezel Cobra headlamps seated deep in parabolic reflector cones
-    hx, hy, hz = 0.535, 0.575, -1.875
-    r_hl = 0.092
-    tilt_x, tilt_y = -0.35, -0.22
-    R = rot_matrix(rx=tilt_x, ry=tilt_y)
-    th = np.linspace(0, 2 * np.pi, 32)
-    collar = np.zeros((3, 32, 3), dtype=np.float64)
-    for k, (sc, dz) in enumerate([(1.01, 0.005), (1.08, 0.045), (1.14, 0.11)]):
-        p = np.stack([r_hl * sc * np.cos(th), r_hl * sc * np.sin(th), np.full_like(th, dz)], axis=-1)
-        collar[k] = p @ R.T + np.array([hx, hy, hz])
-    mb.add_grid(collar, PAINT, flip=True, mirror_x=True, smooth=True)
-    add_recessed_headlamp(mb, hx, hy, hz, r_hl, tilt_x=tilt_x, tilt_y=tilt_y, mirror_x=True, glass_cover=False)
-
-    # Round amber front indicator pods below headlamps
-    mb.add_ellipsoid((0.520, 0.425, -1.905), (0.028, 0.028, 0.016), AMBER, nu=8, nv=14, rot=(0.0, -0.20, 0.0), mirror_x=True)
-
-    # Classic 427 vertical chrome quick-jack bumperettes (front & rear)
-    for ox in (0.31,):
-        mb.add_box((ox, 0.340, -2.015), (0.020, 0.085, 0.026), CHROME, mirror_x=True)
-        mb.add_box((ox, 0.340, -1.965), (0.012, 0.014, 0.055), MATTE_BLACK, mirror_x=True)
-        mb.add_box((ox, 0.350, 1.995), (0.020, 0.085, 0.026), CHROME, mirror_x=True)
-        mb.add_box((ox, 0.350, 1.945), (0.012, 0.014, 0.055), MATTE_BLACK, mirror_x=True)
-
-
-def build_cobra_sidepipes_and_trim(mb: MeshBuilder):
-    # Signature Cobra chrome side-exit exhaust pipes along both rocker sills
-    pipe_pts = np.vstack([
-        np.array([[0.77, 0.31, -0.78], [0.855, 0.23, -0.68]]),
-        np.stack([np.full(10, 0.875), np.full(10, 0.205), np.linspace(-0.56, 0.52, 10)], axis=-1),
-        np.array([[0.895, 0.205, 0.64], [0.925, 0.205, 0.69]]),
-    ])
-    mb.add_tube(pipe_pts, 0.030, CHROME, segs=12, closed_ends=True, mirror_x=True)
-    # Dark exhaust bore at tip
-    mb.add_cylinder((0.90, 0.205, 0.65), (0.928, 0.205, 0.692), 0.022, 0.022, MATTE_BLACK, segs=10, mirror_x=True)
-
-    # Front fender side gill vents (dark recessed louvers + small chrome trim bars)
-    mb.add_box((0.818, 0.565, -0.62), (0.012, 0.075, 0.11), MATTE_BLACK, mirror_x=True)
-    mb.add_box((0.828, 0.565, -0.62), (0.008, 0.008, 0.11), CHROME, mirror_x=True)
-
-    # Classic driver-side chrome roll hoop behind driver's head!
-    th_r = np.linspace(0, np.pi, 18)
-    hoop_pts = np.stack([
-        -0.345 + 0.175 * np.cos(th_r),
-        0.82 + 0.32 * np.sin(th_r),
-        np.full_like(th_r, 0.56),
-    ], axis=-1)
-    mb.add_tube(hoop_pts, 0.022, CHROME, segs=10, closed_ends=True)
-    # Rear diagonal brace
-    brace = np.stack([
-        np.linspace(-0.345, -0.18, 6),
-        np.linspace(1.13, 0.84, 6),
-        np.linspace(0.56, 0.92, 6),
-    ], axis=-1)
-    mb.add_tube(brace, 0.018, CHROME, segs=10)
-
-    # Classic driver-side round chrome fender mirror
-    mb.add_cylinder((-0.785, 0.805, -0.64), (-0.815, 0.875, -0.64), 0.010, 0.008, CHROME, segs=8)
-    mb.add_ellipsoid((-0.820, 0.890, -0.635), (0.042, 0.035, 0.058), CHROME, nu=10, nv=14)
-    mb.add_ellipsoid((-0.820, 0.890, -0.585), (0.034, 0.027, 0.006), GLASS, nu=6, nv=12)
-
-
-def build_cobra_cockpit_and_windshield(mb: MeshBuilder):
-    # Low swept Cobra chrome-framed windshield
-    nu, nv = 24, 10
-    u = np.linspace(-1.0, 1.0, nu)
-    v = np.linspace(0.0, 1.0, nv)
-    ws = np.zeros((nv, nu, 3), dtype=np.float64)
-    for j, t in enumerate(v):
-        w = 0.700 - 0.045 * t
-        yb = 0.810 - 0.024 * (u ** 2)
-        yt = 1.135 - 0.028 * (u ** 2)
-        zb = -0.70 + 0.24 * (np.abs(u) ** 2.2)
-        zt = -0.42 + 0.22 * (np.abs(u) ** 2.2)
-        ws[j, :, 0] = u * w
-        ws[j, :, 1] = yb + (yt - yb) * t
-        ws[j, :, 2] = zb + (zt - zb) * t
-    mb.add_grid(ws, GLASS, flip=False, smooth=True)
-    mb.add_tube(ws[0], 0.011, CHROME, segs=8)
-    mb.add_tube(ws[-1], 0.012, CHROME, segs=8)
-    mb.add_tube(ws[:, 0], 0.013, CHROME, segs=8)
-    mb.add_tube(ws[:, -1], 0.013, CHROME, segs=8)
-
-    for wx in (-0.30, 0.14):
-        mb.add_cylinder((wx, 0.835, -0.705), (wx + 0.22, 0.848, -0.685), 0.004, 0.004, CHROME, segs=6)
-    mb.add_cylinder((0.0, 0.825, -0.62), (0.0, 0.915, -0.60), 0.006, 0.006, CHROME, segs=8)
-    mb.add_box((0.0, 0.925, -0.595), (0.068, 0.019, 0.010), CHROME)
-
-    # Underbody + cockpit tub
-    z_fl = np.linspace(-1.82, 1.82, 22)
-    fl = np.zeros((len(z_fl), 7, 3), dtype=np.float64)
-    for i, z in enumerate(z_fl):
-        w = cobra_dimensions(np.array([z]))[0][0] - 0.10
-        for za in (Z_FRONT, Z_REAR):
-            if abs(z - za) < R_ARCH + 0.03:
-                w = min(w, 0.43)
-        fl[i, :, 0] = np.linspace(-w, w, 7)
-        fl[i, :, 1] = 0.172
-        fl[i, :, 2] = z
-    mb.add_grid(fl, MATTE_BLACK, flip=False, smooth=False)
-
-    mb.add_box((0.0, 0.215, -0.08), (0.68, 0.035, 0.66), TRIM_BLACK, subdiv=(8, 8))
-    tun_z = np.linspace(-0.70, 0.54, 12)
+def build_cabin(mb):
+    mb.add_box((0.0, 0.200, -0.04), (0.61, 0.030, 0.60), TRIM_BLACK, subdiv=(8, 8))
     tun_u = np.linspace(-1.0, 1.0, 11)
-    tun = np.zeros((len(tun_z), len(tun_u), 3), dtype=np.float64)
-    for i, z in enumerate(tun_z):
-        tun[i, :, 0] = tun_u * 0.130
-        tun[i, :, 1] = 0.23 + 0.20 * np.cos(tun_u * np.pi / 2) ** 0.75
-        tun[i, :, 2] = z
-    mb.add_grid(tun, TRIM_BLACK, flip=True, smooth=True)
-    mb.add_box((0.0, 0.51, -0.68), (0.68, 0.28, 0.03), TRIM_BLACK, subdiv=(6, 4))
-    mb.add_box((0.0, 0.54, 0.55), (0.69, 0.28, 0.04), TRIM_BLACK, subdiv=(6, 4))
-
-    # Black crinkle dash + classic AC 7-gauge panel & slim 3-spoke mahogany steering wheel
-    mb.add_box((0.0, 0.725, -0.62), (0.66, 0.095, 0.07), TRIM_BLACK, subdiv=(8, 2))
-    for gx in (-0.42, -0.345, -0.27, -0.14, -0.05, 0.04, 0.13):
-        rg = 0.036 if gx < -0.20 else 0.023
-        mb.add_cylinder((gx, 0.745, -0.575), (gx, 0.745, -0.562), rg, rg, CHROME, segs=16)
-        mb.add_cylinder((gx, 0.745, -0.568), (gx, 0.745, -0.560), rg * 0.82, rg * 0.82, MATTE_BLACK, segs=16)
-
-    # Windshield side acrylic wind-wings
-    mb.add_quad((0.70, 0.81, -0.45), (0.72, 0.82, -0.28),
-                (0.67, 1.06, -0.22), (0.65, 1.12, -0.40), GLASS, mirror_x=True)
-
-    # Classic 3-spoke slim wood-rim Cobra steering wheel
+    tun = np.array([np.stack([tun_u * .130, .23 + .20 * np.cos(tun_u * np.pi / 2) ** .75, 0 * tun_u + z], 1)
+                    for z in np.linspace(-.64, .54, 12)])
+    mb.add_grid(tun, TRIM_BLACK, flip=True)
+    mb.add_box((0.0, 0.48, -0.635), (0.61, 0.27, 0.02), TRIM_BLACK, subdiv=(6, 4))
+    # Crinkle dash with round instruments.
+    xs = np.linspace(-.60, .60, 25)
+    top, _ = PROBE.on_top(xs, np.full(25, -.632))
+    lip = top + [0, -.012, .012]
+    roll = lip + [0, -.004, .060]
+    face = roll + [0, -.030, .010]
+    low = face + [0, -.115, -.010]
+    mb.add_grid(np.stack([top, lip, roll, face, low]), TRIM_BLACK)
+    dash = lambda x: face[np.argmin(np.abs(xs - x))]
+    for gx, dy, rg in ((-.435, -.050, .043), (-.262, -.050, .043), (-.150, -.042, .025), (-.075, -.042, .025),
+                       (0., -.042, .025), (.075, -.042, .025)):
+        c = dash(gx); c = np.array([gx, c[1] + dy, c[2]])
+        mb.add_cylinder(c + [0, 0, -.01], c + [0, 0, .006], rg, rg, CHROME, segs=20)
+        mb.add_cylinder(c + [0, 0, .004], c + [0, 0, .008], rg * .85, rg * .85, MATTE_BLACK, segs=20)
+        mb.add_box(c + [rg * .25, rg * .2, .009], (rg * .42, .0012, .0008), CREAM, rot_z=.7)
     wc = np.array(WHEEL_CENTER)
-    R_w = rot_matrix(rx=WHEEL_PHI)
-    mb.add_cylinder(wc + np.array([0.0, 0.0, -0.22]) @ R_w.T, wc, 0.019, 0.017, TRIM_BLACK, segs=10)
-    th_w = np.linspace(0, 2 * np.pi, 36)
-    rim_l = np.stack([0.185 * np.cos(th_w), 0.185 * np.sin(th_w), np.zeros_like(th_w)], axis=-1)
-    mb.add_tube(rim_l @ R_w.T + wc, 0.0092, TRIM_TAN, segs=12, closed_ends=False, smooth=True)
-    for ang_deg in (20.0, 160.0, -90.0):
-        a = np.radians(ang_deg)
-        p1 = np.array([0.180 * np.cos(a), 0.180 * np.sin(a), 0.0]) @ R_w.T + wc
-        mb.add_cylinder(wc, p1, 0.010, 0.007, CHROME, segs=8)
-    mb.add_ellipsoid(wc + np.array([0.0, 0.0, 0.010]) @ R_w.T, (0.026, 0.026, 0.010), CHROME, nu=8, nv=14, rot=(WHEEL_PHI, 0, 0))
+    R = rot_matrix(rx=WHEEL_PHI)
+    put = lambda p: np.asarray(p, float) @ R.T + wc
+    mb.add_cylinder(put([0, 0, -.22]), wc, .019, .017, TRIM_BLACK, segs=10)
+    th = np.linspace(0, 2 * np.pi, 40)
+    mb.add_tube(put(np.stack([.185 * np.cos(th), .185 * np.sin(th), 0 * th], 1)), .0105, TRIM_TAN, segs=12, closed_ends=False)
+    for deg in (20., 160., -90.):
+        a = np.radians(deg)
+        mb.add_tube([wc, put([.180 * np.cos(a), .180 * np.sin(a), 0])], [.016, .010], CHROME, segs=8, aspect=(1., .35))
+    mb.add_ellipsoid(put([0, 0, .010]), (.030, .030, .010), GLOSS_BLACK, nu=8, nv=16, rot=(WHEEL_PHI, 0, 0))
+    mb.add_cylinder((0., .42, -.34), (0., .59, -.40), .0065, .0055, CHROME, segs=8)
+    mb.add_ellipsoid((0., .605, -.405), (.019, .019, .019), GLOSS_BLACK, nu=8, nv=12)
+    add_pleated_seat(mb, -.315, .325, .255, width=.43, depth=.44, back_h=.48, recline=.22, leather_m=TRIM_BLACK, mirror_x=True)
 
-    # Forward-bent Cobra shifter
-    mb.add_cylinder((0.0, 0.42, -0.34), (0.0, 0.59, -0.40), 0.0065, 0.0055, CHROME, segs=8)
-    mb.add_ellipsoid((0.0, 0.605, -0.405), (0.019, 0.019, 0.019), CREAM, nu=8, nv=12)
-
-    # Pleated black leather Cobra bucket seats
-    add_pleated_seat(mb, -0.345, 0.325, 0.255, width=0.43, depth=0.44, back_h=0.48, recline=0.22,
-                     leather_m=TRIM_BLACK, mirror_x=True)
-
-
-def build_cobra_wheel():
-    """Classic 15-inch Halibrand 6-kidney-slot Cobra wheel with 3-wing knock-off spinner."""
+def build_wheel(lite=False):
+    """Cast six-window racing wheel with a three-eared spinner."""
     mb = MeshBuilder()
-    hw = WHEEL_W * 0.5
-    prof = [
-        (-hw * 0.85, R_RIM),
-        (-hw * 0.99, R_RIM + 0.036),
-        (-hw * 1.00, R_RIM + 0.082),
-        (-hw * 0.92, R_WHEEL - 0.014),
-        (-hw * 0.68, R_WHEEL),
-        (0.0, R_WHEEL + 0.002),
-        (hw * 0.68, R_WHEEL),
-        (hw * 0.92, R_WHEEL - 0.014),
-        (hw * 1.00, R_RIM + 0.082),
-        (hw * 0.99, R_RIM + 0.036),
-        (hw * 0.85, R_RIM),
-    ]
-    n_seg = 44
-    th = np.linspace(0, 2 * np.pi, n_seg)
-    tg = np.zeros((len(prof), n_seg, 3), dtype=np.float64)
-    for i, (px, pr) in enumerate(prof):
-        tg[i, :, 0] = px
-        tg[i, :, 1] = pr * np.sin(th)
-        tg[i, :, 2] = pr * np.cos(th)
-    mb.add_grid(tg, TYRE, flip=True, smooth=True)
-    mb.add_cylinder((-hw * 0.60, 0.0, 0.0), (hw * 0.14, 0.0, 0.0), R_RIM * 0.78, R_RIM * 0.78, DISC, segs=32)
+    hw = WHEEL_W / 2
+    turn(mb, [(-hw * .84, R_RIM), (-hw * .97, R_RIM + .012), (-hw, R_RIM + .050), (-hw * .985, R_RIM + .092), (-hw * .90, R_WHEEL - .014),
+              (-hw * .74, R_WHEEL - .003), (-hw * .40, R_WHEEL), (-hw * .36, R_WHEEL - .006), (-hw * .30, R_WHEEL - .006), (-hw * .26, R_WHEEL),
+              (hw * .26, R_WHEEL), (hw * .30, R_WHEEL - .006), (hw * .36, R_WHEEL - .006), (hw * .40, R_WHEEL),
+              (hw * .74, R_WHEEL - .003), (hw * .90, R_WHEEL - .014), (hw * .985, R_RIM + .092), (hw, R_RIM + .050),
+              (hw * .97, R_RIM + .012), (hw * .84, R_RIM)], TYRE, segs=28 if lite else 48)
+    mb.add_cylinder((-hw * .60, 0, 0), (-.004, 0, 0), R_RIM * .80, R_RIM * .80, DISC, segs=32)
+    turn(mb, [(-hw * .84, R_RIM - .006), (-.010, R_RIM - .014), (.006, R_RIM - .018)], MATTE_BLACK)
+    turn(mb, [(.004, R_RIM - .024), (hw * .80, R_RIM - .010), (hw * .88, R_RIM - .006), (hw * .92, R_RIM + .002), (hw * .88, R_RIM + .009), (hw * .80, R_RIM + .006)], CHROME)
+    # Dished face with rounded windows, each with a thick cast edge.
+    rr, aa = np.linspace(.040, R_RIM - .018, 9 if lite else 16), np.linspace(0, 2 * np.pi, 61 if lite else 97)
+    dish = lambda r: .034 - .030 * smoothstep(.060, .165, r)
+    g = np.array([np.stack([np.full(len(aa), dish(r)), r * np.sin(aa), r * np.cos(aa)], 1) for r in rr])
+    disc_ = grid_sheet(g)
+    if disc_.N[:, 0].mean() < 0:
+        disc_ = Sheet(disc_.P, -disc_.N, disc_.T)
 
-    barrel = [(-hw * 0.85, R_RIM - 0.006), (-hw * 0.85, R_RIM + 0.004), (hw * 0.75, R_RIM - 0.010), (hw * 0.90, R_RIM + 0.003), (hw * 0.93, R_RIM - 0.022)]
-    bg = np.zeros((len(barrel), n_seg, 3), dtype=np.float64)
-    for i, (px, pr) in enumerate(barrel):
-        bg[i, :, 0] = px
-        bg[i, :, 1] = pr * np.sin(th)
-        bg[i, :, 2] = pr * np.cos(th)
-    mb.add_grid(bg, CHROME, flip=False, smooth=True)
-
-    # 6 Halibrand dish spokes
-    for k in range(6):
-        a0 = 2 * np.pi * k / 6
-        am = np.linspace(a0 - 0.28, a0 + 0.28, 4)
-        sg = np.zeros((3, 4, 3), dtype=np.float64)
-        for i, (px, pr) in enumerate([(hw * 0.56, 0.075), (hw * 0.66, 0.132), (hw * 0.78, 0.178)]):
-            sg[i, :, 0] = px
-            sg[i, :, 1] = pr * np.sin(am)
-            sg[i, :, 2] = pr * np.cos(am)
-        mb.add_grid(sg, RIM, flip=True, smooth=True)
-
-    # Chrome center cone + 5 pin-drive lug nuts + 3-ear knock-off spinner
-    mb.add_cylinder((hw * 0.52, 0.0, 0.0), (hw * 0.92, 0.0, 0.0), 0.068, 0.044, CHROME, segs=24)
-    for k in range(5):
-        a = k * 2 * np.pi / 5
-        mb.add_cylinder((hw * 0.72, 0.072 * np.sin(a), 0.072 * np.cos(a)),
-                        (hw * 0.80, 0.072 * np.sin(a), 0.072 * np.cos(a)), 0.008, 0.007, CHROME, segs=8)
+    def windows(P):
+        r, a = np.hypot(P[:, 1], P[:, 2]), np.arctan2(P[:, 1], P[:, 2])
+        a = (a + np.pi / 6) % (np.pi / 3) - np.pi / 6
+        x, y = r * np.sin(a), r * np.cos(a)
+        half = .020 + .019 * np.clip((y - .085) / .070, 0, 1)
+        return np.hypot(np.maximum(np.abs(x) - half + .015, 0), np.maximum(np.abs(y - .121) - .036 + .015, 0)) - .015 \
+            + np.minimum(np.maximum(np.abs(x) - half, np.abs(y - .121) - .036) + .015, 0)
+    _, face, edge = disc_.split(windows)
+    mb._append_part(face.P, face.T, METAL, normals=face.N)
+    pts = edge[0].reshape(-1, 3)
+    cast = np.concatenate([pts, pts - [.026, 0, 0]])
+    i = np.arange(len(edge[0])) * 2; o = len(pts)
+    tris = np.concatenate([np.stack([i, i + 1, i + 1 + o], 1), np.stack([i, i + 1 + o, i + o], 1)])
+    key, inv = np.unique(np.round(cast, 5), axis=0, return_inverse=True)
+    tris = inv.ravel()[tris]
+    mb._append_part(key, np.concatenate([tris, tris[:, ::-1]]), METAL, smooth=False)
+    turn(mb, [(.030, .058), (.044, .054), (.054, .046), (.056, .036)], METAL, segs=36)
+    # Knock-off spinner.
+    turn(mb, [(.050, .040), (.068, .036), (.080, .026), (.086, .012), (.087, .001)], CHROME, segs=28)
     for k in range(3):
-        a = k * 2 * np.pi / 3
-        mb.add_box((hw * 0.95, 0.036 * np.sin(a), 0.036 * np.cos(a)), (0.015, 0.011, 0.042), CHROME, rot_x=-a)
+        a = k * 2 * np.pi / 3 + .3
+        d = np.array([0, np.sin(a), np.cos(a)])
+        mb.add_tube([d * .018 + [.066, 0, 0], d * .050 + [.074, 0, 0], d * .084 + [.086, 0, 0]], [.015, .012, .006], CHROME, segs=10, aspect=(1., .6))
     return mb.build()
-
 
 def build_cobra_cockpit(outdir):
     CK_PAINT, CK_DIALS, CK_MIRROR, CK_WING, CK_SCREEN, CK_SIDE = 18, 20, 24, 25, 26, 27
-    CK_CHROME, CK_BLACK_GLOSS, CK_BILLET = 7, 5, 79
+    CK_CHROME, CK_BLACK_GLOSS, CK_BILLET, CK_STRIPE = 7, 5, 79, 34
     CK_LEATHER, CK_PLASTIC, CK_GLOSS, CK_METAL, CK_FABRIC = 90, 91, 92, 93, 94
 
     sheet = make_classic_atlas(seed=1965, size=512, leather_rgb=(0.45, 0.25, 0.13))
     cabin, wheel, glass = CkMesh(), CkMesh(), CkMesh()
 
-    # Visible painted hood + flared front fender tops + riveted hood scoop ahead of windscreen
-    z_h = np.linspace(-1.97, -0.68, 28)
-    u_h = np.linspace(-1.0, 1.0, 26)
-    w_h, _, yb_h, yc_h = cobra_dimensions(z_h)
-    hood_ck = np.zeros((len(z_h), len(u_h), 3), dtype=np.float64)
-    for i, z in enumerate(z_h):
-        xe, ye, yc = w_h[i] - 0.048, yb_h[i], yc_h[i]
-        ridge = np.exp(-((np.abs(u_h) - 0.72) / 0.18) ** 2) * 0.016 * smoothstep(-1.95, -1.42, z)
-        hood_ck[i, :, 0] = u_h * xe
-        hood_ck[i, :, 1] = yc + (ye - yc) * (np.abs(u_h) ** 2.05) + ridge - 0.010 * (np.abs(u_h) ** 6)
-        hood_ck[i, :, 2] = z
-    cabin.add_grid(hood_ck, CK_PAINT, flip=True)
+    # The same bonnet, stripes and wings as the outside, from scuttle to lamps.
+    z_h = np.linspace(-1.90, -0.640, 44)
+    reach = (body.WIDTH(z_h) - 0.030) * end_round(z_h - body.NOSE, .66, 2.15)
+    a, b = body.STRIPE
+    for x0, x1, n, surf in ((-1., -b, 19, CK_PAINT), (-b, -a, 7, CK_STRIPE), (-a, a, 4, CK_PAINT), (a, b, 7, CK_STRIPE), (b, 1., 19, CK_PAINT)):
+        strip = np.zeros((len(z_h), n, 3))
+        for i, z in enumerate(z_h):
+            lo, hi = (np.sign(v) * reach[i] if abs(v) == 1. else v for v in (x0, x1))
+            strip[i], _ = PROBE.on_top(np.linspace(lo, hi, n), z)
+        cabin.add_grid(strip, surf, flip=True)
+    for k in range(SCOOP.shape[1] - 1):
+        mid = abs(SCOOP[0, k, 0] + SCOOP[0, k + 1, 0]) / 2
+        cabin.add_grid(SCOOP[:, k:k + 2], CK_STRIPE if mid > a else CK_PAINT, flip=True)
+    # Padded lip that rolls from the scuttle edge down behind the dash top.
+    xs = np.linspace(-0.640, 0.640, 41)
+    edge, _ = PROBE.on_top(xs, np.full(41, -0.645))
+    lip = np.stack([edge + [0, dy, dz] for dy, dz in ((-.004, 0.), (.006, .010), (.007, .022), (-.003, .034), (-.030, .038), (-.085, .030))])
+    cabin.add_grid(lip, CK_PLASTIC, uv_box=ATLAS_UV["vinyl_black"], flip=True)
 
-    sc_z = np.linspace(-1.32, -0.78, 16)
-    sc_u = np.linspace(-1.0, 1.0, 18)
-    sc_g = np.zeros((len(sc_z), len(sc_u), 3), dtype=np.float64)
-    for i, z in enumerate(sc_z):
-        t = (z + 1.32) / 0.54
-        hw_s = 0.145 + 0.03 * (1.0 - t)
-        yc = cobra_dimensions(np.array([z]))[3][0]
-        h_s = 0.050 * (1.0 - t ** 1.7) + 0.008
-        sc_g[i, :, 0] = sc_u * hw_s
-        sc_g[i, :, 1] = yc - 0.004 + h_s * np.cos(sc_u * np.pi / 2) ** 0.7
-        sc_g[i, :, 2] = z
-    cabin.add_grid(sc_g, CK_PAINT, flip=True)
-    # Brushed aluminum riveted scoop flange skirt + rivets visible from driver's eye
-    cabin.add_tube(sc_g[:, 0], 0.005, CK_CHROME, segs=6, uv_box=ATLAS_UV["brushed_alu"], mirror_x=True)
-    for rz in np.linspace(-1.28, -0.84, 7):
-        yc_r = cobra_dimensions(np.array([rz]))[3][0]
-        cabin.add_ellipsoid((0.155, yc_r + 0.004, rz), (0.005, 0.004, 0.005), CK_CHROME)
-        cabin.add_ellipsoid((-0.155, yc_r + 0.004, rz), (0.005, 0.004, 0.005), CK_CHROME)
-
-    # Door tops, black quilted/crinkle door cards, and chrome pull latches
-    z_dc = np.linspace(-0.68, 0.54, 14)
-    coam = np.zeros((len(z_dc), 4, 3), dtype=np.float64)
-    w_dc, _, yb_dc, _ = cobra_dimensions(z_dc)
+    # Door tops, padded coaming and door cards
+    z_dc = np.linspace(-0.70, 0.54, 16)
+    coam = np.zeros((len(z_dc), 5, 3))
     for i, z in enumerate(z_dc):
-        xe, ye = w_dc[i] - 0.048, yb_dc[i]
-        coam[i] = [(xe, ye, z), (xe - 0.04, ye + 0.012, z), (xe - 0.125, ye + 0.008, z), (xe - 0.14, 0.34, z)]
-    cabin.add_grid(coam[:, :2], CK_PAINT, flip=True, mirror_x=True)
-    cabin.add_grid(coam[:, 1:], CK_PLASTIC, uv_box=ATLAS_UV["vinyl_black"], flip=True, mirror_x=True)
-    cabin.add_box((-0.68, 0.68, -0.35), (0.008, 0.010, 0.048), CK_CHROME, mirror_x=True)
+        w = body.WIDTH(z)
+        skin_, _ = PROBE.on_top(np.array([w - .020, w - .085, .640]), z)
+        coam[i, :3] = skin_
+        coam[i, 3:] = skin_[2] + [-.026, .006, 0], (.600, .30, z)
+    cabin.add_grid(coam[:, :3], CK_PAINT, flip=True, mirror_x=True)
+    cabin.add_grid(coam[:, 2:], CK_PLASTIC, uv_box=ATLAS_UV["vinyl_black"], flip=True, mirror_x=True)
+    cabin.add_box((-0.605, 0.66, -0.35), (0.008, 0.010, 0.048), CK_CHROME, mirror_x=True)
 
     # Contoured 1965 Shelby 427 S/C crinkle-black dashboard with subtle curved wrap & padded roll
     xs_d = np.linspace(-0.66, 0.66, 32)
@@ -589,12 +448,12 @@ def build_cobra_cockpit(outdir):
     cabin.add_box((-0.14, 0.742, -0.588), (0.38, 0.062, 0.004), CK_METAL, uv_box=ATLAS_UV["brushed_alu"])
     # Primary 4-inch Speedometer & Reverse-Sweep 427 Tachometer pods
     for gx, u0, u1 in ((-0.415, 0.04, 0.44), (-0.275, 0.56, 0.96)):
-        gz = -0.568 - 0.042 * (gx / 0.66) ** 2
+        gz = -0.570
         cabin.add_dial_pod((gx, 0.745, gz), 0.044, -0.06, u0, u1, bezel_m=CK_CHROME, cup_m=CK_BLACK_GLOSS, rim_w=0.005)
     # Four 2-inch Smiths auxiliary gauges + center clock/voltmeter
     for gx, gy, u0, u1 in ((-0.165, 0.758, 0.42, 0.58), (-0.088, 0.758, 0.42, 0.58),
                            (-0.012, 0.758, 0.42, 0.58), (0.065, 0.758, 0.42, 0.58)):
-        gz = -0.566 - 0.042 * (gx / 0.66) ** 2
+        gz = -0.568
         cabin.add_dial_pod((gx, gy, gz), 0.024, -0.05, u0, u1, bezel_m=CK_CHROME, cup_m=CK_BLACK_GLOSS, rim_w=0.0038, segs=24)
 
     # Iconic Cobra toggle switch bank + red ignition button + amber/red warning lamps
@@ -626,28 +485,17 @@ def build_cobra_cockpit(outdir):
     cabin.add_tube([(0.0, 0.44, -0.34), (0.0, 0.595, -0.40)], 0.0058, CK_CHROME, segs=10)
     cabin.add_ellipsoid((0.0, 0.608, -0.406), (0.019, 0.019, 0.019), 34)
 
-    # Swept chrome-framed windshield + iconic clear side wind-wings
-    nu_w, nv_w = 28, 10
-    u_w, v_w = np.linspace(-1.0, 1.0, nu_w), np.linspace(0.0, 1.0, nv_w)
-    ws = np.zeros((nv_w, nu_w, 3), dtype=np.float64)
-    for j, t in enumerate(v_w):
-        w = 0.700 - 0.045 * t
-        yb, yt = 0.810 - 0.024 * (u_w ** 2), 1.135 - 0.028 * (u_w ** 2)
-        zb, zt = -0.70 + 0.24 * (np.abs(u_w) ** 2.2), -0.42 + 0.22 * (np.abs(u_w) ** 2.2)
-        ws[j, :, 0] = u_w * w
-        ws[j, :, 1] = yb + (yt - yb) * t
-        ws[j, :, 2] = zb + (zt - zb) * t
+    # The same low windscreen as the outside, with its clear wind wings
+    ws = SCREEN
     glass.add_grid(ws, CK_SCREEN, uv_box=(0.04, 0.04, 0.96, 0.96))
-    cabin.add_tube(ws[0], 0.011, CK_CHROME, segs=10)
-    cabin.add_tube(ws[-1], 0.012, CK_CHROME, segs=10)
-    cabin.add_tube(ws[:, 0], 0.013, CK_CHROME, segs=10)
-    cabin.add_tube(ws[:, -1], 0.013, CK_CHROME, segs=10)
-    for sx in (-1.0, 1.0):
-        wb = np.array([sx * 0.702, 0.805, -0.455])
-        wt = np.array([sx * 0.655, 1.095, -0.215])
-        back_b = np.array([sx * 0.720, 0.815, -0.280])
-        cabin.add_tube([wb, back_b, wt], 0.0055, CK_CHROME, segs=8)
-        glass.add_quad(wb, back_b, wt, wt * 0.99 + wb * 0.01, CK_SIDE, flip=(sx < 0))
+    cabin.add_tube(ws[0], 0.009, CK_CHROME, segs=10)
+    cabin.add_tube(ws[-1], 0.010, CK_CHROME, segs=10)
+    for side, sgn in ((0, -1), (-1, 1)):
+        cabin.add_tube(ws[:, side], 0.0125, CK_CHROME, segs=10)
+        q0, q1 = ws[1, side] + [sgn * .006, 0, .012], ws[-2, side] + [sgn * .006, 0, .012]
+        q2, q3 = q1 + [sgn * .022, -.050, .150], q0 + [sgn * .022, .010, .215]
+        cabin.add_tube([q0, q1, q2, q3, q0], 0.004, CK_CHROME, segs=8)
+        glass.add_quad(q0, q3, q2, q1, CK_SIDE, flip=(sgn < 0))
 
     # Dash-stalk chrome rearview mirror & driver fender wing mirror
     cabin.add_tube([(0.0, 0.808, -0.62), (0.0, 0.910, -0.595)], 0.0055, CK_CHROME, segs=10)
@@ -655,10 +503,13 @@ def build_cobra_cockpit(outdir):
     cabin.add_quad((-0.066, 0.906, -0.583), (0.066, 0.906, -0.583),
                    (0.066, 0.938, -0.583), (-0.066, 0.938, -0.583), CK_MIRROR, uv_box=(0.05, 0.05, 0.95, 0.95))
 
-    cabin.add_tube([(-0.785, 0.805, -0.64), (-0.815, 0.875, -0.64)], 0.0085, CK_CHROME, segs=10)
-    cabin.add_ellipsoid((-0.820, 0.890, -0.635), (0.042, 0.035, 0.058), CK_CHROME)
-    cabin.add_quad((-0.852, 0.868, -0.576), (-0.788, 0.868, -0.576),
-                   (-0.788, 0.912, -0.576), (-0.852, 0.912, -0.576), CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
+    (foot,), _ = PROBE.on_top(-.700, -.60)
+    head = foot + [-.035, .095, 0]
+    cabin.add_tube([foot, foot + [-.010, .055, 0], head], .0065, CK_CHROME, segs=10)
+    cabin.add_ellipsoid(head, (.050, .050, .030), CK_CHROME)
+    r = .033
+    cabin.add_quad(head + [-r, -r, .033], head + [r, -r, .033], head + [r, r, .033], head + [-r, r, .033],
+                   CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
 
     # Authentic 1965 AC Cobra 3-spoke mahogany-rim slotted-aluminum steering wheel
     wheel.add_classic_wheel(
@@ -671,33 +522,17 @@ def build_cobra_cockpit(outdir):
 
     write_cockpit_pack(outdir, "shelby-cobra", cabin, wheel, glass, WHEEL_CENTER, WHEEL_PHI, sheet)
 
-
 def main():
     outdir = os.path.join(ROOT, "models")
     prevdir = os.path.join(HERE, "previews")
-    os.makedirs(outdir, exist_ok=True)
     os.makedirs(prevdir, exist_ok=True)
-
-    k = 12000.0
-    magic = 827479123
     for suffix, lite in (("", False), ("-lite", True)):
-        mb = MeshBuilder()
-        build_cobra_body(mb, lite=lite)
-        bp_raw, bn_raw, bt_raw, btag_raw = mb.build()
-        wp_raw, wn_raw, wt_raw, wtag_raw = build_cobra_wheel()
-        header = struct.pack("<I6f", magic, HALF_TRACK, R_WHEEL, R_WHEEL, Z_REAR, Z_FRONT, float(bp_raw[:, 2].max()))
-
-        bp, bn, bt, btag = smooth_weld_by_tag(bp_raw, bn_raw, bt_raw, btag_raw, 0.0008)
-        wp, wn, wt, wtg = weld(wp_raw, wn_raw, wt_raw, wtag_raw, 0.0005, nbins=4)
-        data = header + pack(bp, bn, bt, btag, k) + pack(wp, wn, wt, wtg, k)
+        mb = MeshBuilder(lite)
+        parts = build_exterior(mb, lite)
         path = os.path.join(outdir, f"shelby-cobra{suffix}.car")
-        open(path, "wb").write(data)
-        print(f"shelby-cobra{suffix}.car: body={len(bt)} tris, wheel={len(wt)} tris, size={len(data)//1024} KB")
-        hdr, meshes = preview_car.read_car(path)
-        preview_car.sheet(*preview_car.assemble(hdr, meshes), os.path.join(prevdir, f"shelby-cobra{suffix}.png"))
-
+        write_car(path, mb, parts, build_wheel(lite), HALF_TRACK, R_WHEEL, Z_REAR, Z_FRONT, body.TAIL + .06)
+        preview_car.sheet(*preview_car.assemble(*preview_car.read_car(path)), os.path.join(prevdir, f"shelby-cobra{suffix}.png"))
     build_cobra_cockpit(outdir)
-
 
 if __name__ == "__main__":
     main()
