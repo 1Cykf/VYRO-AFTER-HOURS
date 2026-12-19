@@ -11,11 +11,11 @@ export const actions=[
   ['limiter','Speed limiter','KeyU',''],['traction','Traction control','KeyT',''],['absSwitch','Anti-lock brakes','KeyY',''],
   ['horn','Horn · hold','KeyJ','b1'],['lights','Cycle headlights','KeyL','b12'],
   ['dip','High / dipped beams','KeyK',''],['flash','Flash beams · hold','ShiftLeft','b11'],
-  ['leftSignal','Left indicator','Comma','b14'],['rightSignal','Right indicator','Period','b15'],
+  ['leftSignal','Left indicator','KeyQ','b14'],['rightSignal','Right indicator','KeyE','b15'],
   ['hazard','Hazard lights','Slash','b13'],['radio','Radio on / off','KeyO','b8'],
   ['next','Next song','KeyN',''],['previous','Previous built-in track','KeyI',''],['sound','Mute all sound','KeyM',''],
-  ['camera','Camera','KeyC','b3'],['lookLeft','Look left','KeyQ','a2-'],
-  ['lookRight','Look right','KeyE','a2+'],['back','Look back','KeyB','a3+'],
+  ['camera','Camera','KeyC','b3'],['lookLeft','Look left','Comma','a2-'],
+  ['lookRight','Look right','Period','a2+'],['back','Look back','KeyB','a3+'],
   ['recover','Recover / repair','KeyR','b2'],['onFoot','Walk / enter car','KeyG',''],
   ['hud','Show / hide HUD','KeyH',''],['photo','Photo mode','KeyP',''],
   ['full','Fullscreen','KeyF',''],['pause','Pause','Escape','b9'],
@@ -47,7 +47,7 @@ export function padValue(pad,code,rest){
   return Math.min(1,Math.max(0,(pad.axes[index]-zero)*sign/Math.max(.05,1-zero*sign)));
 }
 export function readConfig(){
-  const settings={...defaults,key:defaultMap('key'),pad:defaultMap('pad')};
+  const settings={...defaults,signalKeys:1,key:defaultMap('key'),pad:defaultMap('pad')};
   try{
     const saved=JSON.parse(localStorage.getItem(storage));
     if(!saved)return settings;
@@ -59,14 +59,25 @@ export function readConfig(){
       const v=saved[device]?.[id];
       if(typeof v==='string'&&/^[a-zA-Z0-9+-]{0,25}$/.test(v))settings[device][id]=v;
     }
+    // Saves from before Q / E became the indicators: swap them over once,
+    // unless the player had already chosen their own keys.
+    const k=settings.key;
+    if(!saved.signalKeys&&k.lookLeft==='KeyQ'&&k.lookRight==='KeyE'&&k.leftSignal==='Comma'&&k.rightSignal==='Period'){
+      bind(k,'leftSignal','KeyQ');bind(k,'rightSignal','KeyE');
+    }
   }catch{}
   return settings;
 }
 export function installDriver(app){
   const cfg=readConfig(),keys=new Map(),padHeld=new Map(),active=new Set();
-  let indicator=0,turned=false,lastBlink=false,hornGain,voices=[],dialog;
+  let indicator=0,turned=false,lastBlink=false,blinkStart=0,hornGain,voices=[],dialog;
   const hud=document.createElement('div');
   hud.id='driverStatus';document.body.append(hud);
+  // Shown in the views where the speedometer and its arrows are hidden.
+  const arrowsHud=document.createElement('div');
+  arrowsHud.id='turnArrows';arrowsHud.hidden=true;arrowsHud.setAttribute('aria-hidden','true');
+  arrowsHud.innerHTML='<svg viewBox="0 0 16 14"><path d="M1.2 7L8 1.5V4.8H14.5V9.2H8V12.5Z"/></svg><svg viewBox="0 0 16 14"><path d="M14.8 7L8 1.5V4.8H1.5V9.2H8V12.5Z"/></svg>';
+  document.body.append(arrowsHud);
   const toast=text=>app.hud.toast?.(text);
   function save(){
     try{localStorage.setItem(storage,JSON.stringify(cfg))}catch{toast('Settings available for this session only')}
@@ -86,7 +97,7 @@ export function installDriver(app){
     save();app.audio.apply();app.save();
   }
   function signal(value){
-    indicator=indicator===value?0:value;turned=false;lastBlink=false;
+    indicator=indicator===value?0:value;turned=false;lastBlink=false;blinkStart=performance.now();app.state.blinkOn=false;
     app.state.signal=indicator===2?0:indicator;app.state.hazard=indicator===2;
     app.invalidate();
   }
@@ -182,11 +193,15 @@ export function installDriver(app){
       if(s.angle*indicator>.42)turned=true;
       if(turned&&Math.abs(s.angle)<.12)signal(0);
     }
-    const blink=indicator!==0&&(s.time*cfg.blink/60)%1<.55;
-    s.blinkRate=cfg.blink;
+    // Real time, because the driving clock stands still until the car sets off.
+    const blink=indicator!==0&&((performance.now()-blinkStart)*cfg.blink/6e4)%1<.55;
+    s.blinkOn=blink;
+    arrowsHud.hidden=!indicator||!!app.menu.page||app.hideHud||app.prefs.camera!==4;
     if(blink!==lastBlink){
       if(indicator&&cfg.click)app.audio.cue('tap');
       lastBlink=blink;app.invalidate();
+      arrowsHud.children[0].classList.toggle('on',blink&&indicator!==1);
+      arrowsHud.children[1].classList.toggle('on',blink&&indicator!==-1);
     }
     if(!hud.hidden)hud.hidden=true;
     if(hud.style.display!=='none')hud.style.display='none';

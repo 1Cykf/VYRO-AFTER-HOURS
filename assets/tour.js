@@ -15,7 +15,7 @@ export function installTour(app,T,f){
   overlay.id='weatherFX';overlay.width=960;overlay.height=540;
   const status=document.createElement('aside');status.id='tourStatus';
   document.body.append(overlay,status);
-  let replay,gear,flash=0,storm=-1,oldCar,entry=0,walking=false;
+  let replay,gear,storm=-1,oldCar,entry=0,walking=false;
   function sound(low,seconds){
     const ac=app.audio.ac;
     if(!ac||app.prefs.muted||!app.prefs.sfx)return;
@@ -75,9 +75,9 @@ export function installTour(app,T,f){
       history.push(a);while(history[0].time<t-20)history.shift();
     }
     if(gear>s.gear&&s.gear>0&&Math.abs(s.vel)>7&&f.pop){
-      flash=.19;sound(Math.min(205,65+s.rpm/70),.32);
+      sound(Math.min(205,65+s.rpm/70),.32);
     }
-    gear=s.gear;flash=Math.max(0,flash-dt);f.flame=flash;
+    gear=s.gear;
     if(walking!==!!s.parked){walking=!!s.parked;entry=1;f.open=walking}
     entry=Math.max(0,entry-dt*1.6);
     if(Math.abs(s.vel)>.6)f.open=false;

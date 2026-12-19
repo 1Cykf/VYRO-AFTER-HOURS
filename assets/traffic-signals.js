@@ -54,7 +54,7 @@ export function signalUniforms(variant,Vector4){
 
 // W stores the left and right switches respectively. Reset both on reuse.
 export function signalLamps(model,car,lampsOn,time=performance.now()/1000){
-  const on=!car.remote&&(time*(car.blinkRate??90)/60)%1<.55;
+  const on=!car.remote&&(car.blinkOn??(time*1.5)%1<.55);
   const {signalFront,signalRear}=model.params;
   if(signalFront){
     signalFront.value.w=on&&(car.hazard||car.signal<0)?1:0;
