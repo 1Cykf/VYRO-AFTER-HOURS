@@ -25,6 +25,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import preview_car  # noqa: E402
+import sl300_body as body  # noqa: E402
+from coachwork import Probe, Sheet, add_mercedes_star, loop, number_plate, sweep, tidy  # noqa: E402
 from car_sculpt import (  # noqa: E402
     ATLAS_UV,
     CkMesh as SharedCkMesh,
@@ -48,6 +50,8 @@ TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY = (
     _cc.TRIM_GREY, _cc.TRIM_BLACK, _cc.TRIM_TAN, _cc.TRIM_NAVY
 )
 
+CLEAR = 23  # see-through glass, drawn in its own blended pass
+
 # Vehicle dimensions (metres)
 Z_FRONT = -1.200
 Z_REAR = 1.200
@@ -55,7 +59,7 @@ HALF_TRACK = 0.720
 R_WHEEL = 0.345
 R_RIM = 0.205
 WHEEL_W = 0.205
-R_ARCH = 0.402
+PROBE = Probe(body.build())
 
 # Driver eye & steering wheel pivot (shared between exterior & cockpit)
 EYE = (-0.355, 1.015, 0.140)
@@ -66,7 +70,8 @@ WHEEL_PHI = -0.43
 class MeshBuilder:
     """Accumulates vertices, explicit/computed normals, triangle indices, and material tags."""
 
-    def __init__(self):
+    def __init__(self, lite=False):
+        self.lite = lite
         self.P = []
         self.N = []
         self.T = []
@@ -158,6 +163,13 @@ class MeshBuilder:
     def add_tube(self, path_pts, radii, tag, segs=14, closed_ends=True, mirror_x=False,
                  aspect=(1.0, 1.0), smooth=True):
         path = np.asarray(path_pts, dtype=np.float64)
+        if self.lite:
+            # Distant traffic copies: fewer rings and facets.
+            segs = max(5, segs // 2)
+            if len(path) > 16:
+                keep = np.unique(np.r_[np.arange(0, len(path), 2), len(path) - 1])
+                radii = radii if np.ndim(radii) == 0 else np.asarray(radii)[keep]
+                path = path[keep]
         n = len(path)
         if np.ndim(radii) == 0:
             radii = np.full(n, float(radii))
@@ -214,6 +226,8 @@ class MeshBuilder:
 
     def add_ellipsoid(self, center, radii, tag, nu=14, nv=20, rot=(0.0, 0.0, 0.0),
                       u_range=(0.0, np.pi), v_range=(0.0, 2 * np.pi), mirror_x=False):
+        if self.lite:
+            nu, nv = max(5, nu // 2), max(8, nv // 2)
         u = np.linspace(u_range[0], u_range[1], nu)
         v = np.linspace(v_range[0], v_range[1], nv)
         uu, vv = np.meshgrid(u, v, indexing="ij")
@@ -256,551 +270,262 @@ def smoothstep(e0, e1, x):
 
 
 # ---------------------------------------------------------------------------
-# 300 SL Roadster Parametric Body Surface
+# Body shell and brightwork (the surface itself lives in sl300_body.py)
 # ---------------------------------------------------------------------------
 
-def roadster_dimensions(z):
-    """Return key sculptural parameters at station z in [-2.22, 2.24]."""
-    w = 0.855 * np.ones_like(z)
-    # Smooth nose rounding from z=-1.52 forward to z=-2.22
-    t_nose = smoothstep(-2.22, -1.52, z)
-    w = np.where(z < -1.52, 0.56 + 0.305 * (t_nose ** 0.55), w)
-    # Front fender flare around z = -1.20
-    w += 0.024 * np.exp(-((z - Z_FRONT) / 0.36) ** 2)
-    # Subtle waist tuck around z = -0.15
-    w -= 0.022 * np.exp(-((z + 0.15) / 0.55) ** 2)
-    # Rear haunch swell around z = +1.12
-    w += 0.030 * np.exp(-((z - 1.12) / 0.44) ** 2)
-    # Graceful European boat-tail taper from z=+1.42 to +2.24
-    t_tail = smoothstep(1.42, 2.24, z)
-    w -= 0.235 * (t_tail ** 1.25)
-
-    # Bottom rocker sill height
-    y_bot = np.full_like(z, 0.165)
-    y_bot += 0.140 * smoothstep(-1.55, -2.22, z) ** 1.4
-    y_bot += 0.155 * smoothstep(1.52, 2.24, z) ** 1.35
-
-    # Beltline / fender-top shoulder height
-    y_belt = np.interp(
-        z,
-        [-2.22, -2.00, -1.65, -1.20, -0.74, -0.12, 0.56, 1.08, 1.65, 2.24],
-        [0.640, 0.745, 0.805, 0.840, 0.835, 0.790, 0.838, 0.855, 0.790, 0.660],
-    )
-
-    # Centerline hood / deck height
-    y_center = np.interp(
-        z,
-        [-2.22, -2.00, -1.60, -1.20, -0.74, 0.56, 0.82, 1.25, 1.75, 2.24],
-        [0.645, 0.735, 0.805, 0.845, 0.875, 0.855, 0.865, 0.835, 0.768, 0.675],
-    )
-    return w, y_bot, y_belt, y_center
-
-
-def arch_cutout_y(z):
-    _, y_bot, _, _ = roadster_dimensions(z)
-    y_open = y_bot.copy()
-    for za in (Z_FRONT, Z_REAR):
-        dz = np.abs(z - za)
-        inside = dz < R_ARCH
-        y_arch = R_WHEEL + np.sqrt(np.maximum(0.0, R_ARCH ** 2 - dz ** 2))
-        y_open = np.where(inside, np.maximum(y_open, y_arch), y_open)
-    return y_open
-
-
-def eyebrow_flare(z, y):
-    flare = np.zeros_like(z)
-    for za in (Z_FRONT, Z_REAR):
-        dz = np.abs(z - za)
-        r_from_hub = np.hypot(dz, y - R_WHEEL)
-        band = np.exp(-((r_from_hub - (R_ARCH + 0.032)) / 0.036) ** 2)
-        above = smoothstep(R_WHEEL - 0.02, R_WHEEL + 0.14, y)
-        z_mask = 1.0 - smoothstep(R_ARCH + 0.01, R_ARCH + 0.14, dz)
-        flare += 0.044 * band * above * z_mask
-    return flare
-
-
-def hood_power_bulges(x_frac, z):
-    z_env = smoothstep(-2.06, -1.76, z) * (1.0 - smoothstep(-0.92, -0.73, z))
-    bx = np.exp(-((np.abs(x_frac) - 0.25) / 0.13) ** 2)
-    return 0.030 * z_env * bx
-
-
-def side_gill_indent(z, y):
-    z_env = smoothstep(-0.84, -0.74, z) * (1.0 - smoothstep(-0.50, -0.38, z))
-    y_env = smoothstep(0.47, 0.54, y) * (1.0 - smoothstep(0.65, 0.72, y))
-    return -0.028 * z_env * y_env
-
-
 def build_body_and_exterior(mb: MeshBuilder, lite=False):
-    s = 0.45 if lite else 1.0
-    z_vals = np.unique(np.concatenate([
-        np.linspace(-2.22, -1.96, max(6, int(12 * s))),
-        np.linspace(-1.96, -1.60, max(6, int(12 * s))),
-        np.linspace(-1.60, -0.78, max(16, int(34 * s))),
-        np.linspace(-0.78, -0.35, max(8, int(16 * s))),
-        np.linspace(-0.35, 0.56, max(10, int(20 * s))),
-        np.linspace(0.56, 0.78, max(5, int(10 * s))),
-        np.linspace(0.78, 1.60, max(16, int(34 * s))),
-        np.linspace(1.60, 2.24, max(10, int(20 * s))),
-    ]))
-    nz = len(z_vals)
-    w_arr, y_bot_arr, y_belt_arr, y_center_arr = roadster_dimensions(z_vals)
-    y_open_arr = arch_cutout_y(z_vals)
+    skin = []                                  # (Sheet, tag), normals kept exact
 
-    # 1. Outer flank skin (right half x >= 0, mirrored to left)
-    nv_side = 10 if lite else 18
-    v_side = np.linspace(0.0, 1.0, nv_side)
-    side_grid = np.zeros((nz, nv_side, 3), dtype=np.float64)
-    for i, z in enumerate(z_vals):
-        y0 = y_open_arr[i]
-        y1 = y_belt_arr[i]
-        ys = y0 + (y1 - y0) * v_side
-        tuck_low = 0.082 * ((1.0 - smoothstep(0.16, 0.44, ys)) ** 1.6)
-        tuck_top = 0.048 * (v_side ** 2.2)
-        xs = w_arr[i] - tuck_low - tuck_top
-        xs += eyebrow_flare(np.full_like(ys, z), ys)
-        xs += side_gill_indent(np.full_like(ys, z), ys)
-        nose_round = smoothstep(-1.88, -2.22, z)
-        tail_round = smoothstep(1.94, 2.24, z)
-        xs *= 1.0 - (0.16 * nose_round + 0.08 * tail_round) * (1.0 - np.sin(np.pi * np.clip(v_side, 0.08, 0.92))) ** 1.3
-        xs -= 0.035 * nose_round * (v_side ** 3.0)
-        z_curve = np.full_like(ys, z)
-        if z < -1.88:
-            z_curve += 0.055 * nose_round * (1.0 - v_side * 0.45)
-        side_grid[i, :, 0] = xs
-        side_grid[i, :, 1] = ys
-        side_grid[i, :, 2] = z_curve
+    sheet = body.build(lite)
+    for axle in (Z_FRONT, Z_REAR):
+        _, sheet, edge = sheet.split(body.arch(axle))
+        build_wheelhouse(mb, edge, axle)
+    _, sheet, edge = sheet.split(body.grille)
+    build_grille(mb, edge, lite)
+    _, sheet, edge = sheet.split(body.cabin)
+    build_coaming(mb, edge)
 
-    mb.add_grid(side_grid, PAINT, flip=True, mirror_x=True, smooth=True)
+    lens, sheet, edge = sheet.split(body.lamp)
+    build_headlamp(mb, lens, edge, lite)
+    if not lite:
+        skin.append((lens, CLEAR))
+    lens, sheet, edge = sheet.split(body.tail_lamp)
+    for part, tag in zip(split_tail_lens(lens), (TAIL, AMBER)):
+        part.P = part.P + part.N * 0.010 * np.clip(-body.tail_lamp(part.P) / 0.02, 0, 1)[:, None]
+        skin.append((part, tag))
+    mb.add_tube(loop(edge, (0, 1), body.TAIL_LAMP[:2], full=False, step=2), 0.0085, CHROME, segs=10,
+                closed_ends=False, mirror_x=True)
 
-    # 2. Inner wheel-arch return lip & recessed dark wheelhouse drums (tucked strictly below fender crown!)
-    for za in (Z_FRONT, Z_REAR):
-        angs = np.linspace(-0.08, np.pi + 0.08, 28)
-        ca, sa = np.cos(angs), np.sin(angs)
-        arch_z = np.clip(za - R_ARCH * ca, za - R_ARCH + 0.005, za + R_ARCH - 0.005)
-        arch_y = R_WHEEL + R_ARCH * sa
-        w_a, _, _, _ = roadster_dimensions(arch_z)
-        x_outer = w_a + eyebrow_flare(arch_z, arch_y) - 0.082 * ((1.0 - smoothstep(0.16, 0.44, arch_y)) ** 1.6)
-        lip_grid = np.zeros((len(angs), 3, 3), dtype=np.float64)
-        lip_grid[:, 0] = np.stack([x_outer, arch_y, arch_z], axis=-1)
-        lip_grid[:, 1] = np.stack([x_outer - 0.025, arch_y - 0.014, arch_z], axis=-1)
-        lip_grid[:, 2] = np.stack([x_outer - 0.055, arch_y - 0.026, arch_z], axis=-1)
-        mb.add_grid(lip_grid, PAINT, flip=True, mirror_x=True, smooth=True)
+    z0, z1, y0, y1 = body.VENT
+    deep, sheet, _ = sheet.split(lambda P: np.where(
+        P[:, 0] > .6, body.rounded_box(P[:, 2], P[:, 1], z0 + .013, z1 - .050, y0 + .011, y1 - .011, .012), 9.))
+    skin.append((deep, MATTE_BLACK))
+    under, sheet, _ = sheet.split(lambda P: P[:, 1] - 0.196)
+    skin.append((under, MATTE_BLACK))
 
-        # Inner dark wheelhouse drum: radius 0.365 (stays safely below 0.71m, zero poke-through!)
-        r_drum = 0.362
-        dz_d = np.clip(za - r_drum * ca, za - r_drum, za + r_drum)
-        dy_d = R_WHEEL + r_drum * sa
-        tub_grid = np.zeros((len(angs), 3, 3), dtype=np.float64)
-        tub_grid[:, 0] = lip_grid[:, 2]
-        tub_grid[:, 1] = np.stack([np.full_like(dy_d, 0.46), dy_d, dz_d], axis=-1)
-        tub_grid[:, 2] = np.stack([np.full_like(dy_d, 0.46), np.full_like(dy_d, 0.21), dz_d], axis=-1)
-        mb.add_grid(tub_grid, MATTE_BLACK, flip=True, mirror_x=True, smooth=True)
+    # Shut lines, about four millimetres wide.
+    for shape in (body.door, body.bonnet, body.boot, body.hood_lid):
+        w = 0.0034 if lite else 0.0026
+        near, outer, _ = sheet.split(lambda P: shape(P) - w)
+        inner, gap, _ = near.split(lambda P: shape(P) + w)
+        skin.append((gap, MATTE_BLACK))
+        sheet = Sheet.join(inner, outer)
+    skin.append((sheet, PAINT))
 
-    # 3. Hood & Front Fender Crowns (z <= -0.735)
-    z_hood = z_vals[z_vals <= -0.735]
-    x_hood_edge = side_grid[:len(z_hood), -1, 0]
-    y_hood_edge = side_grid[:len(z_hood), -1, 1]
-    z_hood_edge = side_grid[:len(z_hood), -1, 2]
-    _, _, _, y_hood_ctr = roadster_dimensions(z_hood)
-    nu_h = 16 if lite else 28
-    u_h = np.linspace(-1.0, 1.0, nu_h)
-    hood_grid = np.zeros((len(z_hood), nu_h, 3), dtype=np.float64)
-    for i, z in enumerate(z_hood):
-        xe = x_hood_edge[i]
-        ye = y_hood_edge[i]
-        ze = z_hood_edge[i]
-        yc = y_hood_ctr[i]
-        fender_ridge = np.exp(-((np.abs(u_h) - 0.74) / 0.18) ** 2) * 0.018 * smoothstep(-2.20, -1.65, z)
-        base_arch = yc + (ye - yc) * (np.abs(u_h) ** 2.1)
-        bulge = hood_power_bulges(u_h, np.full_like(u_h, z))
-        edge_roll = -0.010 * (np.abs(u_h) ** 6)
-        hood_grid[i, :, 0] = u_h * xe
-        hood_grid[i, :, 1] = base_arch + fender_ridge + bulge + edge_roll
-        # Smooth nose arc in Z
-        hood_grid[i, :, 2] = z + (ze - z) * (np.abs(u_h) ** 2.0)
-    mb.add_grid(hood_grid, PAINT, flip=True, smooth=True)
-
-    # 4. Rear Decklid & Boot (z >= 0.555)
-    i_rear_start = int(np.searchsorted(z_vals, 0.555))
-    z_deck = z_vals[i_rear_start:]
-    x_deck_edge = side_grid[i_rear_start:, -1, 0]
-    y_deck_edge = side_grid[i_rear_start:, -1, 1]
-    z_deck_edge = side_grid[i_rear_start:, -1, 2]
-    _, _, _, y_deck_ctr = roadster_dimensions(z_deck)
-    deck_grid = np.zeros((len(z_deck), nu_h, 3), dtype=np.float64)
-    for i, z in enumerate(z_deck):
-        xe = x_deck_edge[i]
-        ye = y_deck_edge[i]
-        ze = z_deck_edge[i]
-        yc = y_deck_ctr[i]
-        tonneau = 0.028 * smoothstep(0.56, 0.68, z) * (1.0 - smoothstep(0.84, 1.05, z)) * (1.0 - u_h ** 2)
-        crown = yc + (ye - yc) * (np.abs(u_h) ** 2.0) + tonneau
-        deck_grid[i, :, 0] = u_h * xe
-        deck_grid[i, :, 1] = crown
-        deck_grid[i, :, 2] = z + (ze - z) * (np.abs(u_h) ** 2.0)
-    mb.add_grid(deck_grid, PAINT, flip=True, smooth=True)
-
-    # 5. Cockpit Top Door Sills & Coaming Roll (mirrored)
-    i_cab0 = len(z_hood) - 1
-    i_cab1 = i_rear_start + 1
-    z_cab = z_vals[i_cab0:i_cab1]
-    coam_grid = np.zeros((len(z_cab), 5, 3), dtype=np.float64)
-    for i, z in enumerate(z_cab):
-        xe = side_grid[i_cab0 + i, -1, 0]
-        ye = side_grid[i_cab0 + i, -1, 1]
-        xi = xe - 0.135
-        coam_grid[i] = [
-            (xe, ye, z),
-            (xe - 0.035, ye + 0.012, z),
-            (xi + 0.035, ye + 0.014, z),
-            (xi, ye - 0.012, z),
-            (xi - 0.010, 0.25, z),
-        ]
-    mb.add_grid(coam_grid[:, :2], PAINT, flip=True, mirror_x=True, smooth=True)
-    mb.add_grid(coam_grid[:, 1:], TRIM_TAN, flip=True, mirror_x=True, smooth=True)
-
-    # 6. Front Nose Cap, Oval Mercedes Grille Opening, & Recessed Valance
-    build_front_nose_and_grille(mb, side_grid[0], hood_grid[0])
-
-    # 7. Rear Tail Cap, Taillights, Exhausts, & Plate
-    build_rear_tail(mb, side_grid[-1], deck_grid[-1])
-
-    # 8. Underbody Floorpan & Closed Cockpit Tub
+    build_side_trim(mb)
+    build_bumpers(mb)
+    build_rear(mb)
+    build_windshield(mb, lite)
     build_underbody_and_cockpit(mb)
 
-    # 9. Stacked Euro Headlamps (Left & Right, flush onto front fenders)
-    build_headlamps(mb)
-
-    # 10. Side Fender Cooling Gills + Chrome Spears + Rocker Trim + Door Handles + Mirror
-    build_side_trim_and_mirror(mb)
-
-    # 11. Wrap-around Chrome Front & Rear Bumpers with Overriders
-    build_bumpers(mb)
-
-    # 12. Wrap-around Panoramic Windshield, Chrome Frame & Wipers
-    build_windshield(mb)
+    P, N, T, TAG, n = [], [], [], [], 0
+    for part, tag in skin:
+        for side in (1, -1):
+            P.append(part.P * [side, 1, 1]); N.append(part.N * [side, 1, 1])
+            T.append((part.T if side > 0 else part.T[:, ::-1]) + n)
+            TAG.append(np.full(len(part.P), tag)); n += len(part.P)
+    return tuple(map(np.concatenate, (P, N, T, TAG)))
 
 
-def build_front_nose_and_grille(mb: MeshBuilder, front_side_col, front_hood_row):
-    """Build a watertight rounded front nose cone enclosing the oval Mercedes grille."""
-    # Exact perimeter loop around the front edge of hood + left/right side_grid[0] + bottom chin
-    gx, gy, gz = 0.0, 0.485, -2.238
-    rx, ry = 0.390, 0.142
-
-    # Build a smooth closed perimeter contour from front_hood_row and front_side_col
-    # Top edge: right-to-left along front_hood_row[::-1]
-    # Left edge: top-to-bottom along (-x, y, z) of front_side_col[::-1]
-    # Bottom edge: left-to-right along chin
-    # Right edge: bottom-to-top along front_side_col
-    top_pts = front_hood_row[::-1]  # x from +xe to -xe
-    left_pts = front_side_col[::-1].copy()
-    left_pts[:, 0] *= -1.0
-    bot_xs = np.linspace(left_pts[-1, 0], front_side_col[0, 0], 14)
-    bot_ys = 0.305 + 0.025 * (bot_xs / front_side_col[0, 0]) ** 2
-    bot_zs = -2.215 + 0.060 * (bot_xs / front_side_col[0, 0]) ** 2
-    bot_pts = np.stack([bot_xs, bot_ys, bot_zs], axis=-1)
-    right_pts = front_side_col
-
-    perim = np.vstack([top_pts, left_pts[1:], bot_pts[1:], right_pts[1:]])
-    # Parameterize perimeter by angle around (gx, gy) so inner oval & outer nose map 1-to-1!
-    n_ang = 64
-    angs = np.linspace(0, 2 * np.pi, n_ang)
-    # Sample outer perimeter at each angle
-    p_ang = np.arctan2(perim[:, 1] - gy, perim[:, 0] - gx)
-    p_ang = np.mod(p_ang, 2 * np.pi)
-    order = np.argsort(p_ang)
-    p_ang = p_ang[order]
-    perim = perim[order]
-    # Wrap for interpolation
-    p_ang_w = np.concatenate([p_ang - 2 * np.pi, p_ang, p_ang + 2 * np.pi])
-    perim_w = np.vstack([perim, perim, perim])
-
-    ring_out = np.stack([
-        np.interp(angs, p_ang_w, perim_w[:, 0]),
-        np.interp(angs, p_ang_w, perim_w[:, 1]),
-        np.interp(angs, p_ang_w, perim_w[:, 2]),
-    ], axis=-1)
-
-    ca, sa = np.cos(angs), np.sin(angs)
-    ring_in = np.stack([
-        rx * ca,
-        gy + ry * sa,
-        gz + 0.048 * (ca ** 2),
-    ], axis=-1)
-
-    # Smooth 4-ring curved nose cone from ring_out -> ring_in
-    nose_cone = np.zeros((4, n_ang, 3), dtype=np.float64)
-    for k, t in enumerate([0.0, 0.35, 0.72, 1.0]):
-        s = smoothstep(0.0, 1.0, t)
-        nose_cone[k] = ring_out * (1.0 - s) + ring_in * s
-        # Slight convex forward rounding in middle of nose cone
-        nose_cone[k, :, 2] -= 0.022 * np.sin(np.pi * t)
-    mb.add_grid(nose_cone, PAINT, flip=False, smooth=True)
-
-    # Dark recessed grille tunnel & solid matte backing
-    ring_back = np.stack([ring_in[:, 0] * 0.94, gy + (ring_in[:, 1] - gy) * 0.92, ring_in[:, 2] + 0.14], axis=-1)
-    mb.add_grid(np.stack([ring_in, ring_back], axis=1), MATTE_BLACK, flip=False, smooth=True)
-    # Dense solid radiator backing (no see-through holes in preview!)
-    back_cap = np.zeros((4, n_ang, 3), dtype=np.float64)
-    for k, frac in enumerate([1.0, 0.66, 0.33, 0.0]):
-        back_cap[k] = np.array([gx, gy, gz + 0.14]) * (1.0 - frac) + ring_back * frac
-    mb.add_grid(back_cap, MATTE_BLACK, flip=False, smooth=False)
-
-    # Vertical dark grille slats inside the opening
-    for sx in np.linspace(-0.31, 0.31, 13):
-        h_max = ry * np.sqrt(max(0.0, 1.0 - (sx / rx) ** 2)) * 0.90
-        mb.add_box((sx, gy, gz + 0.085), (0.005, h_max, 0.025), GLOSS_BLACK)
-
-    # Chrome oval grille bezel ring
-    mb.add_tube(ring_in, 0.017, CHROME, segs=12, closed_ends=False, smooth=True)
-
-    # Iconic thick horizontal chrome crossbar across the grille
-    bar_pts = np.array([
-        [-rx + 0.01, gy, gz + 0.042],
-        [-0.18, gy, gz + 0.010],
-        [0.0, gy, gz - 0.002],
-        [0.18, gy, gz + 0.010],
-        [rx - 0.01, gy, gz + 0.042],
-    ])
-    mb.add_tube(bar_pts, [0.016, 0.022, 0.024, 0.022, 0.016], CHROME, segs=12, closed_ends=True, aspect=(1.0, 0.72))
-
-    # Central 3-pointed Mercedes star in chrome ring
-    add_mercedes_star(mb, (0.0, gy, gz - 0.012), radius=0.112, depth=0.015, tilt_x=0.06)
-
-    # Hood-nose emblem badge
-    add_mercedes_star(mb, (0.0, 0.674, -2.14), radius=0.026, depth=0.005, tilt_x=1.22)
-
-    # Lower front chin valance & dark radiator air dam underneath
-    mb.add_box((0.0, 0.305, -2.10), (0.56, 0.032, 0.14), PAINT, rot_x=0.16, subdiv=(4, 2))
-    mb.add_box((0.0, 0.255, -1.96), (0.54, 0.065, 0.18), MATTE_BLACK, subdiv=(4, 2))
+def split_tail_lens(lens):
+    amber, red, _ = lens.split(lambda P: 0.645 - P[:, 0])
+    return red, amber
 
 
-def add_mercedes_star(mb: MeshBuilder, center, radius=0.11, depth=0.015, tilt_x=0.0):
-    cx, cy, cz = center
-    R = rot_matrix(rx=tilt_x)
-    n_seg = 36
-    th = np.linspace(0, 2 * np.pi, n_seg)
-    ring_local = np.stack([radius * np.cos(th), radius * np.sin(th), np.zeros_like(th)], axis=-1)
-    mb.add_tube(ring_local @ R.T + np.array([cx, cy, cz]), radius * 0.085, CHROME, segs=8, closed_ends=False, smooth=True)
+def build_wheelhouse(mb, edge, axle):
+    """Rolled steel lip, then a dark barrel and inner wall around the wheel."""
+    def tuck(P):
+        q = P.copy()
+        q[:, 0] -= .007
+        return q
 
-    hub = np.array([0.0, 0.0, -depth]) @ R.T + np.array([cx, cy, cz])
-    r_in = radius * 0.19
-    r_out = radius * 0.94
-    for k in range(3):
-        a = np.pi / 2 + k * 2 * np.pi / 3
-        tip = np.array([r_out * np.cos(a), r_out * np.sin(a), 0.0]) @ R.T + np.array([cx, cy, cz])
-        p_l = np.array([r_in * np.cos(a + np.pi / 3), r_in * np.sin(a + np.pi / 3), 0.0]) @ R.T + np.array([cx, cy, cz])
-        p_r = np.array([r_in * np.cos(a - np.pi / 3), r_in * np.sin(a - np.pi / 3), 0.0]) @ R.T + np.array([cx, cy, cz])
-        p_b = np.array([0.0, 0.0, 0.004]) @ R.T + np.array([cx, cy, cz])
-        pts = np.array([hub, tip, p_l, p_r, p_b], dtype=np.float64)
-        tris = np.array([[0, 1, 2], [0, 3, 1], [1, 4, 2], [1, 3, 4]], dtype=np.int64)
-        mb._append_part(pts, tris, CHROME, smooth=False)
+    def back(P):
+        q = P.copy()
+        q[:, 0] = np.minimum(q[:, 0], .44)
+        return q
 
-
-def build_headlamps(mb: MeshBuilder):
-    """Iconic 300 SL vertical-oval Euro headlamps seated proud & flush on the front fender noses."""
-    hx, hy, hz = 0.578, 0.588, -2.102
-    rx, ry = 0.080, 0.116
-    tilt_x = -0.46  # matches front fender slope cleanly
-    tilt_y = -0.26
-    R = rot_matrix(rx=tilt_x, ry=tilt_y)
-
-    n_seg = 32
-    th = np.linspace(0, 2 * np.pi, n_seg)
-    oval_local = np.stack([
-        rx * np.cos(th) * (1.0 - 0.10 * np.sin(th)),
-        ry * np.sin(th),
-        np.zeros_like(th),
-    ], axis=-1)
-    bezel_pts = oval_local @ R.T + np.array([hx, hy, hz])
-    mb.add_tube(bezel_pts, 0.013, CHROME, segs=10, closed_ends=False, mirror_x=True, smooth=True)
-
-    # Painted fender headlamp nacelle collar connecting bezel smoothly back into the fender
-    collar = np.zeros((3, n_seg, 3), dtype=np.float64)
-    for k, (sc, dz) in enumerate([(1.01, 0.006), (1.08, 0.045), (1.14, 0.11)]):
-        p = oval_local * np.array([sc, sc, 1.0]) + np.array([0.0, 0.0, dz])
-        collar[k] = p @ R.T + np.array([hx, hy, hz])
-    mb.add_grid(collar, PAINT, flip=True, mirror_x=True, smooth=True)
-
-    # Chrome reflector bowl inside
-    bowl = np.zeros((4, n_seg, 3), dtype=np.float64)
-    for k, (sc, dz) in enumerate([(0.95, 0.002), (0.86, 0.026), (0.55, 0.050), (0.05, 0.060)]):
-        p = oval_local * np.array([sc, sc, 1.0]) + np.array([0.0, 0.0, dz])
-        bowl[k] = p @ R.T + np.array([hx, hy, hz])
-    mb.add_grid(bowl, CHROME, flip=False, mirror_x=True, smooth=True)
-
-    # Glowing crystal optic cores inside gleaming chrome parabolic reflector bowl (no opaque dark tint cover)
-    up_center = np.array([0.0, 0.036, 0.016]) @ R.T + np.array([hx, hy, hz])
-    mb.add_ellipsoid(up_center, (0.056, 0.056, 0.020), HEADLAMP, nu=12, nv=22,
-                     rot=(tilt_x, tilt_y, 0.0), mirror_x=True)
-    # Central silver fluted bulb cap ring
-    bulb_cap = np.array([0.0, 0.036, 0.003]) @ R.T + np.array([hx, hy, hz])
-    mb.add_ellipsoid(bulb_cap, (0.016, 0.016, 0.006), CHROME, nu=6, nv=12,
-                     rot=(tilt_x, tilt_y, 0.0), mirror_x=True)
-    lo_center = np.array([0.0, -0.050, 0.018]) @ R.T + np.array([hx, hy, hz])
-    mb.add_ellipsoid(lo_center, (0.040, 0.034, 0.016), AMBER, nu=8, nv=16,
-                     rot=(tilt_x, tilt_y, 0.0), mirror_x=True)
+    def centre(P):
+        return np.stack([np.full(len(P), .44), np.full(len(P), .30), np.full(len(P), axle)], 1)
+    outer = edge[0][(edge[0][:, :, 0] > .4405).any(1)]
+    outer = (outer, None)
+    sweep(mb, outer, [tuck], PAINT)
+    inner = (tuck(outer[0].reshape(-1, 3)).reshape(-1, 2, 3), None)
+    sweep(mb, inner, [back, centre], MATTE_BLACK)
 
 
-def build_side_trim_and_mirror(mb: MeshBuilder):
-    """Side cooling gills with chrome spears, chrome rocker moulding, door handles, and wing mirror."""
-    for y_spear, z_end in ((0.615, -0.34), (0.555, -0.38)):
-        zs = np.linspace(-0.80, z_end, 14)
-        xs = np.array([
-            roadster_dimensions(np.array([z]))[0][0] - 0.008 + 0.014 * smoothstep(-0.80, -0.68, z) * (1.0 - smoothstep(-0.55, z_end, z))
-            for z in zs
-        ])
-        pts = np.stack([xs, np.full_like(zs, y_spear), zs], axis=-1)
-        radii = 0.012 * (0.45 + 0.55 * (1.0 - smoothstep(-0.78, z_end, zs)))
-        mb.add_tube(pts, radii, CHROME, segs=8, closed_ends=True, mirror_x=True, aspect=(0.75, 0.55))
-
-    mb.add_box((0.834, 0.585, -0.62), (0.012, 0.085, 0.16), MATTE_BLACK, mirror_x=True)
-
-    zs_rock = np.linspace(-0.76, 0.78, 16)
-    xs_rock = np.array([roadster_dimensions(np.array([z]))[0][0] - 0.068 for z in zs_rock])
-    rock_pts = np.stack([xs_rock, np.full_like(zs_rock, 0.225), zs_rock], axis=-1)
-    mb.add_tube(rock_pts, 0.011, CHROME, segs=8, closed_ends=True, mirror_x=True)
-
-    mb.add_box((0.846, 0.755, 0.25), (0.016, 0.014, 0.065), CHROME, mirror_x=True)
-
-    # Classic driver-side round chrome bullet wing mirror (left side x < 0)
-    mb.add_cylinder((-0.815, 0.835, -0.66), (-0.845, 0.900, -0.66), 0.011, 0.009, CHROME, segs=10)
-    mb.add_ellipsoid((-0.850, 0.915, -0.655), (0.044, 0.036, 0.062), CHROME, nu=10, nv=16)
-    mb.add_ellipsoid((-0.850, 0.915, -0.602), (0.036, 0.028, 0.006), GLASS, nu=6, nv=14)
+def build_grille(mb, edge, lite):
+    cy, rx, ry = body.GRILLE
+    push = lambda dz, k: (lambda P: np.stack([P[:, 0] * k, cy + (P[:, 1] - cy) * k, P[:, 2] + dz], 1))
+    sweep(mb, edge, [push(.030, .985)], PAINT)
+    inside = (push(.030, .985)(edge[0].reshape(-1, 3)).reshape(-1, 2, 3), None)
+    sweep(mb, inside, [push(.15, .96), lambda P: np.stack([P[:, 0] * 0, P[:, 1] * 0 + cy, P[:, 2] * 0 + P[:, 2].max()], 1)], MATTE_BLACK)
+    ring = loop(edge, (0, 1), (0, cy), step=2)
+    mb.add_tube(ring, 0.012, CHROME, segs=10, closed_ends=False)
+    face = ring[np.argmin(np.abs(ring[:, 0]) + (ring[:, 1] < cy) * 9), 2] + .020
+    arc = lambda x: face + .30 * x ** 2
+    # Fine egg-crate behind the star.
+    for x in np.linspace(-.36, .36, 13 if lite else 25):
+        h = ry * (1 - min(1, abs(x) / rx) ** 2.5) ** (1 / 2.5) * .96
+        mb.add_box((x, cy, arc(x) + .055), (.0022, h, .014), METAL)
+    for k in (-.66, -.33, .33, .66):
+        w = rx * (1 - abs(k) ** 2.5) ** (1 / 2.5) * .96
+        xs = np.linspace(-w, w, 13)
+        mb.add_tube(np.stack([xs, np.full(13, cy + k * ry), arc(xs) + .058], 1), .0026, METAL, segs=6)
+    for sx in (-1, 1):
+        xs = np.linspace(.098, rx - .006, 12) * sx
+        mb.add_tube(np.stack([xs, np.full(12, cy), arc(xs) + .016], 1), np.linspace(.0150, .0125, 12), CHROME,
+                    segs=12, aspect=(.8, 1.05))
+    add_mercedes_star(mb, (0.0, cy, face + .010), radius=0.100, depth=0.015)
 
 
-def build_rear_tail(mb: MeshBuilder, rear_side_col, rear_deck_row):
-    """Watertight rounded rear tail, classic horizontal taillights, trunk star, plate, and twin exhausts."""
-    nu = len(rear_deck_row)
-    u = np.linspace(-1.0, 1.0, nu)
-    # Build convex rounded rear transom connecting deck_grid[-1] cleanly down to rear valance
-    # Side edges match rear_side_col exactly so there is zero corner pinch!
-    x_bot_edge = rear_side_col[0, 0]
-    y_bot_edge = rear_side_col[0, 1]
-    z_bot_edge = rear_side_col[0, 2]
-    back_grid = np.zeros((10, nu, 3), dtype=np.float64)
-    for k, frac in enumerate(np.linspace(0.0, 1.0, 10)):
-        # Interpolate side X/Z along actual rear_side_col height
-        y_side_k = rear_side_col[-1, 1] + (y_bot_edge - rear_side_col[-1, 1]) * frac
-        x_side_k = float(np.interp(y_side_k, rear_side_col[:, 1], rear_side_col[:, 0]))
-        for j in range(nu):
-            xt, yt, zt = rear_deck_row[j]
-            xs = u[j] * x_side_k
-            yb = y_bot_edge - 0.02 * (1.0 - u[j] ** 2)
-            zb = z_bot_edge + 0.04 * (1.0 - u[j] ** 2)
-            bulge = 0.048 * np.sin(np.pi * frac) * (1.0 - 0.45 * u[j] ** 2)
-            back_grid[k, j] = (xt + (xs - xt) * frac, yt + (yb - yt) * frac, zt + (zb - zt) * frac + bulge)
-    mb.add_grid(back_grid, PAINT, flip=False, smooth=True)
-    mb.add_box((0.0, 0.285, 2.08), (0.56, 0.055, 0.14), PAINT, rot_x=-0.12, subdiv=(6, 2))
+def build_headlamp(mb, lens, edge, lite):
+    """Upright glass set into the wing: round main lamp above, fog lamp below."""
+    x, y, a, b = body.LAMP
+    ring = loop(edge, (0, 1), (x, y), full=False, step=2)
+    mb.add_tube(ring, 0.0095, CHROME, segs=10, closed_ends=False, mirror_x=True)
+    (mid,), (n,) = PROBE.on_front(x, y)
+    # Reflector tray: the rim of the opening drawn back into the wing.
+    depth = -np.array([n[0], n[1], n[2]])
+    shells = []
+    for k, d in ((.985, .004), (.93, .045), (.60, .062), (.02, .066)):
+        shells.append(mid + (ring - mid) * k + depth * d)
+    mb.add_grid(np.stack(shells), METAL, mirror_x=True)
+    R = rot_matrix(rx=np.arcsin(n[1]) * .55, ry=-np.arctan2(n[0], -n[2]) * .75)
+    def at(dy, back):
+        (p,), _ = PROBE.on_front(x, y + dy)
+        return p + depth * back
+    th = np.linspace(0, 2 * np.pi, 29)
+    for dy, r, back, core in ((.040, .078, .040, HEADLAMP), (-.092, .043, .034, HEADLAMP)):
+        c = at(dy, back)
+        rim = np.stack([r * np.cos(th), r * np.sin(th), 0 * th], 1) @ R.T + c
+        mb.add_tube(rim, .0055, CHROME, segs=8, closed_ends=False, mirror_x=True)
+        rings = [np.stack([r * k * np.cos(th), r * k * np.sin(th), 0 * th + z], 1) @ R.T + c
+                 for k, z in ((.98, 0.), (.90, .012), (.66, .024), (.40, .030))]
+        mb.add_grid(np.stack(rings), CHROME, mirror_x=True)
+        mb.add_ellipsoid(c + np.array([0, 0, .026]) @ R.T, (r * .42, r * .42, .020), core, nu=9, nv=18,
+                         mirror_x=True)
+    if lite:
+        return
 
-    # Classic horizontal-oval chrome-bezel taillights seated PROUD of the rear transom
-    tx, ty, tz = 0.445, 0.560, 2.265
-    ry_t, rx_t = 0.042, 0.102
-    R_t = rot_matrix(ry=0.14, rx=0.10)
-    n_seg = 28
-    th = np.linspace(0, 2 * np.pi, n_seg)
-    t_local = np.stack([rx_t * np.cos(th), ry_t * np.sin(th), np.zeros_like(th)], axis=-1)
-    t_bezel = t_local @ R_t.T + np.array([tx, ty, tz])
-    mb.add_tube(t_bezel, 0.012, CHROME, segs=10, closed_ends=False, mirror_x=True, smooth=True)
-    # Chrome housing cup behind bezel connecting cleanly into transom
-    cup = np.zeros((3, n_seg, 3), dtype=np.float64)
-    for k, (sc, dz) in enumerate([(1.0, 0.0), (1.02, -0.02), (1.04, -0.05)]):
-        p = t_local * np.array([sc, sc, 1.0]) + np.array([0.0, 0.0, dz])
-        cup[k] = p @ R_t.T + np.array([tx, ty, tz])
-    mb.add_grid(cup, CHROME, flip=False, mirror_x=True, smooth=True)
 
-    mb.add_ellipsoid((tx - 0.014, ty, tz + 0.004), (0.068, 0.032, 0.015), TAIL, nu=8, nv=16,
-                     rot=(0.10, 0.14, 0.0), mirror_x=True)
-    mb.add_ellipsoid((tx + 0.058, ty, tz - 0.006), (0.030, 0.026, 0.014), AMBER, nu=8, nv=14,
-                     rot=(0.10, 0.14, 0.0), mirror_x=True)
+def build_coaming(mb, edge):
+    """Padded leather roll around the cockpit, then trimmed walls to the floor."""
+    cz = body.CABIN_Z
+    pull = lambda k, dy: (lambda P: np.stack([P[:, 0] * k, P[:, 1] + dy, cz + (P[:, 2] - cz) * k], 1))
+    ring = loop(edge, (0, 2), (0, cz), step=2)
+    mb.add_tube(ring + [0, .002, 0], 0.013, TRIM_TAN, segs=10, closed_ends=False)
+    walls = (edge[0], None)
+    sweep(mb, walls, [pull(.955, -.030), pull(.985, -.20), lambda P: np.stack([P[:, 0], P[:, 1] * 0 + .25, P[:, 2]], 1)], TRIM_TAN)
 
-    # Chrome trunk handle + rear Mercedes star + license plate frame
-    mb.add_box((0.0, 0.595, 2.288), (0.065, 0.012, 0.014), CHROME)
-    add_mercedes_star(mb, (0.0, 0.642, 2.275), radius=0.034, depth=0.006, tilt_x=np.pi - 0.25)
-    mb.add_box((0.0, 0.445, 2.278), (0.195, 0.058, 0.010), MATTE_BLACK, subdiv=(3, 2))
-    mb.add_box((0.0, 0.445, 2.274), (0.205, 0.066, 0.006), CHROME, subdiv=(3, 2))
 
-    # Twin left-side chrome exhaust pipes (signature 300 SL Roadster layout)
-    for ex in (-0.36, -0.45):
-        mb.add_cylinder((ex, 0.215, 1.92), (ex, 0.205, 2.31), 0.024, 0.024, CHROME, segs=14)
-        mb.add_cylinder((ex, 0.205, 2.28), (ex, 0.205, 2.312), 0.018, 0.018, MATTE_BLACK, segs=12)
+def build_side_trim(mb: MeshBuilder):
+    z0, z1, y0, y1 = body.VENT
+    # Two bright bars bridge the cooling vent, following the wing surface.
+    for y, end in ((y0 + .062, z1 - .035), (y1 - .062, z1 - .010)):
+        zs = np.linspace(z0 - .004, end, 18)
+        low, _ = PROBE.on_side(y0 - .030, zs)
+        high, _ = PROBE.on_side(y1 + .030, zs)
+        t = (y - y0) / (y1 - y0)
+        xs = low[:, 0] * (1 - t) + high[:, 0] * t + .006
+        r = .0115 * np.sqrt(np.clip(np.sin(np.pi * np.linspace(.06, .985, 18)), .05, 1)) * np.linspace(1.05, .7, 18)
+        mb.add_tube(np.stack([xs, np.full(18, y), zs], 1), r, CHROME, segs=10, mirror_x=True, aspect=(.75, 1.))
+    # Sill moulding between the wheel openings.
+    zs = np.linspace(-.765, .765, 34)
+    p, n = PROBE.on_side(.262, zs)
+    mb.add_tube(p + n * .003, .0095, CHROME, segs=8, mirror_x=True, aspect=(.7, 1.2))
+    # Door handle standing just off the skin.
+    zs = np.linspace(.300, .440, 12)
+    p, n = PROBE.on_side(.715, zs)
+    lift = .004 + .024 * np.clip(np.sin(np.linspace(0, np.pi, 12)), 0, 1) ** .4
+    mb.add_tube(p + n * lift[:, None], .0078, CHROME, segs=10, mirror_x=True, aspect=(.8, 1.1))
+    p, n = PROBE.on_side(.715, .462)
+    mb.add_ellipsoid(p[0] + n[0] * .003, (.008, .013, .013), CHROME, nu=8, nv=12, mirror_x=True)
+    # Round door mirror on a slim stalk.
+    (foot,), _ = PROBE.on_top(-.775, -.36)
+    head = foot + [-.040, .105, -.012]
+    mb.add_tube([foot, foot + [-.012, .055, -.006], head], [.0085, .0062, .0062], CHROME, segs=10)
+    mb.add_ellipsoid(foot, (.017, .006, .022), CHROME, nu=8, nv=14)
+    mb.add_ellipsoid(head, (.054, .054, .026), CHROME, nu=14, nv=22, rot=(0., .16, 0.))
+    mb.add_ellipsoid(head + [.003, 0, .021], (.047, .047, .007), METAL, nu=8, nv=20, rot=(0., .16, 0.))
+
+
+def plan_outline(height, front, reach):
+    """Outline of the body seen from above at one height, right end to left."""
+    P = PROBE.s.P
+    near = (np.abs(P[:, 1] - height) < .030) & (P[:, 2] < -1.45 if front else P[:, 2] > 1.45) & (P[:, 0] > 0)
+    P = P[near]
+    c = -1.45 if front else 1.45
+    a = np.arctan2(P[:, 0], np.abs(P[:, 2] - c))
+    r = np.hypot(P[:, 0], P[:, 2] - c)
+    bins = np.linspace(0, reach, 30)
+    rr = np.array([r[np.abs(a - b) < .05].max() if (np.abs(a - b) < .05).any() else np.nan for b in bins])
+    ok = ~np.isnan(rr)
+    rr = np.interp(bins, bins[ok], rr[ok])
+    for _ in range(6):
+        rr[1:-1] = (rr[:-2] + 2 * rr[1:-1] + rr[2:]) / 4
+        rr[0] = rr[1]
+    half = np.stack([rr * np.sin(bins), np.full(30, height), c + np.where(front, -1, 1) * rr * np.cos(bins)], 1)
+    return np.concatenate([half[:0:-1], half * [-1, 1, 1]])
 
 
 def build_bumpers(mb: MeshBuilder):
-    """Wrap-around chrome front & rear bumpers hugging the body corners cleanly with overriders."""
-    n_b = 26
-    ang = np.linspace(-0.42 * np.pi, 0.42 * np.pi, n_b)
-    # Front bumper: hugs nose closely, wraps to x=±0.72, z=-1.96
-    fx = 0.745 * np.sin(ang)
-    fz = -2.295 + 0.34 * (1.0 - np.cos(ang)) ** 1.15
-    fy = np.full_like(ang, 0.295)
-    mb.add_tube(np.stack([fx, fy, fz], axis=-1), 0.026, CHROME, segs=12, closed_ends=True, aspect=(0.78, 1.12))
-    for ox in (0.31,):
-        mb.add_box((ox, 0.320, -2.285), (0.023, 0.068, 0.034), CHROME, mirror_x=True)
-        mb.add_box((ox, 0.320, -2.316), (0.015, 0.048, 0.012), MATTE_BLACK, mirror_x=True)
-    # Bumper mounting irons to body
-    mb.add_box((0.31, 0.295, -2.20), (0.016, 0.014, 0.09), MATTE_BLACK, mirror_x=True)
-
-    # Rear bumper: hugs tail closely, wraps to x=±0.72, z=+1.94
-    rx = 0.745 * np.sin(ang)
-    rz = 2.285 - 0.35 * (1.0 - np.cos(ang)) ** 1.15
-    ry = np.full_like(ang, 0.305)
-    mb.add_tube(np.stack([rx, ry, rz], axis=-1), 0.026, CHROME, segs=12, closed_ends=True, aspect=(0.78, 1.12))
-    for ox in (0.33,):
-        mb.add_box((ox, 0.330, 2.275), (0.023, 0.068, 0.034), CHROME, mirror_x=True)
-        mb.add_box((ox, 0.330, 2.306), (0.015, 0.048, 0.012), MATTE_BLACK, mirror_x=True)
-    mb.add_box((0.33, 0.305, 2.19), (0.016, 0.014, 0.09), MATTE_BLACK, mirror_x=True)
+    for front, y, reach, ox in ((True, .318, 1.22, .40), (False, .392, 1.16, .47)):
+        line = plan_outline(y, front, reach)
+        t = np.gradient(line, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
+        out = np.cross(t, [0, 1, 0]); out *= np.sign((out[len(out) // 2, 2])) * (-1 if front else 1)
+        line = line + out * .052
+        n = len(line)
+        taper = np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / 4., .0, 1.) ** .5
+        mb.add_tube(line, .040 * (.35 + .65 * taper), CHROME, segs=16, aspect=(.46, 1.08))
+        i = int(np.argmin(np.abs(line[:, 0] - ox)))
+        c, o = line[i], out[i]
+        mb.add_ellipsoid(c + o * .012 + [0, .022, 0], (.023, .088, .032), CHROME, nu=16, nv=16, mirror_x=True)
+        mb.add_tube([c - o * .12, c], .012, MATTE_BLACK, segs=8, mirror_x=True)
 
 
-def build_windshield(mb: MeshBuilder):
-    """Wrap-around curved panoramic roadster windshield, chrome surround, wipers, and mirror."""
-    nu, nv = 28, 10
-    u = np.linspace(-1.0, 1.0, nu)
-    v = np.linspace(0.0, 1.0, nv)
-    ws_grid = np.zeros((nv, nu, 3), dtype=np.float64)
-    for j, t in enumerate(v):
-        w = 0.725 - 0.055 * t
-        y_base = 0.845 - 0.028 * (u ** 2)
-        y_top = 1.185 - 0.035 * (u ** 2)
-        z_base = -0.77 + 0.27 * (np.abs(u) ** 2.4)
-        z_top = -0.45 + 0.24 * (np.abs(u) ** 2.4)
-        ws_grid[j, :, 0] = u * w
-        ws_grid[j, :, 1] = y_base + (y_top - y_base) * t
-        ws_grid[j, :, 2] = z_base + (z_top - z_base) * t
+def build_rear(mb: MeshBuilder):
+    top = body.TAIL
+    (p,), (n,) = PROBE.on_rear(0., .628)
+    add_mercedes_star(mb, p + n * .004, radius=.042, depth=.007, tilt_x=float(np.arcsin(n[1])), rear=True)
+    (p,), _ = PROBE.on_rear(0., .585)
+    mb.add_tube([p + [-.055, -.02, .016], p + [0, -.023, .022], p + [.055, -.02, .016]], .0062, CHROME, segs=10)
+    mb.add_box((0., .492, top + .010), (.262, .060, .005), CHROME)
+    mb.add_box((0., .492, top + .0135), (.255, .053, .005), CREAM)
+    number_plate(mb, 'S SL 300', .492, top + .0190)
+    # Bright bar between the stop lamp and the indicator.
+    ys = np.linspace(body.TAIL_LAMP[1] - .045, body.TAIL_LAMP[1] + .045, 9)
+    p, n = PROBE.on_rear(.645, ys)
+    mb.add_tube(p + n * .009, .0035, CHROME, segs=8, mirror_x=True)
+    for x in (-.47, -.40):
+        mb.add_tube([(x, .205, 1.95), (x, .205, 2.22), (x, .200, 2.345)], .0235, CHROME, segs=16, closed_ends=False)
+        mb.add_tube([(x, .205, 1.95), (x, .205, 2.22), (x, .200, 2.340)], .0195, MATTE_BLACK, segs=14, closed_ends=True)
 
-    mb.add_grid(ws_grid, GLASS, flip=False, smooth=True)
 
-    mb.add_tube(ws_grid[0], 0.012, CHROME, segs=8, closed_ends=True)
-    mb.add_tube(ws_grid[-1], 0.013, CHROME, segs=8, closed_ends=True)
-    mb.add_tube(ws_grid[:, 0], 0.014, CHROME, segs=8, closed_ends=True)
-    mb.add_tube(ws_grid[:, -1], 0.014, CHROME, segs=8, closed_ends=True)
-
-    for wx in (-0.34, 0.14):
-        mb.add_cylinder((wx, 0.865, -0.775), (wx + 0.24, 0.878, -0.755), 0.004, 0.004, CHROME, segs=6)
-        mb.add_box((wx + 0.18, 0.876, -0.752), (0.14, 0.005, 0.006), MATTE_BLACK, rot_z=0.04)
-
-    mb.add_cylinder((0.0, 0.855, -0.68), (0.0, 0.945, -0.65), 0.007, 0.007, CHROME, segs=8)
-    mb.add_box((0.0, 0.955, -0.645), (0.072, 0.021, 0.011), CHROME)
-    mb.add_box((0.0, 0.955, -0.633), (0.066, 0.017, 0.003), GLASS)
+def build_windshield(mb: MeshBuilder, lite=False):
+    ws = body.screen_grid(PROBE)
+    if not lite:
+        mb.add_grid(ws, CLEAR)
+    mb.add_tube(ws[0], .0095, CHROME, segs=10)
+    mb.add_tube(ws[-1], .0105, CHROME, segs=10)
+    for side in (0, -1):
+        mb.add_tube(ws[:, side], np.linspace(.0165, .0115, len(ws)), CHROME, segs=12, aspect=(.8, 1.15))
+    # Wipers resting on the glass.
+    for x0 in (-.34, .16):
+        i = np.argmin(np.abs(ws[0, :, 0] - x0)); j = np.argmin(np.abs(ws[0, :, 0] - x0 - .30))
+        off = np.array([0, .004, -.012])
+        root, tip = ws[0, i] + off, ws[1, j] + off
+        mb.add_tube([root, (root + tip) / 2 + [0, .004, -.003], tip], .0034, CHROME, segs=6)
+        a, b = ws[1, max(i, 1)] + off, ws[1, min(j + 3, ws.shape[1] - 1)] + off
+        mb.add_tube(np.linspace(a, b, 8), .0032, MATTE_BLACK, segs=6)
+    # Interior mirror on the scuttle.
+    mb.add_tube([(0, .870, -.655), (0, .965, -.625)], .006, CHROME, segs=8)
+    mb.add_ellipsoid((0, .978, -.620), (.078, .024, .012), CHROME, nu=10, nv=20)
 
 
 def build_underbody_and_cockpit(mb: MeshBuilder):
     """Underbody tray, subdivided floor/bulkhead, leather seats, dash, gauges, wheel, shifter."""
-    z_fl = np.linspace(-2.05, 2.08, 24)
-    fl_grid = np.zeros((len(z_fl), 7, 3), dtype=np.float64)
-    for i, z in enumerate(z_fl):
-        w = roadster_dimensions(np.array([z]))[0][0] - 0.10
-        for za in (Z_FRONT, Z_REAR):
-            if abs(z - za) < R_ARCH + 0.03:
-                w = min(w, 0.45)
-        fl_grid[i, :, 0] = np.linspace(-w, w, 7)
-        fl_grid[i, :, 1] = 0.178
-        fl_grid[i, :, 2] = z
-    mb.add_grid(fl_grid, MATTE_BLACK, flip=False, smooth=False)
-
     # Cockpit carpet floor (subdivided so preview & shading are solid)
-    mb.add_box((0.0, 0.225, -0.09), (0.71, 0.035, 0.72), TRIM_BLACK, subdiv=(8, 8))
+    mb.add_box((0.0, 0.225, -0.05), (0.66, 0.035, 0.66), TRIM_BLACK, subdiv=(8, 8))
 
     # Center transmission tunnel
     tun_z = np.linspace(-0.76, 0.58, 14)
@@ -813,12 +538,12 @@ def build_underbody_and_cockpit(mb: MeshBuilder):
     mb.add_grid(tun_grid, TRIM_TAN, flip=True, smooth=True)
 
     # Front cockpit firewall & rear cockpit bulkhead (subdivided)
-    mb.add_box((0.0, 0.53, -0.74), (0.72, 0.30, 0.03), TRIM_BLACK, subdiv=(6, 4))
-    mb.add_box((0.0, 0.56, 0.57), (0.73, 0.29, 0.04), TRIM_TAN, subdiv=(6, 4))
+    mb.add_box((0.0, 0.51, -0.70), (0.66, 0.28, 0.02), TRIM_BLACK, subdiv=(6, 4))
+    mb.add_box((0.0, 0.53, 0.60), (0.63, 0.27, 0.02), TRIM_TAN, subdiv=(6, 4))
 
     # Painted dashboard face + saddle-tan leather upper cowl pad (gently curved)
-    mb.add_box((0.0, 0.745, -0.68), (0.69, 0.095, 0.08), PAINT, subdiv=(8, 2))
-    pad_x = np.linspace(-0.69, 0.69, 24)
+    mb.add_box((0.0, 0.745, -0.66), (0.64, 0.085, 0.06), PAINT, subdiv=(8, 2))
+    pad_x = np.linspace(-0.63, 0.63, 24)
     pad_u = np.linspace(0.0, np.pi, 10)
     pad_grid = np.zeros((len(pad_x), len(pad_u), 3), dtype=np.float64)
     for i, x in enumerate(pad_x):
@@ -862,7 +587,7 @@ def build_underbody_and_cockpit(mb: MeshBuilder):
     mb.add_ellipsoid((0.0, 0.622, -0.264), (0.020, 0.020, 0.020), CREAM, nu=8, nv=12)
 
     # Sculpted pleated saddle-tan leather bucket seats (properly detailed & visible!)
-    add_pleated_seat(mb, -0.355, 0.345, 0.255, width=0.45, depth=0.46, back_h=0.52, recline=0.26,
+    add_pleated_seat(mb, -0.355, 0.345, 0.255, width=0.45, depth=0.46, back_h=0.61, recline=0.26,
                      leather_m=TRIM_TAN, mirror_x=True)
 
 
@@ -896,50 +621,37 @@ def build_wheel():
         tyre_grid[i, :, 2] = pr * np.cos(th)
     mb.add_grid(tyre_grid, TYRE, flip=True, smooth=True)
 
-    mb.add_cylinder((-hw * 0.62, 0.0, 0.0), (hw * 0.15, 0.0, 0.0),
+    mb.add_cylinder((-hw * 0.62, 0.0, 0.0), (hw * 0.05, 0.0, 0.0),
                     R_RIM * 0.78, R_RIM * 0.78, DISC, segs=32)
 
-    barrel_prof = [
-        (-hw * 0.84, R_RIM - 0.006),
-        (-hw * 0.84, R_RIM + 0.004),
-        (hw * 0.72, R_RIM - 0.008),
-        (hw * 0.88, R_RIM + 0.003),
-        (hw * 0.92, R_RIM - 0.024),
-    ]
-    b_grid = np.zeros((len(barrel_prof), n_seg, 3), dtype=np.float64)
-    for i, (px, pr) in enumerate(barrel_prof):
-        b_grid[i, :, 0] = px
-        b_grid[i, :, 1] = pr * np.sin(th)
-        b_grid[i, :, 2] = pr * np.cos(th)
-    mb.add_grid(b_grid, CHROME, flip=False, smooth=True)
+    def turn(profile, tag, segs=n_seg):
+        a = np.linspace(0, 2 * np.pi, segs)
+        g = np.zeros((len(profile), segs, 3))
+        for i, (px, pr) in enumerate(profile):
+            g[i] = np.stack([np.full(segs, px), pr * np.sin(a), pr * np.cos(a)], 1)
+        mb.add_grid(g, tag, flip=True)
 
-    n_spokes = 14
-    for k in range(n_spokes):
-        a0 = 2 * np.pi * k / n_spokes
-        da = 2 * np.pi / n_spokes * 0.56
-        a_mid = np.linspace(a0 - da * 0.5, a0 + da * 0.5, 5)
-        sp_grid = np.zeros((3, len(a_mid), 3), dtype=np.float64)
-        for i, (px, pr) in enumerate([(hw * 0.60, 0.098), (hw * 0.75, 0.155), (hw * 0.85, 0.192)]):
-            sp_grid[i, :, 0] = px
-            sp_grid[i, :, 1] = pr * np.sin(a_mid)
-            sp_grid[i, :, 2] = pr * np.cos(a_mid)
-        mb.add_grid(sp_grid, RIM, flip=True, smooth=True)
-
-    cap_prof = [
-        (hw * 0.64, 0.112),
-        (hw * 0.88, 0.095),
-        (hw * 0.96, 0.062),
-        (hw * 0.99, 0.028),
-        (hw * 1.00, 0.001),
-    ]
-    c_grid = np.zeros((len(cap_prof), 28, 3), dtype=np.float64)
-    th_c = np.linspace(0, 2 * np.pi, 28)
-    for i, (px, pr) in enumerate(cap_prof):
-        c_grid[i, :, 0] = px
-        c_grid[i, :, 1] = pr * np.sin(th_c)
-        c_grid[i, :, 2] = pr * np.cos(th_c)
-    mb.add_grid(c_grid, CHROME, flip=True, smooth=True)
-    mb.add_box((hw * 1.01, 0.0, 0.0), (0.016, 0.012, 0.074), CHROME, rot_x=0.35)
+    # Pressed steel disc in body colour inside a bright trim ring.
+    face = [(.030, .186), (.034, .178), (.030, .172), (.046, .160), (.055, .146), (.057, .132), (.052, .116), (.046, .100), (.046, .080)]
+    turn(face, PAINT)
+    turn([(-hw * .84, .204), (.020, .186), (.030, .184)], METAL)
+    turn([(.028, .184), (.052, .187), (.070, .194), (.079, .203), (.080, .211), (.074, .216)], CHROME)
+    # Cooling slots punched around the shoulder of the disc.
+    for k in range(12):
+        a = 2 * np.pi * k / 12 + np.linspace(-.115, .115, 7)
+        half = .0075 * np.sqrt(np.clip(1 - np.linspace(-1, 1, 7) ** 4, 0, 1))
+        g = np.zeros((2, 7, 3))
+        for i, sgn in enumerate((-1, 1)):
+            r = .1605 + sgn * half
+            g[i] = np.stack([np.interp(r, [.146, .160, .172], [.055, .046, .030]) + .0012, r * np.sin(a), r * np.cos(a)], 1)
+        mb.add_grid(g, MATTE_BLACK, flip=True)
+    # Domed hub cap with a raised star.
+    turn([(.046, .101), (.054, .100), (.062, .094), (.070, .080), (.075, .060), (.0775, .036), (.078, .001)], CHROME)
+    for k in range(3):
+        a = np.pi / 2 + k * 2 * np.pi / 3
+        at = lambda r, t, x: (x, r * np.sin(t), r * np.cos(t))
+        pts = np.array([(.0835, 0, 0), at(.050, a, .0785), at(.0085, a + np.pi / 3, .0785), at(.0085, a - np.pi / 3, .0785)])
+        mb._append_part(pts, np.array([[0, 2, 1], [0, 1, 3]]), METAL, smooth=False)
 
     return mb.build()
 
@@ -967,31 +679,30 @@ def build_cockpit_files(outdir):
     sheet = make_classic_atlas(seed=1957, size=512, leather_rgb=(0.64, 0.34, 0.16))
     cabin, wheel, glass = SharedCkMesh(), SharedCkMesh(), SharedCkMesh()
 
-    # Long sculpted W198 hood with twin signature power-domes + chrome fender moldings
-    z_h = np.linspace(-2.22, -0.73, 32)
-    u_h = np.linspace(-1.0, 1.0, 28)
-    w_h, _, y_belt_h, y_ctr_h = roadster_dimensions(z_h)
+    # The same bonnet and wings as the outside of the car, scuttle to lamps.
+    z_h = np.linspace(-2.00, -0.655, 44)
+    u_h = np.linspace(-1.0, 1.0, 61)
     hood_ck = np.zeros((len(z_h), len(u_h), 3), dtype=np.float64)
     for i, z in enumerate(z_h):
-        xe, ye, yc = w_h[i] - 0.048, y_belt_h[i], y_ctr_h[i]
-        fender_ridge = np.exp(-((np.abs(u_h) - 0.74) / 0.18) ** 2) * 0.018 * smoothstep(-2.22, -1.65, z)
-        bulge = hood_power_bulges(u_h, np.full_like(u_h, z))
-        hood_ck[i, :, 0] = u_h * xe
-        hood_ck[i, :, 1] = yc + (ye - yc) * (np.abs(u_h) ** 2.1) + fender_ridge + bulge - 0.010 * (np.abs(u_h) ** 6)
-        hood_ck[i, :, 2] = z
+        reach = (body.WIDTH(z) - 0.030) * body.end_round(z - body.NOSE, .50, 2.35)
+        hood_ck[i], _ = PROBE.on_top(u_h * reach, z)
     cabin.add_grid(hood_ck, CK_PAINT, flip=True)
-    # Central chrome bonnet molding spear & cowl washer nozzles
-    cabin.add_tube([(0.0, float(hood_ck[2, len(u_h)//2, 1]) + 0.004, float(z_h[2])),
-                    (0.0, float(hood_ck[-2, len(u_h)//2, 1]) + 0.004, float(z_h[-2]))], 0.0045, CK_CHROME, segs=8)
+    # Padded lip that rolls from the scuttle edge down behind the dash top.
+    lip = np.zeros((6, 41, 3))
+    xs = np.linspace(-0.700, 0.700, 41)
+    edge, _ = PROBE.on_top(xs, np.full(41, -0.662))
+    for k, (dy, dz) in enumerate(((-.004, 0.), (.007, .010), (.008, .022), (-.002, .034), (-.030, .038), (-.085, .030))):
+        lip[k] = edge + [0, dy, dz]
+    cabin.add_grid(lip, CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True)
     for nx in (-0.22, 0.22):
-        cabin.add_ellipsoid((nx, 0.858, -0.805), (0.008, 0.007, 0.010), CK_CHROME)
+        cabin.add_ellipsoid((nx, 0.888, -0.805), (0.008, 0.007, 0.010), CK_CHROME)
 
     # Door tops, stitched leather coaming, and inner door cards
     z_dc = np.linspace(-0.74, 0.56, 16)
     coam = np.zeros((len(z_dc), 4, 3), dtype=np.float64)
-    w_dc, _, yb_dc, _ = roadster_dimensions(z_dc)
     for i, z in enumerate(z_dc):
-        xe, ye = w_dc[i] - 0.048, yb_dc[i]
+        xe = body.WIDTH(z) - 0.048
+        ye = PROBE.on_top(xe, z)[0][0, 1]
         coam[i] = [(xe, ye, z), (xe - 0.045, ye + 0.014, z), (xe - 0.13, ye + 0.010, z), (xe - 0.145, 0.35, z)]
     cabin.add_grid(coam[:, :2], CK_PAINT, flip=True, mirror_x=True)
     cabin.add_grid(coam[:, 1:], CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True, mirror_x=True)
@@ -1075,29 +786,12 @@ def build_cockpit_files(outdir):
     cabin.add_ellipsoid((0.0, 0.628, -0.268), (0.020, 0.019, 0.020), 34)
 
     # Panoramic curved windscreen + polished chrome frame + quarter vent glass wings!
-    nu_w, nv_w = 32, 10
-    u_w, v_w = np.linspace(-1.0, 1.0, nu_w), np.linspace(0.0, 1.0, nv_w)
-    ws = np.zeros((nv_w, nu_w, 3), dtype=np.float64)
-    for j, t in enumerate(v_w):
-        w = 0.725 - 0.055 * t
-        yb, yt = 0.845 - 0.028 * (u_w ** 2), 1.185 - 0.035 * (u_w ** 2)
-        zb, zt = -0.77 + 0.27 * (np.abs(u_w) ** 2.4), -0.45 + 0.24 * (np.abs(u_w) ** 2.4)
-        ws[j, :, 0] = u_w * w
-        ws[j, :, 1] = yb + (yt - yb) * t
-        ws[j, :, 2] = zb + (zt - zb) * t
+    ws = body.screen_grid(PROBE, 41, 10)
     glass.add_grid(ws, CK_SCREEN, uv_box=(0.04, 0.04, 0.96, 0.96), flip=False)
     cabin.add_tube(ws[0], 0.011, CK_CHROME, segs=10)
     cabin.add_tube(ws[-1], 0.012, CK_CHROME, segs=10)
     cabin.add_tube(ws[:, 0], 0.013, CK_CHROME, segs=10)
     cabin.add_tube(ws[:, -1], 0.013, CK_CHROME, segs=10)
-    # Angled triangular quarter-vent glass wings in chrome frames behind A-pillars
-    for sx in (-1.0, 1.0):
-        a_bot = np.array([sx * 0.720, 0.822, -0.505])
-        a_top = np.array([sx * 0.668, 1.148, -0.215])
-        q_back = np.array([sx * 0.726, 0.822, -0.265])
-        cabin.add_tube([a_bot, q_back, a_top], 0.007, CK_CHROME, segs=8)
-        glass.add_quad(a_bot, q_back, a_top, a_top * 0.99 + a_bot * 0.01, CK_SIDE, flip=(sx < 0))
-
     # Slender chrome dash-mounted rearview mirror + beveled silver backing
     cabin.add_tube([(0.0, 0.840, -0.66), (0.0, 0.945, -0.635)], 0.0055, CK_CHROME, segs=10)
     cabin.add_box((0.0, 0.955, -0.630), (0.074, 0.022, 0.007), CK_CHROME)
@@ -1105,11 +799,13 @@ def build_cockpit_files(outdir):
                    (0.068, 0.972, -0.621), (-0.068, 0.972, -0.621),
                    CK_MIRROR, uv_box=(0.05, 0.05, 0.95, 0.95))
 
-    # Classic driver-side round fender wing mirror
-    cabin.add_tube([(-0.815, 0.835, -0.66), (-0.845, 0.900, -0.66)], 0.0085, CK_CHROME, segs=10)
-    cabin.add_ellipsoid((-0.850, 0.915, -0.655), (0.044, 0.036, 0.062), CK_CHROME)
-    cabin.add_quad((-0.884, 0.892, -0.596), (-0.816, 0.892, -0.596),
-                   (-0.816, 0.938, -0.596), (-0.884, 0.938, -0.596),
+    # Driver's door mirror, where the outside model carries it.
+    (foot,), _ = PROBE.on_top(-.775, -.36)
+    head = foot + [-.040, .105, -.012]
+    cabin.add_tube([foot, foot + [-.012, .055, -.006], head], .0070, CK_CHROME, segs=10)
+    cabin.add_ellipsoid(head, (.054, .054, .026), CK_CHROME)
+    r = .036
+    cabin.add_quad(head + [-r, -r, .030], head + [r, -r, .024], head + [r, r, .024], head + [-r, r, .030],
                    CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
 
     # Authentic slim 300 SL ivory Bakelite 2-spoke steering wheel + slender half chrome horn ring
@@ -1143,15 +839,21 @@ def main():
     magic = 827479123
 
     for suffix, lite, bb, bw in (("", False, 85000, 9000), ("-lite", True, 35000, 3500)):
-        mb = MeshBuilder()
-        build_body_and_exterior(mb, lite=lite)
+        mb = MeshBuilder(lite)
+        skin = build_body_and_exterior(mb, lite=lite)
         bp_raw, bn_raw, bt_raw, btag_raw = mb.build()
         wp_raw, wn_raw, wt_raw, wtag_raw = build_wheel()
-        tail_z = float(bp_raw[:, 2].max())
+        tail_z = body.TAIL + 0.06
         header = struct.pack("<I6f", magic, HALF_TRACK, R_WHEEL, R_WHEEL, Z_REAR, Z_FRONT, tail_z)
 
         bp, bn, bt, btag = smooth_weld_by_tag(bp_raw, bn_raw, bt_raw, btag_raw, 0.0008)
+        # The skin keeps its exact normals, so it joins after welding.
+        bt = np.concatenate([bt, skin[2] + len(bp)])
+        bp, bn, btag = (np.concatenate(x) for x in ((bp, skin[0]), (bn, skin[1]), (btag, skin[3])))
+        # The game peels calipers off the tail of the list; end on paint.
         wp, wn, wt, wtg = _cc.weld(wp_raw, wn_raw, wt_raw, wtag_raw, 0.0005, nbins=4)
+        bp, bn, bt, btag = tidy(bp, bn, bt, btag, k)
+        wp, wn, wt, wtg = tidy(wp, wn, wt, wtg, k)
         data = header + _cc.pack(bp, bn, bt, btag, k) + _cc.pack(wp, wn, wt, wtg, k)
         car_path = os.path.join(outdir, f"sl300-roadster{suffix}.car")
         with open(car_path, "wb") as f:

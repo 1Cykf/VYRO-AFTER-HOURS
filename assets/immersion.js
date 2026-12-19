@@ -1,4 +1,4 @@
-import {installTour} from './tour.js';
+import {installTour} from './tour.js?v=2';
 
 export const garage={
   power:['Engine stage', ['Stock','1','2','3']], turbo:['Turbo',['Stock','Street','Race']],
@@ -10,7 +10,7 @@ export const garage={
 };
 const drive={
   transmission:['Transmission',['Automatic','Paddles','Clutch manual']],launch:['Launch control',['Off','Brake + throttle']],
-  fuel:['Fuel simulation',['Off','On']],wipers:['Wipers',['Auto','Off','Intermittent','Low','High']],
+  fuel:['Fuel simulation',['Off','On']],
   pop:['Exhaust overrun',['Off','On']],shake:['Camera shake',0,100,5,'%']
 };
 const world={
@@ -20,7 +20,7 @@ const world={
 };
 const base={power:0,turbo:0,tyres:0,brakes:0,spring:100,height:0,camber:0,tint:0,vinyl:0,ink:'#171c22',width:9,offset:0,slant:0,opacity:100,
   lamp:'#fff6ea',ambient:'#28cdff',glow:'#40ffd0',brightness:0,light:25,plate:''};
-const initial={launch:1,fuel:0,wipers:0,pop:1,shake:15,cycle:0,hour:16,climate:0,profile:0,replay:1};
+const initial={launch:1,fuel:0,pop:1,shake:15,cycle:0,hour:16,climate:0,profile:0,replay:1};
 export function drivetrain(s,dt,speed,pedal,brake,redline,ratio){
   const f=s.tour;
   if(!f)return;
@@ -145,7 +145,6 @@ export function installTourSettings(app,T){
     sync();
     if(key==='tour')show();
     else if(key==='replay')tour.play();
-    else if(key==='wipers'){f.wipers=(f.wipers+1)%5;toast('Wipers · '+drive.wipers[1][f.wipers]);save()}
     else if(key==='fold'){f.folded=!f.folded;toast(f.folded?'Mirrors folded':'Mirrors extended')}
     else if(key==='door'){
       if(Math.abs(s.vel)>.4)toast('Stop to open the door');

@@ -1,6 +1,7 @@
 import {accessories} from './accessories.js';
-export function wiper(phase,elapsed,mode,rain){
-  const rate=[rain>.003?.535+rain*.642:0,0,.31,.8,1.46][mode];
+// Blades start with the rain, speed up as it gets heavier and park once it stops.
+export function wiper(phase,elapsed,rain){
+  const rate=rain>.003?.535+rain*.642:0;
   if(!rate)return phase&&phase+elapsed<1?phase+elapsed:0;
   return (phase+elapsed*rate)%1;
 }
@@ -83,7 +84,7 @@ export function installTour(app,T,f){
     if(Math.abs(s.vel)>.6)f.open=false;
     f.door+=(Number(!!f.open)-f.door)*Math.min(1,dt*7);
     f.fold+=(Number(!!f.folded)-f.fold)*Math.min(1,dt*8);
-    if(entry||Math.abs(f.door-Number(!!f.open))>.005||Math.abs(f.fold-Number(!!f.folded))>.005||f.cycle||f.climate||f.wipers>1)app.invalidate();
+    if(entry||Math.abs(f.door-Number(!!f.open))>.005||Math.abs(f.fold-Number(!!f.folded))>.005||f.cycle||f.climate)app.invalidate();
     f.day=sunlight(f,t);
     const fog=f.climate===1,stormy=f.climate===2,snow=f.climate===3;
     const strike=Math.floor(t/13);

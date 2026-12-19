@@ -3,7 +3,7 @@
 export const actions=[
   ['tour','Immersion & garage','F3',''],['replay','Drone replay','F4',''],
   ['service','Use service / refuel','F6',''],['clutch','Clutch · hold','ShiftRight',''],
-  ['wipers','Cycle wipers','BracketLeft',''],['fold','Fold mirrors','BracketRight',''],['door','Open driver door','Backslash',''],
+  ['fold','Fold mirrors','BracketRight',''],['door','Open driver door','Backslash',''],
   ['throttle','Accelerate','KeyW','b7'],['brake','Brake / reverse','KeyS','b6'],
   ['left','Steer left','KeyA','a0-'],['right','Steer right','KeyD','a0+'],
   ['hand','Handbrake','Space','b0'],['downshift','Shift down','KeyZ','b4'],
@@ -92,7 +92,6 @@ export function installDriver(app){
   function toggleRadio(on){
     cfg.radio=on;
     app.audio.radioOff=!on;
-    if(!on&&app.spotify?.active)app.spotify.stop();
     if(on&&!app.prefs.music)app.prefs.music=.38;
     save();app.audio.apply();app.save();
   }
@@ -119,10 +118,10 @@ export function installDriver(app){
       cfg.limiter=!cfg.limiter;save();toast(cfg.limiter?'Limiter · '+cfg.limit+' km/h':'Limiter off');return;
     }
     if(id==='previous'){
-      toggleRadio(true);app.spotify?.active&&app.spotify.stop();app.action('previous');return;
+      toggleRadio(true);app.action('previous');return;
     }
     if(id==='radio'){toggleRadio(!cfg.radio);toast(cfg.radio?'Radio on':'Radio off');return}
-    if((id==='next'||id==='spotify')&&!cfg.radio)toggleRadio(true);
+    if(id==='next'&&!cfg.radio)toggleRadio(true);
     app.action(id);
   }
   function horn(on){
@@ -212,7 +211,7 @@ export function installDriver(app){
   save();app.audio.musicPlay();
   dialog=driverDialog(app,cfg,save,toggleRadio);
   addEventListener('blur',clear);
-  return {key,pad,apply,clear,fire,dialog,enableRadio(){if(!cfg.radio){cfg.radio=true;save()}},release:code=>active.delete(code),begin:()=>padHeld.clear()};
+  return {key,pad,apply,clear,fire,dialog,release:code=>active.delete(code),begin:()=>padHeld.clear()};
 }
 
 const buttonNames=['A / Cross','B / Circle','X / Square','Y / Triangle','LB / L1','RB / R1','LT / L2','RT / R2','View / Share','Menu / Options','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right'];

@@ -11,7 +11,7 @@ Open **F3** while driving, or choose **Immersion** in Settings. The Driving, Gar
 | Right Shift | Hold clutch in Clutch manual mode. Press the accelerator while holding the clutch to restart after stalling. |
 | Z / X | Shift down / up. In Clutch manual, depress the clutch first. |
 | W + S | Launch control in first gear at rest. Release S to launch. |
-| [ / ] | Cycle wiper speed / fold mirrors |
+| ] | Fold mirrors |
 | Backslash | Toggle the driver door while stopped |
 | G | Walk or enter the car on the mountain road |
 | F4 | Play or exit the last 20 seconds of a solo mountain drive |
