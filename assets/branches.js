@@ -27,7 +27,7 @@ const routes=[];
 for(const cut of cuts){
   const [a,b]=cut,len=b-a;
   cut.other=null;
-  cut.ramp=viaducts.includes(cut)?len/2:Math.min(len/2,96);
+  cut.ramp=len/2;
   routes.push(cut);
 }
 export function branchAt(d,l=0){

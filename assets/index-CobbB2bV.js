@@ -6,15 +6,15 @@ import {installTourSettings,drivetrain} from "./immersion.js?v=59";
 import {wiper} from "./tour.js";
 import {installDriver} from "./driver.js?v=63";
 import {widthSurvey,widen,roadProfile} from "./road-width.js";
-import {driftSurvey} from "./drift-road.js?v=2";
+import {driftSurvey} from "./drift-road.js?v=3";
 import {sakuraScene,stations as sakuraStations} from "./sakura.js";
 import {across as onSide, mouths as atCrossing, projectPoint as drivePoint, initSurvey, grade as sideGrade, roadHeading, resetSide} from "./crossroads.js";
-import {installWalking} from "./on-foot.js"
+import {installWalking} from "./on-foot.js?v=3"
 import {installWeather} from "./weather-bar.js?v=2"
 import {planTraffic} from "./traffic-ai.js?v=4"
 import {installPerfGuard} from "./perf-guard.js?v=4"
 import {signalLamps,signalUniforms,installHorn} from "./traffic-signals.js?v=5";
-import {cuts,buildCuts,markGate,markAsphalt,drawCuts,localLane,branchAt,laneCenter,roadContact,roadside,forkHint} from "./branches.js?v=2";
+import {cuts,buildCuts,markGate,markAsphalt,drawCuts,localLane,branchAt,laneCenter,roadContact,roadside,forkHint} from "./branches.js?v=3";
 import {conditionPanel} from "./condition.js?v=2";
 (function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))n(s);new MutationObserver(s=>{for(const r of s)if(r.type==="childList")for(const a of r.addedNodes)a.tagName==="LINK"&&a.rel==="modulepreload"&&n(a)}).observe(document,{childList:!0,subtree:!0});function e(s){const r={};return s.integrity&&(r.integrity=s.integrity),s.referrerPolicy&&(r.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?r.credentials="include":s.crossOrigin==="anonymous"?r.credentials="omit":r.credentials="same-origin",r}function n(s){if(s.ep)return;s.ep=!0;const r=e(s);fetch(s.href,r)}})();function ra(i,t,e,n,s,r,a,o,c,l,h,f,u,d,p){const v=Math.ceil(c/80),g=Math.ceil(l/80),m=Math.round(c*.908);return Object.freeze({label:i,scale:t,pixels:e,mirror:n,probe:s,air:r,shadow:a,density:o,ahead:c,back:l,forest:h,crown:f,limbs:u,stone:d,verge:p,road:v,rear:g,sight:m})}const $1=Object.freeze([ra("Auto",0,21e5,0,256,0,0,.84,910,467,710,55,16.5,162,1.03),ra("Low",.82,192e4,.32,144,.64,1536,.55,705,387,510,39,12,108,.72),ra("Medium",.935,235e4,.487,256,.935,1792,.935,935,467,754,64,18.3,188,1.16),ra("High",1,402e4,.64,320,1,2304,1,1088,549,924,81,23.5,226,1.37),ra("X-High",1.067,512e4,.763,384,1.14,3072,1.18,1250,625,1082,102,31,282,1.58),ra("Ultra",1.17,672e4,.875,512,1.28,3840,1.38,1410,709,1235,126,37.5,336,1.83)]),kp=$1.map(i=>i.label);// Keep the full Ultra camera resolution and sight distance. While driving,
 // spend fewer samples on offscreen reflections and subpixel foliage.
@@ -3859,7 +3859,7 @@ function easePass(px,pz,hd,turn,bank,el,Oa,Jn,fixed){
   // sideways by at most 8 m towards the path of least bending, then respace
   // the stations evenly. Fixed stretches keep their exact position and
   // heading, and no stretch ends up with a tighter bend than it had.
-  const K=8,ITER=3000,{sin,cos,atan2,hypot,min,max,abs,round,floor,PI}=Math;
+  const K=18,ITER=3000,{sin,cos,atan2,hypot,min,max,abs,round,floor,PI}=Math;
   const ease=t=>t<=0?0:t>=1?1:t*t*t*(10+t*(6*t-15));
   const scale=new Float64Array(Jn).fill(1),spans=[];
   let s=-Oa+2;
@@ -3891,9 +3891,17 @@ function easePass(px,pz,hd,turn,bank,el,Oa,Jn,fixed){
         }
       }
       for(let i=0;i<=n;i++){
-        const u=i/k,j=min(m-1,floor(u)),f=u-j,p0=o[max(0,j-1)],p1=o[j],p2=o[j+1],p3=o[min(m,j+2)];
-        const off=p1+.5*f*(p2-p0+f*(2*p0-5*p1+4*p2-p3+f*(3*(p1-p2)+p3-p0))),h=hd[a+i];
-        QX[i]=px[a+i]+off*cos(h);QZ[i]=pz[a+i]+off*sin(h);
+        const u=i/k,j=min(m-1,floor(u));
+        // Blend world-space offsets with a cubic B-spline so changes in
+        // the road normal don't introduce little kinks between samples.
+        let dx=0,dz=0;
+        for(let r=max(0,j-1);r<=min(m,j+2);r++){
+          const t=abs(u-r);
+          const weight=(t<1?4-6*t*t+3*t*t*t:(2-t)**3)/6;
+          dx+=weight*o[r]*NX[r];
+          dz+=weight*o[r]*NZ[r];
+        }
+        QX[i]=px[a+i]+dx;QZ[i]=pz[a+i]+dz;
         if(i)L[i]=L[i-1]+hypot(QX[i]-QX[i-1],QZ[i]-QZ[i-1]);
       }
       if(tightest(QX,QZ,0,n)>=limit)break;
@@ -3913,7 +3921,7 @@ function easePass(px,pz,hd,turn,bank,el,Oa,Jn,fixed){
   }
   return scale;
 }
-const passFixed=[[-Oa,1440],...[...ue,...oe,...Ye].map(([a,b])=>[a-32,b+32]),[8640,8886],[17060,17485],[18155,18265],[Nt-140,Nt+Oa]];
+const passFixed=[[-Oa,135],...[...ue,...oe,...Ye].map(([a,b])=>[a-32,b+32]),[8640,8886],[17060,17485],[18155,18265],[Nt-140,Nt+Oa]];
 // Packed shore instances use the survey before road easing or widening.
 const shoreSurvey=[e0,i0,Vs,y8].map(row=>row.slice());
 const roadScale=easePass(e0,i0,Vs,g8,y8,Pr,Oa,Jn,passFixed);

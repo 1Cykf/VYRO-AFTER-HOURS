@@ -71,8 +71,8 @@ for(const s of [-1,1]){
     squares.push({x:x*s,y:y+junction});
   }
   route(west?"Ponte del Lago":"Galleria Est",s,west?
-    [[0,0],[126,0],[278,55],[466,55],[612,0],[a,0]]:
-    [[0,0],[553,0],[653,52],[746,0],[a,0]]);
+    [[0,0],[126,0],[278,22],[466,22],[612,0],[a,0]]:
+    [[0,0],[553,0],[653,18],[746,0],[a,0]]);
   const main=west?"Via Marina":"Corso Alto",back=west?"Via del Porto":"Via dei Pini";
   for(const [u,v] of [[a,b],[b,c]]){
     route(main,s,[[u,0],[v,0]]);
@@ -80,9 +80,9 @@ for(const s of [-1,1]){
   }
   for(const x of [a,b,c])route(x===b?"Via Roma":west?"Riva Bella":"Via Verde",s,[[x,0],[x,north]]);
   route(west?"Capo Faro":"Passo del Vento",s,west?
-    [[c,0],[1360,0],[1470,93],[1660,62],[1805,168],[1775,321],[1582,383],[1430,252],[1334,north],[c,north]]:
-    [[c,0],[1450,0],[1546,108],[1740,20],[1940,102],[2010,285],[1844,400],[1634,354],[1460,north],[c,north]]);
-  route(west?"Costa Nord":"Belvedere",s,[[a,north],[a,high-62],[a-111,high+44],[a-43,high+104],[b,high+28],[c,high+44],[c,north]]);
+    [[c,0],[1360,0],[1470,34],[1660,78],[1805,168],[1775,321],[1582,383],[1430,252],[1334,north],[c,north]]:
+    [[c,0],[1450,0],[1546,22],[1740,43],[1940,102],[2010,285],[1844,400],[1634,354],[1460,north],[c,north]]);
+  route(west?"Costa Nord":"Belvedere",s,[[a,north],[a,high-62],[a,high+44],[a+86,high+44],[b,high+44],[c,high+44],[c,north]]);
 }
 
 export function surfaceDistance(d,l,road=nearest(l,d)){

@@ -7,20 +7,20 @@ export function driftSurvey([x,z,heading,bend,bank],origin,length,fixed,sakura=f
   const {sin,cos,atan2,hypot,min,max,PI}=Math;
   const ease=t=>t>=1?1:t*t*t*(10+t*(6*t-15));
   const phase=sakura
-    ? d=>2*PI*d/189+.51*sin(d/106)+.85*cos(d/237)
-    : d=>2*PI*d/122+.54*sin(d/64)+.95*sin(d/145);
+    ? d=>2*PI*d/245+.51*sin(d/106)+.85*cos(d/237)
+    : d=>2*PI*d/185+4.5+.54*sin(d/64)+.95*sin(d/145);
   function curve(start,end){
-    if(end-start<105)return;
+    if(end-start<155)return;
     const a=start+origin,b=end+origin;
     // Change the spacing and throw of the turns along the pass.
     let peak=0;
     for(let i=a;i<=b;i++)peak=max(peak,Math.abs(bend[i]));
-    const amplitude=min(1,1.18-peak*22);
+    const amplitude=min(1,1.18-peak*10);
     const dx=[],dz=[];
     for(let i=a;i<=b;i++){
       const d=i-origin;
-      const envelope=ease(min(i-a,b-i,64)/64);
-      const width=sakura?5.3+1.1*sin(d/133):7.2+1.05*cos(d/104)+.64*sin(d/73);
+      const envelope=ease(min(i-a,b-i,86)/86);
+      const width=sakura?3.8+.8*sin(d/133):6.8+.8*cos(d/104)+.64*sin(d/73);
       const offset=amplitude*envelope*width*sin(phase(d));
       dx.push(offset*cos(heading[i]));
       dz.push(offset*sin(heading[i]));
@@ -49,7 +49,7 @@ export function driftSurvey([x,z,heading,bend,bank],origin,length,fixed,sakura=f
       crossfall[i]=max(-.065,min(.065,(yaw[i+15]-yaw[i-15])*-.114));
     }
   }
-  let start=4;
+  let start=108;
   for(const [lo,hi] of [...fixed,[length-140,length]].sort((a,b)=>a[0]-b[0])){
     curve(start,lo);
     start=max(start,hi);
