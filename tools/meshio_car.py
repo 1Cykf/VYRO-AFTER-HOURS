@@ -253,7 +253,7 @@ def load_fbx(path):
             "coordAxis": int(gs.get("CoordAxis", [0])[0]), "coordSign": int(gs.get("CoordAxisSign", [1])[0])}
 
     objects = byname["Objects"]["children"]
-    geoms, models, mats = {}, {}, {}
+    geoms, models, mats, mat_props = {}, {}, {}, {}
     for o in objects:
         uid = o["props"][0]
         if o["name"] == "Geometry" and o["props"][2] == "Mesh":
@@ -261,7 +261,18 @@ def load_fbx(path):
         elif o["name"] == "Model":
             models[uid] = o
         elif o["name"] == "Material":
-            mats[uid] = o["props"][1].split("\x00")[0]
+            mname = o["props"][1].split("\x00")[0]
+            mats[uid] = mname
+            mp = _props70(o)
+            dc = mp.get("DiffuseColor", [0.5, 0.5, 0.5])[:3]
+            op = mp.get("Opacity", [1.0])[0]
+            if "TransparencyFactor" in mp and "Opacity" not in mp:
+                op = max(0.0, 1.0 - float(mp["TransparencyFactor"][0]))
+            sh = float(mp.get("ShininessExponent", mp.get("Shininess", [20.0]))[0])
+            mat_props[mname] = (
+                np.array([float(dc[0]), float(dc[1]), float(dc[2]), float(op)], float),
+                max(0.05, min(1.0, 1.0 - np.log2(max(sh, 1.0)) / 10.0)),
+            )
     tex_file, mat_tex = {}, {}
     for o in objects:
         if o["name"] == "Texture":
@@ -269,16 +280,33 @@ def load_fbx(path):
             if c:
                 tex_file[o["props"][0]] = os.path.basename(c["props"][0].replace("\\", "/"))
     for c in byname["Connections"]["children"]:
-        if c["props"][0] == "OP" and c["props"][1] in tex_file and c["props"][2] in mats and c["props"][3] == "DiffuseColor":
-            mat_tex[mats[c["props"][2]]] = tex_file[c["props"][1]]
+        if c["props"][0] == "OP" and c["props"][1] in tex_file and c["props"][2] in mats:
+            prop = str(c["props"][3]).lower()
+            mname = mats[c["props"][2]]
+            if prop == "diffusecolor":
+                mat_tex[mname] = tex_file[c["props"][1]]
+            elif mname not in mat_tex and any(k in prop for k in ("diffuse", "basecolor", "base_color", "albedo")):
+                mat_tex[mname] = tex_file[c["props"][1]]
     info["images"] = {}
+    info["img_arr"] = {}
     here = os.path.dirname(path)
+    parent = os.path.dirname(here)
+    file_index = {}
+    for base_dir in (here, parent):
+        if base_dir and os.path.isdir(base_dir):
+            for r_dir, _, f_names in os.walk(base_dir):
+                for fn in f_names:
+                    file_index.setdefault(fn.lower(), os.path.join(r_dir, fn))
     for name in set(mat_tex.values()):
-        for d in (here, os.path.join(here, "textures"), os.path.join(here, "..", "textures")):
-            if os.path.exists(os.path.join(d, name)):
+        fp = file_index.get(name.lower())
+        if fp:
+            try:
                 from PIL import Image
-                info["images"][name] = Image.open(os.path.join(d, name)).convert("RGBA")
-                break
+                im = Image.open(fp).convert("RGBA")
+                info["images"][name] = im
+                info["img_arr"][name] = np.asarray(im, np.float64) / 255.0
+            except Exception:
+                pass
     parent = {}
     geom_model = {}
     model_mats = {}
@@ -400,10 +428,23 @@ def load_fbx(path):
             t = tris[tmat == mi]
             used = np.unique(t)
             remap = np.full(len(P), -1, np.int64); remap[used] = np.arange(len(used))
-            parts.append({"name": mname, "mat": names[mi] if mi < len(names) else "",
+            mat_n = names[mi] if mi < len(names) else ""
+            tname = mat_tex.get(mat_n)
+            uv_u = UV[used] if UV is not None else None
+            factor, rough = mat_props.get(mat_n, (np.array([0.5, 0.5, 0.5, 1.0]), 0.5))
+            if tname and tname in info["img_arr"] and uv_u is not None:
+                arr = info["img_arr"][tname]
+                h, w = arr.shape[:2]
+                ix = np.clip(np.round(np.mod(uv_u[:, 0], 1.0) * (w - 1)), 0, w - 1).astype(int)
+                iy = np.clip(np.round(np.mod(uv_u[:, 1], 1.0) * (h - 1)), 0, h - 1).astype(int)
+                rgba_u = arr[iy, ix]
+            else:
+                rgba_u = np.tile(factor, (len(used), 1))
+            parts.append({"name": mname, "mat": mat_n,
                           "pos": P[used], "nrm": NN[used] if NN is not None else None,
-                          "tri": remap[t], "uv": UV[used] if UV is not None else None,
-                          "img": mat_tex.get(names[mi] if mi < len(names) else "")})
+                          "tri": remap[t], "uv": uv_u,
+                          "img": tname, "rgba": rgba_u,
+                          "metal": 0.0, "rough": rough, "blend": factor[3] < 0.99})
     return parts, info
 
 

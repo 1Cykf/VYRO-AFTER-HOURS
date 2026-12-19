@@ -26,7 +26,7 @@ test('wheel pedal centred on +1 gives full travel down to -1',()=>{
 });
 test('new blades preserve cabin triangles and only add eight triangles per cabin',()=>{
   class Attribute{constructor(array,itemSize){Object.assign(this,{array,itemSize,count:array.length/itemSize})}}
-  for(const id of [0,1,2,9,10,11]){
+  for(const id of [0,1,2,9,10,11,12,13,14]){
     const cabin={index:new Attribute(new Uint32Array([0,1,2]),1),attributes:{},
       setAttribute(k,v){this.attributes[k]=v},setIndex(v){this.index=v}};
     for(const key of ['position','normal','uv','finish']){

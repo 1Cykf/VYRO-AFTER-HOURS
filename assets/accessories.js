@@ -31,7 +31,7 @@ export function accessories(T){
     for(let j=0;j<idx.length;j+=3){
       const mean=fn=>(fn.call(a,idx[j])+fn.call(a,idx[j+1])+fn.call(a,idx[j+2]))/3;
       const x=mean(a.getX),y=mean(a.getY),z=mean(a.getZ),side=Math.abs(x);
-      const high=[0,1,2,10,11].includes(car.data.id),belt=high?1.13:.77;
+      const high=[0,1,2,10,11,25,26,32].includes(car.data.id),belt=high?1.13:.77;
       const mirror=side>.91&&y>belt-.055&&y<belt+.31&&z>-.98&&z<-.32;
       const door=x<-.67&&y>(high?.51:.31)&&y<belt+.33&&z>-.68&&z<.43;
       sets[mirror?x<0?2:3:door?1:0].push(idx[j],idx[j+1],idx[j+2]);

@@ -38,6 +38,33 @@ test('Low quality keeps full desktop surface maps, 4-tap shadow budget, and avoi
   `);
 });
 
+test('Low can adapt on a small desktop viewport without reducing fixed quality',()=>{
+  runGame(`
+    const low=$1[1], plan=Yb(low,1116,949,1,60);
+    const slow={seconds:1,steady:22,lag:22,fast:0};
+    const scale=Zb(plan.initial,plan,slow,60);
+    assert.ok(scale<plan.initial && scale>=plan.floor && plan.floor>=.7);
+    assert.equal(Tp(1,scale,false,true).scale,scale);
+    assert.equal(Tp(1,scale,false,false).scale,low.scale);
+    assert.equal(Tp(1,scale,true,true).scale,low.scale);
+  `);
+});
+
+test('Ultra preserves fixed resolution and avoids an adaptive resolution spike on downgrade',()=>{
+  runGame(`
+    assert.equal(Tp(5,1,false,false).scale,$1[5].scale);
+    const app={prefs:{dynamic:true,quality:5},effectiveRate:()=>60,
+      game:{canvas:{clientWidth:1116,clientHeight:949},setFidelity(){}}};
+    globalThis.devicePixelRatio=1;
+    rL.prototype.quality.call(app);
+    const prior=app.autoScale=app.plan.floor;
+    app.prefs.quality=4;
+    rL.prototype.quality.call(app);
+    assert.equal(app.autoScale,prior);
+    assert.equal(app.plan.profile,4);
+  `);
+});
+
 test('100 FPS frame limit option and Display migration work cleanly across saved preferences',()=>{
   runGame(`
     assert.equal(fl[0],100);
@@ -123,7 +150,7 @@ test('perfGuard steps Auto down to Medium (not Low), uses effectiveRate, and ign
   installPerfGuard(app);
   assert.ok(typeof rafCb==='function');
   // Seed initial timestamp after COOLDOWN (9000ms)
-  let t=10000;
+  let t=performance.now()+10000;
   rafCb(t);
   // Inject transient 250ms stall (should reset window cleanly without forcing downgrade)
   t+=250;rafCb(t);

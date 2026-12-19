@@ -72,7 +72,7 @@ export function conditionPanel(root){
     const r=readings(car),key=JSON.stringify([car.carId,r]);
     if(key===last)return;
     last=key;
-    const y=car.carId===4?31:car.carId===3||car.carId===0?128:105;
+    const y=car.carId===3||car.carId===0?128:[16,17,24,27,31,34].includes(car.carId)?105:car.carId===4||car.carId>=12?31:105;
     find(".block").setAttribute("transform","translate(100 "+y+")");
     find(".motorLine").setAttribute("d","M113 "+y+"H120L142 79H151");
     const values=[r.body,r.engine,...r.tyres].map((v,i)=>{

@@ -396,8 +396,8 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
   `);
 });
 
-test("all nine vehicle meshes keep their wheels on the road at both detail levels",()=>{
-  for(const name of ["amg-gt3","aventador-svj","defender-130","g700","koenigsegg-one1","porsche911","ram-trx","raptor-r","wrangler"]){
+test("all thirty-four vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","defender-130","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
     for(const suffix of ["","-lite"]){
       const file=readFileSync("models/"+name+suffix+".car");
       const scale=file.readUInt32LE()===827479124?10000:12000;

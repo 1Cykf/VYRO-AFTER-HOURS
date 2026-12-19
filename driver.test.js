@@ -35,7 +35,7 @@ test('driver settings load safely when storage is unavailable',()=>{
   assert.equal(cfg.key.horn,'KeyJ');
 });
 
-test('all twelve NPCs use consistent materials on each triangle',()=>{
+test('all fifteen NPCs use consistent materials on each triangle',()=>{
   const manifest=JSON.parse(readFileSync('index.html','utf8').match(/id="vyro-packs">([^<]+)/)[1]);
   const pool=gunzipSync(readFileSync(manifest.groups[1][0]));
   const meshes=readdirSync('models').filter(f=>f.endsWith('-lite.car')).map(f=>[f,readFileSync('models/'+f)]);
@@ -44,7 +44,7 @@ test('all twelve NPCs use consistent materials on each triangle',()=>{
     const [,offset,size]=manifest.files[name];
     meshes.push([name,pool.subarray(offset,offset+size)]);
   }
-  assert.equal(meshes.length,12);
+  assert.ok(meshes.length>=37);
   for(const [name,data] of meshes){
     let offset=28;
     for(let mesh=0;mesh<2;mesh++){

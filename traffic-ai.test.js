@@ -91,7 +91,7 @@ import {signalUniforms,signalLamps} from "./assets/traffic-signals.js";
 
 test("indicators light the correct side of every model and clear on reuse",()=>{
   class Vec{constructor(x,y,z,w){Object.assign(this,{x,y,z,w})}}
-  for(let variant=0;variant<12;variant++){
+  for(let variant=0;variant<15;variant++){
     const params=signalUniforms(variant,Vec);
     const front=params.signalFront.value,rear=params.signalRear.value;
     assert.ok(front.z<0&&rear.z>0);
