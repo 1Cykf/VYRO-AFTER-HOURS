@@ -1,4 +1,4 @@
-import {beamCode,beamLevel} from "./traffic-signals.js?v=8";
+import {beamCode,beamLevel} from "./traffic-signals.js?v=9";
 import {wrapShader} from "./vinyl.js";
 import {city,stops} from './city.js?v=59';
 export const modes = ["Road", "Free Roam", "Drift", "Open street grid", "Open skid pad"];
