@@ -287,6 +287,35 @@ test("native Free Roam steering, recovery and peer positions work at right angle
     }`);
 });
 
+test("Sakura Pass changes all six sections, preserves crossings and restores both roads",()=>{
+  runGame(`
+    const original=roadTables.map(row=>row.slice());
+    selectDriftRoad(true);
+    const drift=roadTables[0].slice();
+    assert.ok(selectDriftRoad("sakura"));
+    assert.equal(routeName(0),"Sakura Pass");
+    for(const [a,b] of driftFixed){
+      for(let d=Math.max(0,a);d<=Math.min(Nt,b);d++){
+        for(let i=0;i<roadTables.length;i++)
+          assert.equal(roadTables[i][Oa+d],original[i][Oa+d]);
+      }
+    }
+    for(let start=0;start<Nt;start+=Ci){
+      let changed=0;
+      for(let d=start;d<start+Ci;d++){
+        assert.ok(Math.abs(Ne(d))/stationScale(d)<1/29);
+        if(Math.abs(e0[Oa+d]-original[0][Oa+d])>.5)changed++;
+      }
+      assert.ok(changed>100);
+    }
+    selectDriftRoad(true);
+    assert.deepEqual(e0,drift);
+    selectDriftRoad(false);
+    assert.deepEqual(roadTables,original);
+    assert.equal(routeName(0),"Lago di Sera");
+  `);
+});
+
 test("Drift adds linked bends in all six sections and restores the pass exactly",()=>{
   runGame(`
     import {runInNewContext} from "node:vm";
@@ -402,7 +431,7 @@ test("road taper keeps tyres, walls, scenery and spawning traffic aligned",()=>{
       if(d===0||d===400){
         const road=m7(d).find(({name})=>name==="road").packet.position;
         const width=Math.hypot(road[18]-road[0],road[20]-road[2]);
-        assert.ok(Math.abs(width-15)<.001,"asphalt width "+width);
+        assert.ok(Math.abs(width-12)<.001,"asphalt width "+width);
       }
       for(const sign of [-1,1]){
         const npc=T0(()=>.5,d,sign);

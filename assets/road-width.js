@@ -1,6 +1,6 @@
 // Metres added on each side. Precompute the tapers once for both mesh builders.
 // The existing asphalt mesh ends at ±4.585 m, including both shoulders.
-const EXTRA=15/2-4.585;
+const EXTRA=12/2-4.585;
 export function widthSurvey(length,fixed){
   const widths=new Float32Array(length+1).fill(EXTRA);
   for(const [start,end] of fixed){

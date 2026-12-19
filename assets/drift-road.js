@@ -1,12 +1,14 @@
 // Stations still correspond to the original scenery. Move the centreline
 // sideways on open stretches, easing back to zero before fixed structures.
-export function driftSurvey([x,z,heading,bend,bank],origin,length,fixed){
+export function driftSurvey([x,z,heading,bend,bank],origin,length,fixed,sakura=false){
   const rows=[x,z,heading,bend,bank].map(row=>row.slice());
   const [east,south,yaw,turn,crossfall]=rows;
   const scale=new Float64Array(x.length).fill(1);
   const {sin,cos,atan2,hypot,min,max,PI}=Math;
   const ease=t=>t>=1?1:t*t*t*(10+t*(6*t-15));
-  const phase=d=>2*PI*d/122+.54*sin(d/64)+.95*sin(d/145);
+  const phase=sakura
+    ? d=>2*PI*d/189+.51*sin(d/106)+.85*cos(d/237)
+    : d=>2*PI*d/122+.54*sin(d/64)+.95*sin(d/145);
   function curve(start,end){
     if(end-start<105)return;
     const a=start+origin,b=end+origin;
@@ -18,7 +20,8 @@ export function driftSurvey([x,z,heading,bend,bank],origin,length,fixed){
     for(let i=a;i<=b;i++){
       const d=i-origin;
       const envelope=ease(min(i-a,b-i,64)/64);
-      const offset=amplitude*envelope*(7.2+1.05*cos(d/104)+.64*sin(d/73))*sin(phase(d));
+      const width=sakura?5.3+1.1*sin(d/133):7.2+1.05*cos(d/104)+.64*sin(d/73);
+      const offset=amplitude*envelope*width*sin(phase(d));
       dx.push(offset*cos(heading[i]));
       dz.push(offset*sin(heading[i]));
     }

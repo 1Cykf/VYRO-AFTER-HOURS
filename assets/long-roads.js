@@ -238,7 +238,7 @@ export function buildWorld(game,T){
     void main(){
       vec4 t=texture2D(treeline,uv0,-.3);
       if(t.a<.52)discard;
-      vec3 tree=t.rgb*(bounce*.89+keyLight*(.12+.41*staticShadow(P)));
+      vec3 tree=autumnLeaf(t.rgb,grovePhase(P.xz))*(bounce*.89+keyLight*(.12+.41*staticShadow(P)));
       gl_FragColor=vec4(aerial(tree,P),1.);
     }`});
   for(const side of [-1,1])for(let x=side<0?520:416;x<(side<0?1980:2300);x+=108){
