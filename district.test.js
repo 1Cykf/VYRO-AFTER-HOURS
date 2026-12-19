@@ -288,19 +288,61 @@ test("native Free Roam steering, recovery and peer positions work at right angle
     }`);
 });
 
-test("Sakura Pass changes all six sections, preserves crossings and restores both roads",()=>{
+import {gates,gateAt,forksOpen,forkLane} from "./assets/branches.js";
+import {valley,setValley,followGate} from "./assets/valley.js";
+
+test("the everyday road opens the torii roads and nothing else",()=>{
+  const road={run:{mode:0,gates:true}},roam={run:{mode:1}},race={run:{mode:0}};
+  for(const cut of cuts){
+    const at={d:(cut[0]+cut[1])/2,l:cut[2]},gate=gates.includes(cut);
+    assert.equal(forksOpen({...at,...road}),gate);
+    assert.equal(forkLane({...at,...road}),gate?cut[2]:0);
+    assert.ok(forksOpen({...at,...roam}));
+    assert.ok(!forksOpen({...at,...race}));
+    assert.equal(!!forkHint({d:cut[0]-20,l:0,...road}),gate||gates.some(([a,b])=>cut[0]-20>=a-400&&cut[0]-20<b));
+    assert.equal(forkHint({d:cut[0]-20,l:0,...race}),null);
+  }
+});
+
+test("the torii roads lead right, change the valley and change it back",()=>{
+  assert.ok(gates.length===1&&gates[0][0]<1000);
+  const drive=(cut,ahead,onGate=true)=>{
+    let last=valley.bloom;
+    const [a,b]=cut;
+    for(let i=0;i<=b-a;i++){
+      const d=ahead?a+i:b-i;
+      followGate(gateAt(d,onGate?offset(d,cut):0),d);
+      assert.ok(Math.abs(valley.bloom-last)<.05);
+      last=valley.bloom;
+    }
+    followGate(null,0);
+    return valley.to;
+  };
+  for(const cut of gates){
+    assert.ok(cut[2]>0);
+    setValley(0);
+    assert.equal(drive(cut,true,false),0);
+    assert.equal(drive(cut,true),1);
+    assert.equal(drive(cut,false),0);
+    assert.equal(drive(cut,false),1);
+    // Turning round part-way keeps the valley the car came from.
+    setValley(0);
+    const [from,to]=cut.islands[0];
+    followGate([from,to],from+10);followGate([from,to],(from+to)/2-5);followGate([from,to],from+1);
+    followGate(null,0);
+    assert.equal(valley.bloom,0);
+  }
+  setValley(0);
+});
+
+test("Sakura Pass has bends of its own, shares the torii bridge and leaves the pass as it was",()=>{
   runGame(`
     const original=roadTables.map(row=>row.slice());
-    selectDriftRoad(true);
-    const drift=roadTables[0].slice();
     assert.ok(selectDriftRoad("sakura"));
-    assert.equal(routeName(0),"Sakura Pass");
-    for(const [a,b] of driftFixed){
-      for(let d=Math.max(0,a);d<=Math.min(Nt,b);d++){
-        for(let i=0;i<roadTables.length;i++)
-          assert.equal(roadTables[i][Oa+d],original[i][Oa+d]);
-      }
-    }
+    assert.ok(valley.road);
+    for(const [a,b] of [...driftFixed,[700,1050]])
+      for(let d=Math.max(0,a);d<=Math.min(Nt,b);d++)
+        for(let i=0;i<roadTables.length;i++)assert.equal(roadTables[i][Oa+d],original[i][Oa+d]);
     for(let start=0;start<Nt;start+=Ci){
       let changed=0;
       for(let d=start;d<start+Ci;d++){
@@ -309,11 +351,28 @@ test("Sakura Pass changes all six sections, preserves crossings and restores bot
       }
       assert.ok(changed>100);
     }
-    selectDriftRoad(true);
-    assert.deepEqual(e0,drift);
+    const far={d:2000,run:{mode:1}};
+    assert.ok(!forksOpen(far));
     selectDriftRoad(false);
+    assert.ok(forksOpen(far));
     assert.deepEqual(roadTables,original);
-    assert.equal(routeName(0),"Lago di Sera");
+  `);
+});
+
+test("the everyday road comes round to the start at speed and events still finish",()=>{
+  runGame(`
+    for(const [mode,run] of [["drive",{mode:0,gates:true}],["drive",{mode:1}],["trial",{mode:0}]]){
+      const events=[],car=new PR((t,e)=>events.push([t,e]));
+      car.trafficEnabled=false;
+      car.reset(23900,mode);
+      Object.assign(car,{run:{...newRun(0),...run},vel:30,started:true});
+      for(let i=0;i<600&&!events.some(e=>e[0]==="lap"||e[0]==="finish");i++)car.tick({turn:0,throttle:.3,brake:0,hand:0},1/60);
+      if(mode==="trial"){assert.ok(car.finished);continue}
+      assert.deepEqual(events.filter(e=>e[0]==="lap"),[["lap",2]]);
+      assert.ok(!car.finished&&car.d<2&&car.vel>20&&car.sector===0);
+      for(let i=0;i<60;i++)car.tick({turn:0,throttle:.3,brake:0,hand:0},1/60);
+      assert.ok(car.d>15);
+    }
   `);
 });
 
