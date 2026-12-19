@@ -71,6 +71,11 @@ CARS = {
     "raptor-r": {
         "src": "ford/2024_ford_f-150_raptor_r.glb",
         "front": "+z", "wheelbase": 3.693, "rim": 0.57,
+        # bumpers, arches, steps, grille and bed are black plastic, not bare metal
+        "retag": [
+            (r".", lambda P: np.ones(len(P), bool), MATTE_BLACK, (METAL,)),
+            (r".", lambda P: (P[:, 1] < .65) | (P[:, 2] < -1.3), MATTE_BLACK, (CHROME,)),
+        ],
         "rules": [
             (r"^tire\|", TYRE),
             (r"^Rim_T\||^material\|", RIM),

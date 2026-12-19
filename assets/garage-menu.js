@@ -10,7 +10,7 @@ export function garageMarkup({maker,car,stats,paints,paint,cars,current,options,
     info:`<div class="stack"><div class="garageMaker">${esc(maker)} · ${esc(car.year)}</div><div class="subhead">${esc(car.name)}</div><div class="detail">${esc(car.type)}</div>${stats}</div>`,
     side:`<section class="garageSide" aria-label="Customise">${options[0]}<div class="swatches">${swatches}</div>${options.slice(1).join('')}</section>`,
     strip:`<nav class="garageStrip" aria-label="Cars">${cars.map(({id,name})=>
-      `<button class="row carCard" data-action="car-${id}"${id===current?' aria-current="true"':''}><img src="./plates/garage/${id}.webp?v=2" width="360" height="180" alt="" loading="lazy" decoding="sync" draggable="false"><span>${esc(name)}</span><span class="end">${id===current?check:''}</span></button>`).join('')}</nav>`,
+      `<button class="row carCard" data-action="car-${id}"${id===current?' aria-current="true"':''}><img src="./plates/garage/${id}.webp?v=4" width="360" height="180" alt="" loading="lazy" decoding="sync" draggable="false"><span>${esc(name)}</span><span class="end">${id===current?check:''}</span></button>`).join('')}</nav>`,
   };
 }
 
