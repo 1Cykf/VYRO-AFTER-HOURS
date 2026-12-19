@@ -43,7 +43,7 @@
 #cityHint{position:fixed;top:14%;left:50%;transform:translateX(-50%);z-index:13;color:#c7fff0;background:#091522de;border-radius:18px;font:600 13px system-ui;padding:9px 14px;pointer-events:none}
 
 #turnArrows{position:fixed;pointer-events:none;z-index:11;top:calc(18px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:26px}
-#turnArrows[hidden]{display:none}
+#turnArrows[hidden],#overlay:not([hidden])~#turnArrows{display:none}
 #turnArrows svg{width:34px;height:30px;fill:#ffffff2b}
 #turnArrows svg.on{fill:#2df571;filter:drop-shadow(0 0 6px #2df571d9)}
 
