@@ -1,4 +1,4 @@
-import {extraWidth} from "./road-width.js";
+import {extraWidth,EXTRA} from "./road-width.js";
 import {junction,mouths,across,crossHit,surfaceDistance,crossingContact,crossHint,drawNetwork} from "./crossroads.js";
 import {buildWorld} from "./long-roads.js";
 // The existing route uses survey distance d and signed lateral offset l in
@@ -26,6 +26,7 @@ const routes=[];
 // keeps going straight through each fork.
 for(const cut of cuts){
   const [a,b]=cut,len=b-a;
+  cut.pad=viaducts.includes(cut)?EXTRA:0;
   cut.other=null;
   cut.ramp=len/2;
   routes.push(cut);
@@ -55,7 +56,7 @@ for(const cut of routes){
   cut.islands=[];
   let island;
   for(let d=cut[0];d<=cut[1];d+=2){
-    if(Math.abs(offset(d,cut))>=divider){
+    if(Math.abs(offset(d,cut))>=divider+2*cut.pad){
       if(!island){island=[d,d];cut.islands.push(island)}
       island[1]=d;
     }else island=null;
@@ -68,10 +69,10 @@ export function boundary(d,l){
   if(!cut||cut[2]*l<0)return;
   const sign=Math.sign(cut[2]),q=l*sign,w=Math.abs(offset(d,cut));
   if(islandAt(cut,d)){
-    if(q<w*.5)return {sign,limit:()=>4.31};
-    if(q<w)return {sign:-sign,limit:x=>4.31-Math.abs(offset(x,cut))};
+    if(q<w*.5)return {sign,limit:()=>4.31+cut.pad};
+    if(q<w)return {sign:-sign,limit:x=>4.31+cut.pad-Math.abs(offset(x,cut))};
   }
-  return {sign,limit:x=>4.31+Math.abs(offset(x,cut))};
+  return {sign,limit:x=>4.31+cut.pad+Math.abs(offset(x,cut))};
 }
 // Distance inside a parapet. At a crossover the end face can stop the
 // car longitudinally, so resolving only its side would snap it to a lane.
@@ -81,12 +82,13 @@ function penetration(d,l,r=0){
   if(!cut)return q+r>4.31+extraWidth(d)?[q+r-4.31-extraWidth(d),0,side]:undefined;
   const w=cut[2]*l>0?Math.abs(offset(d,cut)):0;
   const slope=()=>Math.abs(offset(d+.5,cut))-Math.abs(offset(d-.5,cut));
-  if(q+r>w+4.31)return [q+r-w-4.31,w?-slope():0,side];
-  if(!w||q+r<4.31||q-r>w-4.31)return;
+  const limit=4.31+cut.pad;
+  if(q+r>w+limit)return [q+r-w-limit,w?-slope():0,side];
+  if(!w||q+r<limit||q-r>w-limit)return;
   for(const [a,b] of cut.islands){
     const start=d-a+r,end=b-d+r;
     if(start<0||end<0)continue;
-    const inner=q+r-4.31,outer=w-4.31-q+r;
+    const inner=q+r-limit,outer=w-limit-q+r;
     const depth=Math.min(inner,outer,start,end);
     if(depth===start)return [depth,1,0];
     if(depth===end)return [depth,-1,0];
@@ -158,7 +160,7 @@ export function roadside(batch,index,station,T){
   const cut=branchAt(d,l);
   if(!cut||cut[2]*l<0||Math.abs(l)<3.9)return false;
   const pad=batch[index+19]<9?3:1;
-  if(Math.abs(l)>Math.abs(offset(d,cut))+edge+pad)return false;
+  if(Math.abs(l)>Math.abs(offset(d,cut))+edge+cut.pad+pad)return false;
   mask[i]=2;return true;
 }
 
@@ -221,7 +223,7 @@ export function buildCuts(game,T){
     const [a,b,peak]=cut,side=Math.sign(peak);
     const road=new Builder(),hard=new Builder();
     const at=(d,l,y=0)=>point(d,l,y-.00117*l*l);
-    const width=d=>Math.abs(offset(d,cut));
+    const width=d=>Math.abs(offset(d,cut)),half=edge+cut.pad,railX=4.45+cut.pad;
     const sep=d=>!!islandAt(cut,d);
     const steel=[.39,.405,.415],concrete=[.32,.315,.306];
     function rail(d,base,s){
@@ -243,38 +245,38 @@ export function buildCuts(game,T){
     let previous;
     for(let d=a;d<=b;d+=2){
       const row=road.pos.length/3;
-      const w=width(d),inner=Math.max(edge,w-edge),outer=w+edge;
+      const w=width(d),inner=Math.max(half,w-half),outer=w+half;
       for(let j=0;j<=6;j++){
         const l=side*(inner+(outer-inner)*j/6);
         const apron=(!sep(d)&&j<3)?Math.min(1,w*.55):0;
-        const k=road.vertex(at(d,l),l-side*w,d,[0,-apron,-40-side*w]);
+        const k=road.vertex(at(d,l),(l-side*w)*edge/half,d,[0,-apron,-40-side*w]);
         if(j&&d>a)road.quad(previous+j-1,previous+j,k,k-1,side<0);
       }
       previous=row;
       if(d===b)break;
-      rail(d,t=>side*(width(t)+4.45),side);
+      rail(d,t=>side*(width(t)+railX),side);
       if(sep(d)&&sep(d+2)){
-        rail(d,()=>side*4.45,side);
-        rail(d,t=>side*(width(t)-4.45),-side);
+        rail(d,()=>side*railX,side);
+        rail(d,t=>side*(width(t)-railX),-side);
       }
       if(!sep(d)||!sep(d+2)){
         // Span the gap between the road decks at junctions. Subdivide
         // across the camber as well as along the original centreline.
-        const gap=t=>Math.max(0,width(t)-edge*2);
+        const gap=t=>Math.max(0,width(t)-half*2);
         if(gap(d)>0||gap(d+2)>0){
           const start=road.pos.length/3;
           for(const t of [d,d+2])for(let j=0;j<=10;j++){
-            const l=side*(edge+gap(t)*j/10);
+            const l=side*(half+gap(t)*j/10);
             road.vertex(at(t,l),l,t,[0,-1,-40]);
           }
           for(let k=start;k<start+10;k++)road.quad(k,k+1,k+12,k+11,side<0);
         }
       }
       if(sep(d)!==sep(d+2)){
-        const t=sep(d)?d:d+2,span=width(t)-8.9;
+        const t=sep(d)?d:d+2,span=width(t)-2*railX;
         const count=Math.max(1,Math.ceil(span/1.4));
         for(let j=0;j<count;j++){
-          const l=side*(4.45+span*(j+.5)/count);
+          const l=side*(railX+span*(j+.5)/count);
           hard.box(at(t,l,.34),span/count+.025,.72,.28,heading(t),concrete,.15);
           hard.box(at(t,l,.64),span/count+.035,.12,.32,heading(t),steel,.84);
           if(j%2===0)hard.box(at(t,l,.53),.23,.16,.34,heading(t),[.96,.56,.075],.78);
@@ -283,7 +285,7 @@ export function buildCuts(game,T){
       if(d%24===0&&w>9){
         const h=Math.max(4,point(d).y+2);
         hard.box(at(d,side*w,-h/2-.2),2.2,h,3,heading(d),concrete,.12);
-        hard.box(at(d,side*w,-.87),8.9,1.34,2.8,heading(d),concrete,.12);
+        hard.box(at(d,side*w,-.87),2*railX,1.34,2.8,heading(d),concrete,.12);
       }
     }
     const works=hard.packet();

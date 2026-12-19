@@ -143,7 +143,7 @@ export function installDriver(app){
     }
   }
   function clear(){
-    active.clear();padHeld.clear();horn(false);app.state.flashBeam=false;
+    active.clear();padHeld.clear();horn(false);app.state.flashBeam=false;app.state.flashUntil=0;
   }
   function key(event){
     const id=keys.get(event.code);
@@ -188,6 +188,7 @@ export function installDriver(app){
     for(const id of ['throttle','brake','back','hand'])e[id]=Math.max(e[id],amount(id));
     horn(amount('horn')>.3);
     const flash=amount('flash')>.3;
+    if(flash)s.flashUntil=performance.now()+220;
     if(s.flashBeam!==flash){s.flashBeam=flash;app.invalidate()}
     if(cfg.cancel&&Math.abs(indicator)===1&&Math.abs(s.vel)>2){
       if(s.angle*indicator>.42)turned=true;

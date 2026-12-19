@@ -1,12 +1,19 @@
 // Metres added on each side. Precompute the tapers once for both mesh builders.
 // The existing asphalt mesh ends at ±4.585 m, including both shoulders.
-const EXTRA=12/2-4.585;
-export function widthSurvey(length,fixed){
+export const EXTRA=12/2-4.585;
+export function widthSurvey(length,fixed,bridges=[]){
   const widths=new Float32Array(length+1).fill(EXTRA);
   for(const [start,end] of fixed){
     for(let d=Math.max(0,Math.floor(start)-64);d<=Math.min(length,end+64);d++){
       const t=Math.min(1,Math.max(0,start-d,d-end)/64);
       widths[d]=Math.min(widths[d],EXTRA*t*t*(3-2*t));
+    }
+  }
+  // Restore full carriageway width on the spans, easing into fixed approaches.
+  for(const [a,b] of bridges){
+    for(let d=Math.max(0,a-24);d<=Math.min(length,b+24);d++){
+      const t=Math.max(a-d,d-b,0)/24;
+      widths[d]=Math.max(widths[d],EXTRA*(1-t*t*(3-2*t)));
     }
   }
   return widths;

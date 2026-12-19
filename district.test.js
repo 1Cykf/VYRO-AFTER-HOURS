@@ -142,7 +142,8 @@ test("drivable two-way forks and solid divider ends in both directions",()=>{
       const l=offset(d,route);
       assert.equal(localLane(d,l),0);
       assert.ok(!offRoad(d,l,1.1));
-      assert.ok(offRoad(d,l+4.5*side));
+      assert.ok(!offRoad(d,l+(4.15+route.pad)*side));
+      assert.ok(offRoad(d,l+(4.5+route.pad)*side));
       const yaw=Math.atan(offset(d+.5,route)-offset(d-.5,route));
       for(const turn of [yaw,yaw+Math.PI]){
         assert.equal(roadContact({d,l,yaw:turn},hull,straight,straight),undefined);
@@ -427,8 +428,8 @@ test("road taper keeps tyres, walls, scenery and spawning traffic aligned",()=>{
   runGame(`
     for(const d of [0,58,88,130,400,740,1510,2200,4920,12000,22400]){
       const w=profile.extra(d);
-      if([88,740,1510,2200].includes(d))assert.equal(w,0);
-      if(d===0||d===400){
+      if([88,1510,2200].includes(d))assert.equal(w,0);
+      if(d===0||d===400||d===740){
         const road=m7(d).find(({name})=>name==="road").packet.position;
         const width=Math.hypot(road[18]-road[0],road[20]-road[2]);
         assert.ok(Math.abs(width-12)<.001,"asphalt width "+width);
@@ -533,5 +534,134 @@ test("traction, ABS, limiter and vibration settings affect the live simulator",(
     assert.equal(events[0][1].strongMagnitude,.2);
     motor.attach(null);motor.flush(200);
     assert.equal(events.length,1);
+  `);
+});
+
+test("procedural towns build without the old settlement pack or facade atlas",()=>{
+  const html=readFileSync("index.html","utf8");
+  const packs=JSON.parse(html.match(/id="vyro-packs">(.+?)<\/script>/)[1]);
+  assert.doesNotMatch(html,/set-settlements|villages\.bin/);
+  for(const [index,offset,size] of Object.values(packs.files)){
+    assert.ok(offset+size<=packs.groups[index][1]);
+  }
+  for(const [path,,count] of packs.groups){
+    const index=packs.groups.findIndex(g=>g[0]===path);
+    assert.equal(Object.values(packs.files).filter(entry=>entry[0]===index).length,count);
+  }
+  runGame(`
+    import {buildWorld as createSideTowns} from "./long-roads.js";
+    const uniforms={sight:{value:650},openCuts:{value:1}};
+    const pass=buildTerraces(branchTypes,uniforms,Ye);
+    assert.equal(pass.root.children.length,Ye.length);
+    for(const group of pass.root.children){
+      const {normal,uv}=group.getObjectByName("terraces").geometry.attributes;
+      // The pavement is built first on each street. Both sides must face up.
+      let paved=0;
+      for(let i=0;i<uv.count;i++){
+        if(uv.getX(i)===5&&normal.getY(i)>.9)paved++;
+      }
+      assert.ok(paved>100);
+    }
+    pass.update(Ye[2][0]);
+    const trims=pass.root.children[2].children.filter(child=>!child.isMesh);
+    assert.ok(trims.some(child=>child.visible)&&trims.some(child=>!child.visible));
+    for(const [a,b] of Ye){
+      pass.update(a);
+      assert.ok(pass.plots.some(p=>p.d>a&&p.d<b));
+    }
+    const dummy=()=>({uniforms:{},fragmentShader:"void main(){}"});
+    const scene=new ye();
+    const update=createSideTowns({scene,u:uniforms,materials:{hill:dummy(),bankDepth:dummy(),hard:dummy(),road:dummy()},
+      nature:{rock:dummy(),crag:dummy()},crinale:{root:{material:dummy()}}},branchTypes);
+    for(const l of [-950,1050]){
+      update({run:{mode:1},d:88,l});
+      assert.ok(scene.children.some(group=>group.visible&&group.getObjectByName("terraces")));
+    }
+    for(const root of [pass.root,scene])root.traverse(obj=>{
+      if(obj.name!=="terraces")return;
+      const {position,normal,tone,uv}=obj.geometry.attributes;
+      for(const attr of [position,normal,tone,uv]){
+        assert.equal(attr.count,position.count);
+        assert.ok(attr.array.every(Number.isFinite));
+      }
+    });
+    pass.dispose();
+  `);
+});
+
+test("multiplayer keeps high beams and flashes separate from nearby vehicles",()=>{
+  runGame(`
+    const car=new PR();car.reset(2150);car.carId=0;
+    const prefs={designs:[B0()],paints:[0]};
+    const sender=new WP(0),receiver=new WP(1);
+    const lamp=car=>signalLamps({params:{}},car,.14,0);
+    const npc={active:true,flashT:0};
+    let now=1000;
+    function transfer(){
+      now+=100;
+      const msg=sender.frame(car,prefs,now,false);
+      assert.ok(receiver.receive(msg,now),msg);
+      assert.equal(lamp(npc),.14);
+      return lamp(receiver.peer);
+    }
+    car.driverSettings={lights:2};
+    assert.equal(transfer(),.85);
+    car.flashBeam=true;
+    assert.equal(transfer(),2.5);
+    car.flashBeam=false;
+    assert.equal(transfer(),2.5);
+    car.flashUntil=0;
+    assert.equal(transfer(),.85);
+    car.driverSettings.lights=3;
+    assert.equal(transfer(),1.85);
+    car.driverSettings.lights=1;
+    assert.equal(transfer(),0);
+    car.driverSettings.lights=0;
+    assert.equal(transfer(),.14);
+    assert.equal(lamp({flashT:1.28}),1.6);
+  `);
+});
+test("street grid accepts old frames and validates the light code",()=>{
+  const frame=[100,0,.5,.5,.5,0,1,0,0,0,0];
+  const receive=data=>readFrame(JSON.stringify(data),100,0);
+  assert.equal(receive(frame).beamCode,0);
+  assert.equal(receive([...frame,6]).beamCode,6);
+  assert.equal(receive([...frame,8]),undefined);
+});
+
+test("street lighting stays off in daylight and limits dusk pools to nearby active roads",async()=>{
+  const {streetLighting}=await import("./assets/terraces.js");
+  const u={dusk:{value:0}},system=streetLighting(u),car={x:0,z:0};
+  for(let x=11;x>=1;x--)system.lights.push({x,y:6.74,z:0,sideRoad:x===1});
+  system.update(car,true);
+  assert.equal(u.streetCount.value,0);
+  u.dusk.value=1;
+  system.update(car,false);
+  assert.equal(u.streetCount.value,8);
+  assert.deepEqual([...u.streetCenters.value.filter((_,i)=>i%3===0)],[2,3,4,5,6,7,8,9]);
+  system.update(car,true);
+  assert.equal(u.streetCenters.value[0],1);
+  system.update({x:200,z:0},true);
+  assert.equal(u.streetCount.value,0);
+});
+
+test("bridge spans use shaded geometry in both road layouts",()=>{
+  runGame(`
+    {
+      const uniforms={openCuts:{value:0}};
+      const system=buildBridges(branchTypes,uniforms,oe,bridgeOffset);
+      for(const mode of [0,1]){
+        uniforms.openCuts.value=mode;
+        for(const [start,end] of oe){
+          assert.ok(Math.abs(profile.extra((start+end)/2)-1.415)<.001);
+          system.update((start+end)/2,{ahead:0,back:0},true);
+          const visible=system.root.children.filter(o=>o.visible);
+          assert.equal(visible.length,1);
+          const mesh=visible[0].getObjectByName("span");
+          assert.ok(mesh.material.isShaderMaterial);
+          assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+        }
+      }
+    }
   `);
 });

@@ -44,6 +44,16 @@ const lenses=[
   [[.68,.78,-2.39],[.69,.8,2.5]]
 ];
 
+// Keep a short tap visible across relay polling intervals. Bits 0–1 select
+// auto/off/low/high and bit 2 carries the momentary high beam.
+export function beamCode(car,now=performance.now()){
+  if(car.flashBeam)car.flashUntil=now+220;
+  return ((car.driverSettings?.lights??0)&3)|(car.flashBeam||now<car.flashUntil?4:0);
+}
+export function beamLevel(code,ambient){
+  return code&4?2.5:code===3?1.85:code===2?.85:code===1?0:ambient;
+}
+
 export function signalUniforms(variant,Vector4){
   const [front,rear]=lenses[variant];
   return {
@@ -60,7 +70,8 @@ export function signalLamps(model,car,lampsOn,time=performance.now()/1000){
     signalFront.value.w=on&&(car.hazard||car.signal<0)?1:0;
     signalRear.value.w=on&&(car.hazard||car.signal>0)?1:0;
   }
-  if(car.remote||!(car.flashT>0))return lampsOn;
+  if(car.remote)return beamLevel(car.beamCode??0,lampsOn);
+  if(!(car.flashT>0))return lampsOn;
   // Two quick flashes of the main beam, like a driver pulling the stalk.
   const phase=(1.3-car.flashT)%.65;
   return phase<.18||(phase>.3&&phase<.46)?Math.max(1.6,lampsOn*1.8):lampsOn;

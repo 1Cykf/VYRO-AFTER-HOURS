@@ -1,4 +1,6 @@
-import {junction as J,edge,roads,squares,nearest,initSurvey,lateralPoint as point,localXZ,height} from "./crossroads.js";
+import {bridgeMaterial,stayedSpan} from "./bridge-design.js";
+import {frontage,terrace,bench,streetLight,architectureMaterial,paving,verge} from "./terraces.js";
+import {junction as J,edge,lakeExtra,roads,squares,nearest,initSurvey,lateralPoint as point,localXZ,height} from "./crossroads.js";
 
 const {abs,min,max,hypot,sin,cos,atan2,PI}=Math;
 const smooth=t=>{t=max(0,min(1,t));return t*t*(3-2*t)};
@@ -26,7 +28,8 @@ function bore(game,T){
 export function buildWorld(game,T){
   initSurvey(T.point,T.heading);
   bore(game,T);
-  const groups=[],kit=game.villages.kit;
+  const sideLights=[];
+  const groups=[],materials={...game.materials,terraces:architectureMaterial(T,game.u),span:bridgeMaterial(T,game.u)};
   const h=T.heading(J),{Builder,Attribute}=T;
   const stone=[.43,.418,.39],steel=[.41,.44,.45],amber=[.94,.5,.08],cream=[.8,.755,.65];
   let seed=79263;
@@ -39,7 +42,7 @@ export function buildWorld(game,T){
       packet.far=packet.index.length;
       packets.push({name,packet});
     }
-    const group=T.chunk(J,game.materials,packets);
+    const group=T.chunk(J,materials,packets);
     const metal=group.getObjectByName("hard");
     if(metal)metal.geometry.setAttribute("gate",new Attribute(new Uint8Array(metal.geometry.attributes.position.count),1));
     group.name="Free Roam / "+Math.round(x)+" / "+Math.round(y);
@@ -67,6 +70,7 @@ export function buildWorld(game,T){
     const at=(fn,[x,y])=>fn(side*(4.5+x),y);
     const beam=[[.16,.36],[.09,.42],[.17,.5],[.09,.58],[.16,.65],[.24,.65]];
     for(const profile of urban?[section]:[section,beam])for(let j=1;j<profile.length;j++){
+      if(urban&&j===2)continue; // The paving batch supplies the horizontal face.
       const u=profile[j-1],v=profile[j];
       b.face(at(A,u),at(B,u),at(B,v),at(A,v),profile===beam?steel:stone,profile===beam?.84:.12);
     }
@@ -76,18 +80,18 @@ export function buildWorld(game,T){
     }
   }
   for(const route of roads){
-    const path=route.path;
+    const path=route.path,deck=[];
     const meters=route.length;
     let prev,along=0;
     function sample(i,t,dir){
       const [x,y]=path[i],[a,b]=path[i+1];
       const len=hypot(a-x,b-y),u=(a-x)/len,v=(b-y)/len;
       const X=x+t*u,Y=y+t*v;
-      const bw=abs(X)<20?edge+(8-edge)*(1-smooth((abs(X)-edge)/14)):edge;
+      const bw=abs(X)<20?edge+(8-edge)*(1-smooth((abs(X)-edge)/14)):edge+lakeExtra(X);
       const angle=dir===0?atan2(u,v):atan2(path[i+dir+1][0]-path[i+dir-1][0],path[i+dir+1][1]-path[i+dir-1][1]);
       return {x:X,y:Y,angle,at:(w,e=0)=>point(Y-sin(angle)*w*bw/edge,X+cos(angle)*w*bw/edge,e)};
     }
-    let road=new Builder(),hard=new Builder(),station=0;
+    let road=new Builder(),hard=new Builder(),walk=new Builder(),station=0;
     for(let i=0;i+1<path.length;i++){
       const [x,y]=path[i],[a,b]=path[i+1],len=hypot(a-x,b-y);
       const t0=max(0,edge-station),t1=min(len,meters-edge-station);
@@ -96,20 +100,27 @@ export function buildWorld(game,T){
       const first=sample(i,t0,0),last=sample(i,t1,t1===len&&i+2<path.length?1:0);
       const A=prev||first,B=last;
       prev=B;
-      const ax=abs(A.x),inTube=A.x>15&&A.x<526;
+      const ax=abs(A.x),inTube=A.x>15&&A.x<526,onDeck=A.x< -10&&A.x> -597;
       const urban=ax>(route.side<0?690:790)&&ax<(route.side<0?1212:1350)&&A.y<J+(route.side<0?224:284);
       const base=road.pos.length/3;
       for(const row of [A,B]){
         const d=station-len+(row===A?t0:t1);
-        const tone=inTube?[.68,.536,.35]:[0,-(1-smooth((min(d,meters-d)-edge)/6)),0];
+        const tone=inTube?[.68,.536,.35]:[onDeck?-2:0,-(1-smooth((min(d,meters-d)-edge)/6)),0];
         for(const w of [-edge,-3.96,-2.36,0,2.36,3.96,edge])
           road.vertex(row.at(w),w,d+124,tone);
       }
       for(let k=base;k<base+6;k++)road.quad(k,k+1,k+8,k+7);
       const angle=h+A.angle;
       if(inTube)tunnel(hard,A.at,B.at,along);
-      else for(const side of [-1,1])rail(hard,A.at,B.at,side,angle,along,urban);
-      if(A.x< -10&&A.x> -597){
+      else for(const side of [-1,1]){
+        rail(hard,A.at,B.at,side,angle,along,urban);
+        if(urban)paving(walk,side,station-len+t0,station-len+t1,2.78,
+          x=>A.at(side*(4.5+x),.15),x=>B.at(side*(4.5+x),.15));
+      }
+      if(onDeck){
+        deck.push(A);
+        for(const side of [-1,1])
+          hard.face(A.at(side*4.55,-.1),A.at(side*5.9,-.1),B.at(side*5.9,-.1),B.at(side*4.55,-.1),stone,.12);
         hard.face(A.at(-4.6,-.26),A.at(4.6,-.26),B.at(4.6,-.26),B.at(-4.6,-.26),stone,.12);
         if(along%15===0){
           const y=A.at(0).y+2;
@@ -119,8 +130,23 @@ export function buildWorld(game,T){
       }
       along++;
       if(along%58===0||station>=meters-edge){
-        emit(A.x,A.y,{road,hard},780);road=new Builder();hard=new Builder();
+        emit(A.x,A.y,{road,hard,terraces:walk},780);
+        road=new Builder();hard=new Builder();walk=new Builder();
       }
+    }
+    if(deck.length){
+      const span=new Builder(),length=2*(deck.length-1);
+      const at=(d,side,x,y)=>{
+        const i=Math.min(deck.length-2,Math.floor(d/2)),t=d/2-i;
+        const a=deck[i].at(side*x,y),b=deck[i+1].at(side*x,y);
+        return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};
+      };
+      for(let i=0;i<5;i++){
+        stayedSpan(span,at,length*i/5,length*(i+1)/5);
+        const row=deck[Math.round((i+.5)*(deck.length-1)/5)];
+        box(span,row.at(0,-1.28),14+2*lakeExtra(row.x),1.7,3.6,h+row.angle,stone,0);
+      }
+      emit(-300,J,{span},780);
     }
   }
 
@@ -154,70 +180,33 @@ export function buildWorld(game,T){
     }
     emit(x,J,{hard});
   }
-  // Reuse decoded village meshes, atlas, baked occlusion and both LODs.
-  const models=new Map(),props=[];
-  const facade=new T.Material({uniforms:game.villages.material.uniforms,
-    vertexShader:game.villages.material.vertexShader.replace("N=normal;","N=normalize(mat3(modelMatrix)*normal);"),
-    fragmentShader:game.villages.material.fragmentShader});
-  function geometry(name){
-    if(models.has(name))return models.get(name);
-    const model=kit.get(name);
-    if(!model)return;
-    const {points,normal,count,uv,data,shelter,indices}=model;
-    const g=new T.Geometry(),xyz=new Float32Array(count*3),norm=new Int8Array(count*3);
-    for(let i=0;i<count*3;i+=3){
-      xyz[i]=points[i];xyz[i+1]=points[i+2];xyz[i+2]=-points[i+1];
-      norm[i]=normal[i];norm[i+1]=normal[i+2];norm[i+2]=-normal[i+1];
-    }
-    g.setAttribute("position",new Attribute(xyz,3));
-    g.setAttribute("normal",new Attribute(norm,3,true));
-    g.setAttribute("uv",new Attribute(uv,2));
-    g.setAttribute("info",new Attribute(data,4));
-    g.setAttribute("uvShelter",new Attribute(shelter||new Uint16Array(count*2),2));
-    g.setIndex(new Attribute(indices,1));g.computeBoundingSphere();
-    models.set(name,g);return g;
-  }
-  function place(name,x,y,angle,e=0,scale=1,reach=245){
-    const near=geometry(name),far=geometry(name+".far")||near;
-    const mesh=new T.Mesh(near,facade);
-    mesh.position.copy(point(y,x,e));mesh.rotation.y=-h-angle;
-    mesh.scale.setScalar(scale);mesh.updateMatrix();mesh.matrixAutoUpdate=false;
-    mesh.visible=false;game.scene.add(mesh);
-    props.push({mesh,x,y,near,far,reach});
-  }
-  const names=Object.keys(T.widths);
+  // Frontages face the nearest straight street. Leave intersections open.
   for(const route of roads){
-    const path=route.path;
-    const [x,y]=path[0],[a,b]=path.at(-1);
-    const horizontal=abs(y-b)<.1;
     if(route.length>320||route.length<150)continue;
+    const [x,y]=route.path[0],[a,b]=route.path.at(-1);
     const angle=atan2(a-x,b-y),u=sin(angle),v=cos(angle);
+    const terraces=new Builder(),trim=new Builder();
     for(const side of [-1,1]){
-      const rot=angle+side*PI/2;
-      let prev;
-      for(let k=12;k<route.length-20;){
-        const id=names[Math.floor(random()*names.length)],w=T.widths[id];
-        const offset=k+w*.5;
-        k+=w+random()*3;
-        if(id===prev||random()<(horizontal?.12:.35))continue;
-        prev=id;
-        const px=x+offset*u,py=y+offset*v;
-        place(id,px+side*v*8.8,py-side*u*8.8,rot,.09);
-        if(random()<.72)place(random()<.48?"cafe":"planter",px+side*v*6.22,py-side*u*6.22,rot,.15,1,82);
-      }
-      for(let k=9;k<route.length-6;k+=26){
-        place("lanterna",x+k*u+side*v*5.11,y+k*v-side*u*5.11,rot,.15,1,134);
+      const at=(k,l,batch=trim)=>frontage(batch,point(y+k*v-side*u*l,x+k*u+side*v*l,.15),h+angle+side*PI/2);
+      for(let k=22;k<route.length-21;k+=18){
+        const id=Math.floor(random()*24);
+        if(id%7!==0)terrace(at(k,9,terraces),id,12+id%4,(x<0?2:4)+id%4,at(k,9));
+        bench(at(k,6.18));
+        if(id%3===0)verge(at(k+4,5.55),id);
+        streetLight(at(k-7,5.34),sideLights);
       }
     }
+    emit((x+a)/2,(y+b)/2,{terraces},510);
+    emit((x+a)/2,(y+b)/2,{terraces:trim},route.length/2+110);
   }
-  place("Torre",-1196,J+220,PI,0,1,490);
-  place("Cappella",1348,J+278,PI/2,0,1,490);
-  for(let i=25;i<595;i+=33){
-    const p=roads[0].path[Math.min(roads[0].path.length-2,Math.round(i*.5))];
-    const q=roads[0].path[roads[0].path.indexOf(p)+1];
-    const a=atan2(q[0]-p[0],q[1]-p[1]);
-    place("lamp",p[0]+cos(a)*4.93,p[1]-sin(a)*4.93,a+PI/2,0,1,240);
+  const lamps=new Builder();
+  for(let i=12;i<296;i+=16){
+    const [x,y]=roads[0].path[i],[a,b]=roads[0].path[i+1];
+    const angle=atan2(a-x,b-y);
+    const lampX=4.93*(1+lakeExtra(x)/edge);
+    streetLight(frontage(lamps,point(y-sin(angle)*lampX,x+cos(angle)*lampX),h+angle+PI/2),sideLights);
   }
+  emit(-300,J,{terraces:lamps},670);
   // Land beyond the bridge and the mountain. The verge follows the same
   // vertical survey as the wheels, with a gradual fall to the lake shore.
   function relief(x,y){
@@ -231,16 +220,6 @@ export function buildWorld(game,T){
     const floor=point(y,x).y;
     return -(floor+5)*(1-land)+land*(rise-.105);
   }
-  const leaves=new T.Material({uniforms:game.u,side:T.DoubleSide,
-    vertexShader:`varying vec2 uv0;varying vec3 P;void main(){P=position;uv0=uv;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
-    fragmentShader:T.light+`
-    varying vec3 P;varying vec2 uv0;uniform sampler2D treeline;
-    void main(){
-      vec4 t=texture2D(treeline,uv0,-.3);
-      if(t.a<.52)discard;
-      vec3 tree=autumnLeaf(t.rgb,grovePhase(P.xz))*(bounce*.89+keyLight*(.12+.41*staticShadow(P)));
-      gl_FragColor=vec4(aerial(tree,P),1.);
-    }`});
   for(const side of [-1,1])for(let x=side<0?520:416;x<(side<0?1980:2300);x+=108){
     for(let y=-108;y<820;y+=108){
       const hill=new Builder(),grove=new Builder();
@@ -251,40 +230,29 @@ export function buildWorld(game,T){
         if(k&&j)hill.quad(id-size-2,id-size-1,id,id-1,side<0);
       }
       emit(side*(x+54),y+54,{hill},751);
-      for(let i=0;i<(side<0?34:77);i++){
+      for(let i=0;i<(side<0?13:22);i++){
         const a=side*(x+108*random()),b=y+108*random(),e=relief(a,b);
         const gap=nearest(a,b)?.dist??26;
         if(gap<9||e< -2.2||point(b,a,e).y<2||abs(a)<538)continue;
-        if(gap<19&&random()<.19){place("cypress",a,b,0,e,.74+random()*.56,135);continue}
-        const id=Math.floor(random()*(side<0?10:6)),u=(id%4+.008)*.25,v=(4-Math.floor(id/4)+.008)*.2;
-        const height=6+random()*11;
-        for(const angle of [.51,2.08]){
-          const dx=cos(angle)*height*.36,dz=sin(angle)*height*.36;
-          const root=point(b,a,e-.62),start=grove.pos.length/3;
-          for(const [sgn,k] of [[-1,0],[1,0],[1,1],[-1,1]]){
-            const p=root.clone();p.x+=sgn*dx;p.z+=sgn*dz;p.y+=k*height;
-            grove.vertex(p,u+(sgn+1)*.123,v+k*.197);
-          }
-          grove.quad(start,start+1,start+2,start+3);
+        if(gap<16&&abs(a)>690&&b<J+295)continue;
+        const height=5+random()*9,root=point(b,a,e-.5);
+        const p=(j,r,y)=>({x:root.x+r*cos(j*PI/3),y:root.y+y,z:root.z+r*sin(j*PI/3)});
+        grove.box(p(0,0,height*.22),.32,height*.44,.32,0,[.22,.14,.09]);
+        for(const tier of [0,1]){
+          const r=height*(tier?.15:.21),bottom=height*(tier?.49:.22);
+          const color=tier?[.14,.34,.21]:[.085,.25,.16];
+          for(let j=0;j<6;j++)grove.face(p(j+1,r,bottom),p(j,r,bottom),
+            p(j,.08,bottom+height*.51),p(j+1,.08,bottom+height*.51),color);
         }
       }
-      if(!grove.pos.length)continue;
-      const data=grove.packet(),g=new T.Geometry();
-      g.setAttribute("position",new Attribute(data.position,3));
-      g.setAttribute("uv",new Attribute(data.uv,2));g.setIndex(new Attribute(data.index,1));
-      const group=new T.Mesh(g,leaves);group.visible=false;group.layers.set(7);
-      game.scene.add(group);groups.push({group,x:side*(x+54),y:y+54,reach:555});
+      if(grove.pos.length)emit(side*(x+54),y+54,{terraces:grove},555);
     }
   }
+  for(const p of sideLights){p.sideRoad=true;game.villages?.lighting?.lights.push(p)}
   return car=>{
     const enabled=car.run?.mode===1&&car.d<1100;
     const p=T.point(car.d,car.l);
     const [px,py]=abs(car.l)>edge&&car.d<690?[car.l,car.d]:localXZ(p.x,p.z);
     for(const {x,y,group,reach} of groups)group.visible=enabled&&(x-px)**2+(y-py)**2<reach**2;
-    for(const {mesh,x,y,near,far,reach} of props){
-      const d=(x-px)**2+(y-py)**2;
-      mesh.visible=enabled&&d<reach**2;
-      mesh.geometry=d<65**2?near:far;
-    }
   };
 }

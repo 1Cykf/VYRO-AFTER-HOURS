@@ -1,4 +1,4 @@
-import {extraWidth} from "./road-width.js";
+import {extraWidth,EXTRA} from "./road-width.js";
 // Local survey for the east-west road. d is northing from the original
 // station datum, l is signed distance across the pass, both in metres.
 // Away from the intersection this is a fixed frame, independent of the bends
@@ -85,17 +85,20 @@ for(const s of [-1,1]){
   route(west?"Costa Nord":"Belvedere",s,[[a,north],[a,high-62],[a,high+44],[a+86,high+44],[b,high+44],[c,high+44],[c,north]]);
 }
 
+export function lakeExtra(x){
+  return EXTRA*smooth((-x-16)/35)*smooth((640+x)/43);
+}
 export function surfaceDistance(d,l,road=nearest(l,d)){
   if(!road)return Infinity;
   if(abs(l)<16)return max(0,abs(d-junction)-3.5*(1-smooth((abs(l)-edge)/10)));
-  return road.dist;
+  return road.dist*edge/(edge+lakeExtra(l));
 }
 export function crossHit(d,l,r=0){
   const passDepth=abs(l)+r-4.31-extraWidth(d);
   if(passDepth<=0)return;
   const n=nearest(l,d);
   if(!n)return [min(1,passDepth),0,Math.sign(l)];
-  const depth=surfaceDistance(d,l,n)+r-4.31;
+  const depth=surfaceDistance(d,l,n)*(1+lakeExtra(l)/edge)+r-4.31-lakeExtra(l);
   // Near a corner the closest escape can be back onto the through lane.
   if(passDepth<depth)return [passDepth,0,Math.sign(l)];
   if(depth>0)return [depth,n.v/n.dist,n.u/n.dist];

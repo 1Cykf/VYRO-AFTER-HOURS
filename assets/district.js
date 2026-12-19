@@ -1,3 +1,4 @@
+import {beamCode,beamLevel} from "./traffic-signals.js?v=6";
 import {wrapShader} from "./vinyl.js";
 import {city,stops} from './city.js?v=59';
 export const modes = ["Road", "Free Roam", "Drift", "Open street grid", "Open skid pad"];
@@ -39,12 +40,14 @@ export function drive(p,input,dt,drift){
 export function readFrame(raw,now,last){
   let a;
   try{a=JSON.parse(raw)}catch{return}
-  if(!Array.isArray(a)||a.length!==11||!a.every(Number.isFinite))return;
+  if(!Array.isArray(a)||(a.length!==11&&a.length!==12)||!a.every(Number.isFinite))return;
   const [stamp,id,r,g,b,x,z,yaw,v,steer,score]=a;
+  const code=a[11]??0;
+  if(!Number.isInteger(code)||code<0||code>7)return;
   if(stamp<=last||abs(now-stamp)>8000||!Number.isInteger(id)||id<0||id>5||
     [r,g,b].some(c=>c<0||c>1.001)||abs(x)>397||abs(z)>397||abs(yaw)>1e6||
     abs(v)>60||abs(steer)>1||score<0||score>1e10)return;
-  return {stamp,id,r,g,b,x,z,yaw,v,steer,score};
+  return {stamp,id,r,g,b,x,z,yaw,v,steer,score,beamCode:code};
 }
 
 const vertexShader=`
@@ -64,7 +67,8 @@ ${wrapShader}
 uniform float vinyl,tint;
 uniform vec3 lamp,paint;
 uniform vec4 hubs;
-uniform float kind,brake,grid;
+uniform sampler2D riviera;
+uniform float kind,brake,grid,beam,streetWet;
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,73.4)))*4375.3);}
 vec3 sky(vec3 d){
   float h=max(0.,d.y);
@@ -84,7 +88,9 @@ void main(){
     float edge=max(abs(P.x),abs(P.z));
     float road=min(q.x,q.y);
     float grain=(hash(floor(P.xz*35.))-.5)*(1.-smoothstep(4.,27.,length(P-cameraPosition)));
-    c=vec3(.168,.168,.212)+grain*.062;
+    float patchTone=hash(floor(P.xz/vec2(5.,12.)));
+    float tracks=1.-smoothstep(.12,.46,abs(abs(road-2.)-.74));
+    c=vec3(.178,.18,.196)+grain*.086+(patchTone-.5)*.012-.024*tracks;
     if(edge>96. && road>10.)c=vec3(.32,.30,.34);
     float line=stripe(road-8.,.11);
     float dash=stripe(road,.085)*step(1.9,mod(max(q.x,q.y),6.))*step(10.,max(q.x,q.y));
@@ -98,19 +104,31 @@ void main(){
       line+=stripe(abs(P.x)-4.,.084)*step(2.,mod(P.z,6.));
       dash=stripe(P.x,.11);
     }
+    if(streetWet>0. && (road<9. || edge<87.)){
+      float water=streetWet*clamp(.72+.32*patchTone-.21*tracks+grain*.25,0.,1.);
+      float sheen=.08+.38*pow(1.-abs(v.y),4.);
+      c=mix(c*(1.-.36*water),sky(reflect(v,vec3(0.,1.,0.))),water*sheen);
+    }
     c+=.52*line+vec3(.88,.52,.12)*dash;
     if(edge>397.)c=vec3(.11,.19,.26)+sky(reflect(v,vec3(0.,1.,0.)))*.26;
     vec2 d=vec2(distance(P.xz,hubs.xy),distance(P.xz,hubs.zw));
     c*=.32+.68*smoothstep(.55,2.65,min(d.x,d.y));
   }else if(kind==1.){
-    vec2 uv=vec2(P.x+P.z,P.y)/vec2(3.,3.6);
-    vec2 cell=fract(uv);
-    float w=step(.19,cell.x)*step(.27,cell.y)*step(cell.y,.82)*step(.6,hash(floor(uv)));
-    c=mix(vec3(.105,.115,.18),vec3(.24,.205,.27),abs(n.x))+.09*sky(reflect(v,n));
-    c+=w*mix(vec3(.29,.61,.83),vec3(.98,.63,.29),hash(vec2(floor(P.y/14.),1.)));
-    if(P.y<.52)c=vec3(.85,.49,.21);
-    else if(P.y<3.)c*=.5;
-    else if(P.y<3.28)c=vec3(.24,.84,.95);
+    float along=dot(P.xz,vec2(n.z,-n.x));
+    vec2 unit=vec2(along/2.8,P.y/3.55);
+    vec2 frame=fract(unit);
+    float occupied=step(.59,hash(floor(unit)));
+    vec3 trim=mix(vec3(.19,.85,.77),vec3(1.,.47,.24),step(.5,hash(floor((P.xz+384.)/96.))));
+    vec3 pane=mix(vec3(.052,.115,.17)+.27*sky(reflect(v,n)),vec3(.98,.71,.43),occupied*.86);
+    c=mix(vec3(.27,.32,.39),pane,step(.08,frame.x)*step(.22,frame.y));
+    if(frame.y<.052 && mod(floor(unit.y),4.)==0.)c=trim;
+    if(P.y<4.3){
+      float bay=along/12.;
+      float shop=mod(floor(bay),4.);
+      vec2 uv=.5*(vec2(mod(shop,2.),floor(shop*.5))+vec2(.006+.988*fract(bay),.004+.336*P.y/4.3));
+      c=texture2D(riviera,uv).rgb*vec3(.82,.74,.69)+trim*.044;
+    }
+    if(abs(n.y)>.5)c=vec3(.16,.22,.27);
   }else{
     float f=pow(1.-abs(dot(n,v)),3.);
     vec3 env=sky(reflect(v,n));
@@ -120,7 +138,7 @@ void main(){
     if(M==1.)c=env*.51*(1.-.85*tint);
     if(M==6.)c=base*(.81+.32*n.y);
     if(M==8.||M==9.)c=vec3(.74+.26*brake,.045,.02);
-    if(M==10.)c=lamp;
+    if(M==10.)c=lamp*(.24+beam*1.48);
     if(M==13.||M==16.)c=vec3(.94,.46,.09);
   }
   gl_FragColor=vec4(mix(c,min(sky(v),vec3(1.,.65,.52)),smoothstep(38.,490.,distance(P,cameraPosition))*.96),1.);
@@ -135,7 +153,7 @@ export function createDistrict(app,mode,T){
   const materials=[],geometries=[];
   function material(kind,color=new Color()){
     const mat=new Material({vertexShader,fragmentShader,side:DoubleSide,
-      uniforms:{kind:{value:kind},grid:{value:drift?0:1},paint:{value:color},hubs:{value:hubs},brake:{value:0},
+      uniforms:{streetWet:{value:0},beam:{value:0},riviera:game.u.riviera,kind:{value:kind},grid:{value:drift?0:1},paint:{value:color},hubs:{value:hubs},brake:{value:0},
         wrapInk:{value:new Color()},wrapLayout:{value:new Vector4()},vinyl:{value:0},tint:{value:0},lamp:{value:new Color(1,1,1)}}});
     materials.push(mat);return mat;
   }
@@ -155,7 +173,7 @@ export function createDistrict(app,mode,T){
     geometries.push(g);
     const mesh=new Mesh(g,material(kind));scene.add(mesh);return mesh;
   }
-  batch(0,q=>q(-1200,0,-1200,[2400,0,0],[0,0,2400],[0,1,0]));
+  const ground=batch(0,q=>q(-1200,0,-1200,[2400,0,0],[0,0,2400],[0,1,0]));
   function walls(q,x,z,w,h){
     for(const s of [-1,1]){
       q(x-w,-1,z+s*w,[2*w,0,0],[0,h,0],[0,0,s]);
@@ -163,12 +181,28 @@ export function createDistrict(app,mode,T){
     }
   }
   batch(1,q=>{
+    function deck(x,z,w,d,base,h){
+      for(const s of [-1,1]){
+        q(x-w,base,z+s*d,[2*w,0,0],[0,h,0],[0,0,s]);
+        q(x+s*w,base,z-d,[0,0,2*d],[0,h,0],[s,0,0]);
+      }
+      q(x-w,base+h,z-d,[2*w,0,0],[0,0,2*d],[0,1,0]);
+    }
     for(let x=-336;x<=336;x+=96)for(let z=-336;z<=336;z+=96){
       if(abs(x)+abs(z)===96)continue;
-      walls(q,x,z,35,6);
-      for(const i of [-1,1])for(const j of [-1,1]){
-        const h=10+54*sin(x*21+z*47+i*19+j*14)**4;
-        walls(q,x+i*17,z+j*17,16.95,h);
+      const row=(z+336)/96,col=(x+336)/96;
+      const id=(row*13+col*29+row*col*3)%17;
+      const side=id%2?1:-1;
+      deck(x,z,36.9,36.9,0,4.3);
+      deck(x,z,35,35,4.3,2.8);
+      const h=3.55*(4+id);
+      deck(x+side*14,z,17,29,7.1,h);
+      deck(x+side*14,z+5,14,20,7.1+h,7.1);
+      deck(x+side*14,z+9,9,10,14.2+h,3.55);
+      for(const end of [-1,1]){
+        const y=3.55*(3+(id+end*2+8)%7);
+        deck(x-side*19,z+end*16,12,14,7.1,y);
+        deck(x-side*19,z+end*16,8,10,7.1+y,3.55);
       }
     }
     walls(q,0,0,397,1.48);
@@ -199,6 +233,7 @@ export function createDistrict(app,mode,T){
       }
       root.position.set(a.x,.014,a.z);root.rotation.y=-a.yaw;
       mat.uniforms.brake.value=a.brake||0;
+      mat.uniforms.beam.value=beamLevel(a.beamCode??0,.35);
       wheels.forEach((w,i)=>w.rotation.set(a.spin,i<2?-a.steer*.47:0,Math.sign(w.position.x)*(style?.camber||0)*Math.PI/180,"YZX"));
     }};
   }
@@ -263,7 +298,7 @@ export function createDistrict(app,mode,T){
   if(pair){
     pair.frame=(_,prefs,stamp,paused)=>{
       const id=state.carId,c=paint(prefs.paints[id]);
-      return JSON.stringify([stamp,id,c.r,c.g,c.b,p.x,p.z,p.yaw,paused?0:p.v,p.steer,Math.floor(p.score)]);
+      return JSON.stringify([stamp,id,c.r,c.g,c.b,p.x,p.z,p.yaw,paused?0:p.v,p.steer,Math.floor(p.score),paused?0:beamCode(state)]);
     };
     pair.receive=(raw,now)=>{
       const a=readFrame(raw,now,last);if(!a)return false;
@@ -281,6 +316,8 @@ export function createDistrict(app,mode,T){
   return {mode,service(){town?.service(p)},reset(){previous=null;p={...spawn(pair?.seat),score:p.score}},
     close(){town?.close();closed=true;pause.remove();hud.remove();map.remove();for(const o of [...materials,...geometries])o.dispose()},
     tick(input,elapsed){
+      const weather=app.prefs.weather;
+      ground.material.uniforms.streetWet.value=weather===2?1:weather===1?.56:weather===3?0:(game.u.damp?.value??0);
       const paused=!!app.menu.page||app.duo.locked;
       pause.hidden=!!app.menu.page;hud.hidden=map.hidden=!!app.menu.page||!!app.hideHud;
       const dt=clamp(elapsed,0,.08);
@@ -301,12 +338,14 @@ export function createDistrict(app,mode,T){
       if(peer){
         const a=pair.target,k=1-exp(-dt*14);
         for(const key of ["x","z","yaw","steer","v"])peer[key]+=(a[key]-peer[key])*k;
+        peer.beamCode=app.duo.link.clock-last>450?a.beamCode&3:a.beamCode;
         peer.spin-=peer.v*dt/.35;remote?.place(peer);
       }
       if(local?.id!==state.carId){
         if(local)scene.remove(local.root);
         local=car(game.data[state.carId],paint(app.prefs.paints[state.carId]));
       }
+      p.beamCode=beamCode(state);
       local.place(p,state.tour?.car);
       town?.tick(p,state.time,paused?0:dt,hud.hidden);
       hubs.set(p.x,p.z,peer?.x??999,peer?.z??999);
