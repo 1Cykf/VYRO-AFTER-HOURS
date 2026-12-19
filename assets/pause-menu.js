@@ -1,23 +1,23 @@
 // Layout and navigation for the pause menu.
 const GROUPS=[
   ['Drive',['standings','roam','drift','race','trial','bookmark','route','splits','duo-regroup']],
-  ['Car & world',['garage','walkToggle','changeValley','spotify','lobby','photo']],
+  ['Car & world',['garage','walkToggle','changeValley','lobby','photo']],
   ['Game',['settings','driver','controls']],
 ];
 
 // Takes the menu's flat list of rows and sorts them into titled groups.
-// Anything not named above (restart, leave, end) lands last, in "Game".
+// Resume and the restart beside it stay apart, in the corner. Anything not named
+// above (leave, end) lands last, in "Game".
 export function groupRows(html){
   const rows=new Map();
   for(const [row,action] of html.matchAll(/<button class="row" data-action="([^"]+)"[\s\S]*?<\/button>/g))
     if(!rows.has(action))rows.set(action,row);
-  const resume=rows.get('resume')??'';
-  rows.delete('resume');
+  const main=['resume','restart','resetDistrict'].filter(a=>rows.has(a)).map(a=>{const row=rows.get(a);rows.delete(a);return row});
   const groups=GROUPS.map(([title,actions])=>[title,actions.filter(a=>rows.has(a)).map(a=>{
     const row=rows.get(a);rows.delete(a);return row;
   })]);
   groups.at(-1)[1].push(...rows.values());
-  return '<nav class="pauseNav">'+resume+groups.filter(([,r])=>r.length).map(([title,r])=>
+  return '<div class="pauseMain">'+main.join('')+'</div><nav class="pauseNav">'+groups.filter(([,r])=>r.length).map(([title,r])=>
     `<section aria-label="${title.replace('&','&amp;')}"><h2>${title.replace('&','&amp;')}</h2><div class="tiles">${r.join('')}</div></section>`).join('')+'</nav>';
 }
 

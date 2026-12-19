@@ -195,9 +195,6 @@ class VyroHandler(SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/api/spotify":
-            self.send_json(200, {"clientId": os.environ.get("SPOTIFY_CLIENT_ID", "").strip()})
-            return
         range_hdr = self.headers.get("Range")
         if range_hdr and range_hdr.startswith("bytes="):
             fs_path = self.translate_path(self.path)

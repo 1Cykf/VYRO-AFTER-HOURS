@@ -68,11 +68,11 @@ test('fuel floors at zero and stops drive until refuelled',()=>{
   s.tour.litres=45;drivetrain(s,.1,35,1,0,8000,5000);
   assert.equal(s.tour.link,1);
 });
-test('wipers park when disabled, auto responds to rain and high outruns low',()=>{
-  assert.equal(wiper(.95,.1,1,1),0);
-  assert.equal(wiper(0,.1,0,0),0);
-  assert.ok(wiper(0,.1,0,1)>0);
-  assert.ok(wiper(0,.1,4,0)>wiper(0,.1,3,0));
+test('wipers follow the rain on their own and park when it stops',()=>{
+  assert.equal(wiper(.95,.1,0),0);
+  assert.equal(wiper(0,.1,0),0);
+  assert.ok(wiper(.5,.1,0)>.5);
+  assert.ok(wiper(0,.1,1)>wiper(0,.1,.2));
 });
 test('daylight wraps and changes at dawn',()=>{
   const f={cycle:1,hour:0};
