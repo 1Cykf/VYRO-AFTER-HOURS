@@ -456,8 +456,8 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
   `);
 });
 
-test("all thirty-four vehicle meshes keep their wheels on the road at both detail levels",()=>{
-  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","defender-130","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
+test("all thirty-five vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","defender-130","ferrari-599xx","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
     for(const suffix of ["","-lite"]){
       const file=readFileSync("models/"+name+suffix+".car");
       const scale=file.readUInt32LE()===827479124?10000:12000;
@@ -722,5 +722,29 @@ test("bridge spans use shaded geometry in both road layouts",()=>{
         }
       }
     }
+  `);
+});
+
+test("the autopilot drives hard, overtakes and keeps the car off the walls",()=>{
+  runGame(`
+    for(const id of [37,3,36]){
+      let worst=0,top=0,time=0;
+      const car=new PR((name,hit)=>{if(name==="impact")worst=Math.max(worst,hit.deltaV||0)});
+      car.carId=id;car.reset(40);car.wetness=0;car.toggleCruise();
+      for(;time<300;time+=1/60){car.tick(CR,1/60);top=Math.max(top,car.vel)}
+      assert.ok(car.autopilot&&!car.wrecked,ei[id].name);
+      assert.ok((car.d-40)/time*3.6>102,ei[id].name+" averages "+(car.d-40)/time*3.6);
+      assert.ok(top*3.6>165,ei[id].name+" reaches "+top*3.6);
+      assert.ok(car.passes>3,ei[id].name+" passes "+car.passes);
+      assert.ok(worst<3,ei[id].name+" hits "+worst);
+    }
+  `);
+});
+
+test("every per-car table covers the whole garage",()=>{
+  runGame(`
+    for(const table of [i1,Lk,zk,fd])assert.ok(table.length>=ei.length,table.length+" of "+ei.length);
+    assert.equal(ei[37].name,"Ferrari 599XX Evo");
+    assert.equal(rP(48000)[37].spacing.length,12);
   `);
 });

@@ -109,7 +109,7 @@ export function city(app,scene,T,materials,geometries){
         case 'Fuel':app.state.tour.litres=65;app.tour.save();break;
         case 'Garage':app.tour.show(1);break;
         case 'Dealer':if(!app.state.pair){
-          const ids=[0,1,2,3,4,5,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36];
+          const ids=[0,1,2,3,4,5,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37];
           app.select(ids[(ids.indexOf(app.state.carId)+1)%ids.length]);
         }break;
       }

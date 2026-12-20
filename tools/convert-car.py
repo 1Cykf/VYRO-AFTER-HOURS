@@ -25,6 +25,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decal_cut  # noqa: E402
 import meshio_car  # noqa: E402
 import preview_car  # noqa: E402
 
@@ -36,6 +37,63 @@ PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, TYRE = 0, 1, 2, 3, 4, 5, 
 RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, BLUE, AMBER = 7, 8, 9, 10, 11, 12, 13
 INTERIOR, RIM, CALIPER, DISC = 14, 15, 16, 17
 TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY = 18, 19, 20, 21
+
+
+
+def _rgb(im):
+    return np.asarray(im.convert("RGB"), float).transpose(2, 0, 1) / 255
+
+
+def _picture(images, p, kind="img"):
+    """The part's colour picture, or with "bump" its normal map."""
+    return images[p[kind]]
+
+
+def ferrari_badges(images, p):
+    r, g, b = _rgb(_picture(images, p))
+    codes = np.full(r.shape, 99)
+    codes[(r > .5) & (g > .45) & (b < .4)] = AMBER         # the yellow of the shields
+    codes[(r > .55) & (g < .35)] = RED_LENS
+    codes[(g > .35) & (r < .35)] = 22
+    codes[(r > .7) & (b > .7)] = CREAM
+    # chrome horse and lettering exist only in the normal map, left and middle
+    shape = decal_cut.raised(_picture(images, p, "bump")).repeat(2, 0).repeat(2, 1)
+    h, w = shape.shape
+    chrome = np.zeros_like(shape); chrome[:int(h * .56), :int(w * .6)] = shape[:int(h * .56), :int(w * .6)]
+    plain = np.zeros_like(shape); plain[:int(h * .56), :int(w * .625)] = True
+    codes[plain & (codes == 99)] = 98
+    codes[chrome] = CHROME
+    return codes
+
+
+def ferrari_banner(images, p):
+    r, _, _ = _rgb(_picture(images, p))
+    return np.where(r > .5, CREAM, MATTE_BLACK)
+
+
+def ferrari_mesh(images, p):
+    r, _, _ = _rgb(_picture(images, p))
+    return np.where(r > .075, TRIM_GREY, MATTE_BLACK)
+
+
+def ferrari_wheel(images, p):
+    r, g, b = _rgb(_picture(images, p))
+    h, w = r.shape
+    y, x = np.mgrid[0:h, 0:w]
+    rad = np.hypot(x / w - .5, y / h - .5)
+    # a piece that reaches past the rim is tyre; hubs are in source space
+    q = p["pos"]; hz, hr = (.01389, .00327) if q[:, 2].mean() > 0 else (-.01381, .00339)
+    reach = np.hypot(q[:, 2] - hz, q[:, 1] - hr).max()
+    codes = np.full(r.shape, TYRE if reach > .0027 else RIM)
+    codes[(rad > .108) & (rad < .213)] = DISC
+    tyre = (rad > .25) & (rad < .4)
+    codes[tyre & (r > .5) & (g > .5) & (b < .4)] = AMBER
+    codes[tyre & (b > .4) & (r < .3)] = BLUE
+    codes[tyre & (r > .6) & (b > .6)] = CREAM
+    return codes
+
+
+DROP = -9
 
 # Per-car settings. "rules" are tried in order against "material|node name";
 # the first match decides. Special values:
@@ -158,6 +216,30 @@ CARS = {
             (r"^glows\|", "lamp"),
             (r"^plate\|", CREAM),
             (r"^trans_Badges\|", CHROME),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "ferrari-599xx": {
+        "src": "ferrari/2011_ferrari_599xx_evolution.glb",
+        "front": "+z", "wheelbase": 2.75, "rim": 0.715, "budget": (330000, 30000),
+        # the source is a hundredth of life size, so are these edges
+        "cut": [(r"BadgeA", ferrari_badges, 2e-5), (r"TexturedA", ferrari_banner, 2e-5),
+                (r"Grille[12]A", ferrari_mesh, 4.5e-5, lambda c: c[:, 2] > .018), (r"_Wheel1A_3D", ferrari_wheel, 3e-5)],
+        # clear covers over the lamps and the second skin of the windows
+        "retag": [(r"Window_Material", lambda P: (P[:, 2] < -1.2) | (P[:, 1] < .72), DROP),
+                  (r"WindowInside", lambda P: P[:, 2] < 9, DROP)],
+        "rules": [
+            (r"_Wheel1A_3D", "wheel"),
+            (r"Calliper", CALIPER),
+            (r"Paint_Material", PAINT),
+            (r"Window_Material", GLASS),
+            (r"InteriorA_Material", "trim"),
+            (r"SeatBelt", TRIM_GREY),
+            (r"LightEmissiveA", None),
+            (r"LightA_Material", "lamp"),
+            (r"BadgeA", GLOSS_BLACK),
+            (r"SpecularTint", METAL),
+            (r"Carbon2", INTERIOR),
             (r".", MATTE_BLACK),
         ],
     },
@@ -357,10 +439,25 @@ def pack(P, N, T, tags, k):
     return struct.pack("<2I", len(v), T.size) + v.tobytes() + T.astype(np.uint32).tobytes()
 
 
-DROP = -9
+def outside(P, T):
+    """Triangles that can be seen from around the car."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bc", os.path.join(ROOT, "tools", "build-cockpit.py"))
+    bc = importlib.util.module_from_spec(spec); spec.loader.exec_module(bc)
+    os.makedirs(bc.CACHE, exist_ok=True)
+    C, W, H = bc.lib(), 1400, 800
+    t = np.ascontiguousarray(T.astype(np.int32)); seen = np.zeros(len(t), bool)
+    for pitch in (-.02, -.3, -.75, -1.5):
+        for yaw in np.arange(0, 2 * np.pi, np.pi / 8) if pitch > -1 else (0,):
+            d = np.array([np.sin(yaw) * np.cos(pitch), np.sin(pitch), -np.cos(yaw) * np.cos(pitch)])
+            v = bc.project(P, np.array([0, .6, 0]) - d * 9, yaw, pitch, 24, W, H)
+            z = np.zeros(W * H, np.float32); i = np.full(W * H, -1, np.int32)
+            C.raster(bc.fp(v), bc.ip(t), len(t), W, H, bc.fp(z), bc.ip(i))
+            seen[np.unique(i[i >= 0])] = True
+    return seen
 
 
-def convert(name, cfg, outdir):
+def convert(name, cfg, outdir, lite=None):
     parts, info = meshio_car.load(os.path.join(SRC, cfg["src"]))
     P, N, T, TAG, WHEEL, LAB = [], [], [], [], [], []
     labels, colour, looks, coords, pictures = [], [], [], [], []
@@ -390,6 +487,12 @@ def convert(name, cfg, outdir):
                      uv=p["uv"][used] if p.get("uv") is not None else None)
             if p["rgba"] is None:
                 p.pop("rgba")
+        cutter = next((c for c in cfg.get("cut", []) if re.search(c[0], label)), None)
+        coded = None
+        if cutter:
+            codes = cutter[1](info["images"], p)
+            p, coded = decal_cut.cut(dict(p), codes, *cutter[2:])
+            p["rgba"] = np.full((len(p["pos"]), 4), 0.2)
         n = len(p["pos"])
         nrm = p["nrm"] if p["nrm"] is not None else np.zeros((n, 3))
         if action == "auto":
@@ -406,6 +509,8 @@ def convert(name, cfg, outdir):
             tags = np.full(n, action)
         else:
             tags = np.full(n, -1 if action == "wheel" else -2)
+        if coded is not None:  # 99 keeps the rule's own tag, 98 cuts away
+            tags = np.where(coded == 99, tags, np.where(coded == 98, DROP, coded))
         P.append(p["pos"]); N.append(nrm); T.append(p["tri"] + base); TAG.append(tags)
         on_wheel = action in ("wheel",) or action in (TYRE, RIM) or bool(re.search(cfg.get("wheel_parts", "^$"), label))
         WHEEL.append(np.full(n, on_wheel))
@@ -736,7 +841,12 @@ def convert(name, cfg, outdir):
     os.makedirs(outdir, exist_ok=True)
     stats = {}
     full_b, full_w = cfg.get("budget", (150000, 9000))
-    for suffix, bb, bw, nb in (("", full_b, full_w, 3), ("-lite", 14000, 1800, 1)):
+    sizes = (("", full_b, full_w, 3), ("-lite", 14000, 1800, 1))
+    if lite is not None:
+        sizes = sizes[1:] if lite else sizes[:1]
+    if lite:
+        tri_b = np.where(tri_b)[0]; tri_b = tri_b[outside(P, T[tri_b])]
+    for suffix, bb, bw, nb in sizes:
         (bp, bn, bt, btag), (wp, wn, wt, wtg) = build(bb, bw, nb)
         data = header + pack(bp, bn, bt, btag, k) + pack(wp, wn, wt, wtg, k)
         path = os.path.join(outdir, name + suffix + ".car")
@@ -758,7 +868,12 @@ if __name__ == "__main__":
     prev = os.path.join(ROOT, "tools", "previews")
     os.makedirs(prev, exist_ok=True)
     for n in names:
-        info = convert(n, CARS[n], out)
+        if CARS[n].get("cut"):  # cut pictures for the full car, whole panels for the light one
+            info = convert(n, CARS[n], out, lite=False)
+            whole = dict(CARS[n], cut=[(c[0], c[1], 1.0) for c in CARS[n]["cut"]])
+            info["stats"].update(convert(n, whole, out, lite=True)["stats"])
+        else:
+            info = convert(n, CARS[n], out)
         print(n, info)
         hdr, meshes = preview_car.read_car(os.path.join(out, n + ".car"))
         preview_car.sheet(*preview_car.assemble(hdr, meshes), os.path.join(prev, n + ".png"))
