@@ -99,7 +99,11 @@ def load_glb(path):
                 x = (np.mod(uv[:, 0], 1) * (w - 1)).astype(int)
                 y = (np.mod(uv[:, 1], 1) * (h - 1)).astype(int)
                 col = img[y, x] * f
-        return {"rgba": col, "metal": pbr.get("metallicFactor", 1.0) if pbr.get("metallicFactor") is not None else 1.0,
+        bump = m.get("normalTexture")
+        if bump is not None:
+            image(bump["index"])
+        return {"rgba": col, "bump": gl["textures"][bump["index"]].get("source") if bump is not None else None,
+                "metal": pbr.get("metallicFactor", 1.0) if pbr.get("metallicFactor") is not None else 1.0,
                 "rough": pbr.get("roughnessFactor", 1.0) if pbr.get("roughnessFactor") is not None else 1.0,
                 "blend": m.get("alphaMode") == "BLEND", "tex": t is not None, "factor": f,
                 "img": gl["textures"][t["index"]].get("source") if t is not None and uv is not None else None}

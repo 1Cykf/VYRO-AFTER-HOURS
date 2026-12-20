@@ -91,6 +91,16 @@ CARS = {
         "rules": [(r"_9_14\|", FABRIC, (.05, .05, .053)), (r"Material\.(007|020|010)\b", LEATHER, gain(1, .03)), (r"Material\.019", FABRIC),
                   (r".", PLASTIC, lambda c: np.minimum(c * .9 + .03, .6))],
     },
+    "ferrari-599xx": {
+        "eye": (-.4, 1.03, .48), "wheel": (9, (-.4005, .804, .05), .175),
+        # the rear-view is a camera monitor in this car
+        "screens": [(DIALS, (-.4, .835, -.27), None), (MIRROR, (-.01, 1.09, .068), None), (WING, (-.98, .95, -.13), None)],
+        # the sun strip would hide the road from the game's seat: keep its top edge
+        "drop": lambda c, l: (l == 13) | (np.isin(l, (3, 4, 9)) & (c[:, 1] > 1.0) & (c[:, 2] < .045) & (c[:, 2] > -.3) & (np.abs(c[:, 0]) < .56)
+                                          & (c[:, 1] > 1.05 + (c[:, 2] + .22) * .36) & ~((np.abs(c[:, 0]) < .085) & (c[:, 2] > .02))),
+        "rules": [(r"Paint_Material", PAINT), (r"Carbon", CARBON), (r"SeatBelt", FABRIC, (.16, .16, .165)), (r"SpecularTint", METAL),
+                  (r"InteriorA", PLASTIC, gain(1.05, .02)), (r".", PLASTIC, gain(1, .02))],
+    },
     "defender-130": {
         "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
         "screens": [(DIALS, (-.415, 1.21, -.914), None), (MAP, (.034, 1.196, -.784), None), (WING, (-.911, 1.364, -.714), None)],
