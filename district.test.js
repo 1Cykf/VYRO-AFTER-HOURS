@@ -101,12 +101,14 @@ test("all bypasses split and merge with clearance for a vehicle on either road",
   for(const cut of cuts){
     const [a,b,peak]=cut;
     assert.ok(a>end);end=b;
-    assert.equal(offset(a),0);assert.equal(offset(b),0);
-    assert.equal(offset((a+b)/2),peak);
+    // The torii road is the one that never comes back. It has its own tests.
+    const leaves=gates.includes(cut);
+    assert.equal(offset(a),0);
+    if(!leaves){assert.equal(offset(b),0);assert.equal(offset((a+b)/2),peak)}
     assert.equal(forkHint({d:a-32,l:0}).distance,32);
-    for(let d=a;d<=b;d+=.5){
+    for(let d=a;d<=b-(leaves?1:0);d+=.5){
       const x=offset(d),s=Math.sign(peak);
-      assert.ok(Math.abs(offset(d+.5)-x)<.23);
+      assert.ok(Math.abs(offset(d+.5)-x)<(leaves?.26:.23));
       assert.equal(localLane(d,x),0);
       for(const l of [s*1.6,x+s*1.6,x-s*1.6]){
         const barrier=boundary(d,l);
@@ -138,12 +140,13 @@ test("drivable two-way forks and solid divider ends in both directions",()=>{
   for(const route of roads){
     const [a,b,peak]=route;
     const side=Math.sign(peak);
-    for(let d=a;d<=b;d+=.5){
+    const leaves=gates.includes(route);
+    for(let d=a;d<=b-(leaves?6:0);d+=.5){
       const l=offset(d,route);
       assert.equal(localLane(d,l),0);
       assert.ok(!offRoad(d,l,1.1));
       assert.ok(!offRoad(d,l+(4.15+route.pad)*side));
-      assert.ok(offRoad(d,l+(4.5+route.pad)*side));
+      assert.ok(offRoad(d,l+(4.5+route.pad)*side*(leaves?1.13:1)));
       const yaw=Math.atan(offset(d+.5,route)-offset(d-.5,route));
       for(const turn of [yaw,yaw+Math.PI]){
         assert.equal(roadContact({d,l,yaw:turn},hull,straight,straight),undefined);
@@ -288,15 +291,15 @@ test("native Free Roam steering, recovery and peer positions work at right angle
     }`);
 });
 
-import {gates,gateAt,forksOpen,forkLane} from "./assets/branches.js";
-import {valley,setValley,followGate} from "./assets/valley.js";
+import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "./assets/branches.js";
+import {valley,setValley} from "./assets/valley.js";
 
 test("the everyday road opens the torii roads and nothing else",()=>{
   const road={run:{mode:0,gates:true}},roam={run:{mode:1}},race={run:{mode:0}};
   for(const cut of cuts){
-    const at={d:(cut[0]+cut[1])/2,l:cut[2]},gate=gates.includes(cut);
+    const gate=gates.includes(cut),mid=(cut[0]+cut[1])/2,at={d:mid,l:offset(mid,cut)};
     assert.equal(forksOpen({...at,...road}),gate);
-    assert.equal(forkLane({...at,...road}),gate?cut[2]:0);
+    assert.equal(forkLane({...at,...road}),gate?offset(at.d,cut):0);
     assert.ok(forksOpen({...at,...roam}));
     assert.ok(!forksOpen({...at,...race}));
     assert.equal(!!forkHint({d:cut[0]-20,l:0,...road}),gate||gates.some(([a,b])=>cut[0]-20>=a-400&&cut[0]-20<b));
@@ -304,38 +307,87 @@ test("the everyday road opens the torii roads and nothing else",()=>{
   }
 });
 
-test("the torii roads lead right, change the valley and change it back",()=>{
-  assert.ok(gates.length===1&&gates[0][0]<1000);
-  const drive=(cut,ahead,onGate=true)=>{
-    let last=valley.bloom;
-    const [a,b]=cut;
-    for(let i=0;i<=b-a;i++){
-      const d=ahead?a+i:b-i;
-      followGate(gateAt(d,onGate?offset(d,cut):0),d);
-      assert.ok(Math.abs(valley.bloom-last)<.05);
-      last=valley.bloom;
-    }
-    followGate(null,0);
-    return valley.to;
-  };
-  for(const cut of gates){
-    assert.ok(cut[2]>0);
-    setValley(0);
-    assert.equal(drive(cut,true,false),0);
-    assert.equal(drive(cut,true),1);
-    assert.equal(drive(cut,false),0);
-    assert.equal(drive(cut,false),1);
-    // Turning round part-way keeps the valley the car came from.
-    setValley(0);
-    const [from,to]=cut.islands[0];
-    followGate([from,to],from+10);followGate([from,to],(from+to)/2-5);followGate([from,to],from+1);
-    followGate(null,0);
-    assert.equal(valley.bloom,0);
+test("the torii road leaves the bridge for good and only its tunnel reaches Sakura Pass",()=>{
+  assert.equal(gates.length,1);
+  const [cut]=gates;
+  let last=0;
+  for(let d=cut[0]+1;d<=cut[1];d++){
+    const x=offset(d,cut);
+    assert.ok(x>last,"never turns back towards the bridge");
+    last=x;
   }
-  setValley(0);
+  assert.ok(offset(torii.portal,cut)>40);
+  assert.ok(torii.portal<torii.leave&&torii.leave<cut[1]&&cut[1]<torii.arrive&&torii.arrive<torii.mouth);
+  const car={mode:"drive",run:{gates:true},d:torii.leave,l:1.9,yaw:0};
+  assert.equal(passTorii(car),0,"the main road carries straight on");
+  assert.ok(gateAt(840,offset(840,cut)));
+  Object.assign(car,{l:offset(torii.leave,cut)+2,yaw:.46});
+  assert.equal(passTorii(car),1);
+  assert.ok(Math.abs(car.d-torii.arrive)<1.5);
+  assert.ok(Math.abs(car.l)<2.1&&Math.abs(car.yaw)<.01);
+  valley.road=true;
+  assert.equal(passTorii(car),0);
+  assert.ok(!forksOpen({...car,d:800}));
+  car.d=torii.arrive-2;car.yaw=Math.PI;
+  assert.equal(passTorii(car),-1);
+  assert.ok(car.d<torii.leave&&Math.abs(car.l-offset(car.d,cut))<2.6);
+  valley.road=false;
+  assert.equal(passTorii(car),0);
+  // Going there and back again ends where it began, to the centimetre.
+  for(const across of [-3,0,3]){
+    const from={d:torii.leave+.3-across*.4,l:offset(torii.leave,cut)+across,yaw:.5};
+    Object.assign(car,from);
+    assert.equal(passTorii(car),1);
+    const s=car.d-torii.arrive;
+    assert.ok(s>=0&&Math.abs(car.l-across)<1);
+    valley.road=true;car.d-=3;
+    assert.equal(passTorii(car),-1);
+    const k=Math.hypot(1,torii.slope);
+    assert.ok(Math.abs(car.d+3/k-from.d)<.01&&Math.abs(car.l+3*torii.slope/k-from.l)<.01&&Math.abs(car.yaw-from.yaw)<1e-9);
+    valley.road=false;
+  }
+  assert.equal(passTorii({...car,mode:"trial",run:{mode:0},d:torii.leave}),0);
 });
 
-test("Sakura Pass has bends of its own, shares the torii bridge and leaves the pass as it was",()=>{
+test("the map has no signal from the torii turn until the far side of the tunnel",()=>{
+  const cut=gates[0],run={mode:0,gates:true},at=(d,x=0,yaw=.46)=>noSignal({run,d,l:x+(valley.road?0:offset(d,cut)),yaw});
+  valley.road=false;
+  assert.ok(!noSignal({run,d:cut[0]-5,l:1.9,yaw:0}));
+  for(let d=cut[0];d<torii.mouth;d+=5)assert.ok(!noSignal({run,d,l:1.9,yaw:0}),"main road at "+d);
+  for(let d=cut[0]+75;d<cut[1];d+=5)assert.ok(at(d,-2)&&at(d,2),"torii road at "+d);
+  assert.ok(!noSignal({run:{mode:0},d:900,l:offset(900,cut),yaw:.46}));
+  // Coming back it stays lost in the tunnel and returns in the open.
+  assert.ok(at(torii.portal+5,0,Math.PI+.46)&&!at(torii.portal-5,0,Math.PI+.46));
+  valley.road=true;
+  assert.ok(at(torii.arrive)&&at(torii.mouth-1)&&!at(torii.mouth+1));
+  valley.road=false;
+});
+
+test("a car drives through the torii tunnel and back without touching anything",()=>{
+  runGame(`
+    for(const speed of [14,24,34])for(const back of [false,true]){
+      const seen=[],car=new PR((name,x)=>{
+        if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
+        if(name==="impact")seen.push("impact at "+car.d);
+      });
+      if(back){setValley(1);selectDriftRoad("sakura")}
+      car.trafficEnabled=false;car.reset(back?1100:690);
+      Object.assign(car,{run:{...newRun(0),gates:true},vel:speed,started:true,l:back?-1.9:1.9,yaw:back?Math.PI:0});
+      const way=back?-1:1,lane=way*1.9;
+      for(let i=0;i<1500&&(back?car.d>705:car.d<1160);i++){
+        const side=d=>!valley.road&&d>718&&car.d<940?bridgeOffset(Math.min(930,d),gates[0])+Math.max(0,d-930)*.5:0;
+        const reach=6+car.vel*.55,to=car.d+way*reach*.93;
+        const aim=Math.atan2(side(to)+lane-car.l,to-car.d)-car.yaw,off=Math.atan2(Math.sin(aim),Math.cos(aim));
+        car.tick({turn:N(2*Math.sin(off)/reach*car.vel**2/9+off*1.4,-1,1),throttle:car.vel<speed?.6:0,brake:0,hand:0},1/60);
+      }
+      assert.deepEqual(seen,[way],speed+" "+back);
+      assert.equal(valley.road,!back);
+      setValley(0);selectDriftRoad(false);
+    }
+  `);
+});
+
+test("Sakura Pass has bends of its own, leaves the pass as it was",()=>{
   runGame(`
     const original=roadTables.map(row=>row.slice());
     assert.ok(selectDriftRoad("sakura"));
@@ -369,9 +421,15 @@ test("the everyday road comes round to the start at speed and events still finis
       for(let i=0;i<600&&!events.some(e=>e[0]==="lap"||e[0]==="finish");i++)car.tick({turn:0,throttle:.3,brake:0,hand:0},1/60);
       if(mode==="trial"){assert.ok(car.finished);continue}
       assert.deepEqual(events.filter(e=>e[0]==="lap"),[["lap",2]]);
-      assert.ok(!car.finished&&car.d<2&&car.vel>20&&car.sector===0);
+      // It changes place inside the tunnel, well before the mouth.
+      assert.ok(!car.finished&&car.d>=lapStart&&car.d<lapStart+2&&car.vel>12&&car.sector===0);
+      assert.equal(Jr(car.d),0,"no tunnel light until the scenery is built");
+      Object.assign(car,{yaw:0,l:1.9});
       for(let i=0;i<60;i++)car.tick({turn:0,throttle:.3,brake:0,hand:0},1/60);
-      assert.ok(car.d>15);
+      assert.ok(car.d>lapStart+15);
+      car.vel=-5;car.throttle=0;
+      for(let i=0;i<900;i++)car.tick({turn:0,throttle:0,brake:1,hand:0},1/60);
+      assert.ok(car.d>lapStart,"reversing never leaves the tunnel the wrong way");
     }
   `);
 });

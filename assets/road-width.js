@@ -25,7 +25,9 @@ export function widen(widths,d,l){
   if(!x||x>=32)return l;
   const station=Math.max(0,Math.min(widths.length-1,d));
   const i=Math.floor(station);
-  const extra=widths[i]+((widths[i+1]??widths[i])-widths[i])*(station-i);
+  // Short of the start, the road narrows again towards the tunnel at -80.
+  const t=d<0?Math.max(0,Math.min(1,(d+76)/60)):1;
+  const extra=(widths[i]+((widths[i+1]??widths[i])-widths[i])*(station-i))*t*t*(3-2*t);
   // Preserve shoulder width, blending back into the distant landscape.
   return l+Math.sign(l)*extra*Math.min(1,x/3.96,(32-x)/22);
 }

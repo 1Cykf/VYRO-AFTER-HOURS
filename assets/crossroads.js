@@ -1,3 +1,4 @@
+import {crown} from "./branches.js?v=9";
 import {extraWidth,EXTRA} from "./road-width.js";
 // Local survey for the east-west road. d is northing from the original
 // station datum, l is signed distance across the pass, both in metres.
@@ -170,7 +171,7 @@ export function lateralPoint(d,x,e=0,out=origin.clone()){
   return out;
 }
 export function projectPoint(d,l,e=0,out){
-  return across(d,l)?lateralPoint(d,l,e,out):basePoint(d,l,e-.00117*l*l,out);
+  return across(d,l)?lateralPoint(d,l,e,out):basePoint(d,l,e-crown(d,l),out);
 }
 export function roadHeading(d,x){
   return across(d,x)?theta:baseHeading(d);
