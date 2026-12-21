@@ -14,8 +14,8 @@ export function lateral(car,h){
 
 // Speed that still makes every bend within reach, braking hard for each one.
 function cornerSpeed(car,h,top){
-  const grip=lateral(car,h),brake=(8.2-1.9*car.wetness)*min(1.1,car.car.grip);
-  const reach=min(430,40+car.vel*car.vel/(2*brake)*1.25);
+  const grip=lateral(car,h),brake=(8.2-1.9*car.wetness)*min(car.car.attackCruise?1.35:1.1,car.car.grip);
+  const reach=min(car.car.attackCruise?1500:430,40+car.vel*car.vel/(2*brake)*1.25);
   let speed=top;
   for(let x=0;x<reach;x+=x<90?5:9){
     const c=abs(h.curve(car.d+x));
@@ -59,7 +59,7 @@ function canPass(car,lead,h){
 }
 
 export function plan(car,h){
-  const top=min(car.car.speed*(car.tuneSpeed||1)/3.6*.98,86);
+  const top=min(car.car.speed*(car.tuneSpeed||1)/3.6*.98,car.car.attackCruise?145:86);
   let speed=cornerSpeed(car,h,top);
   if(h.village(car.d,10))speed=min(speed,27);
   let lead=null;
@@ -70,7 +70,7 @@ export function plan(car,h){
   if(car.passing&&(!car.passing.active||car.d>car.passing.d+9))car.passing=null;
   if(!car.passing&&lead){
     const gap=lead.d-car.d,closing=car.vel-lead.speed;
-    if(gap<24+max(0,closing)*2.6&&(lead.wrecked||car.vel>9))car.passing=canPass(car,lead,h);
+    if(gap<(car.car.attackCruise?34:24)+max(0,closing)*(car.car.attackCruise?3.2:2.6)&&(lead.wrecked||car.vel>9))car.passing=canPass(car,lead,h);
   }
   const clear=car.passing&&car.l<-.35;
   if(car.passing){
@@ -111,5 +111,5 @@ export function drive(car,dt,h){
   const wideBy=car.l+clamp(car.lat,-2,3)*.3-(4.02+wide-car.car.edge);
   if(wideBy>0&&car.vel>14)return {turn,throttle:clamp(.3-wideBy,0,.3),brake:clamp(wideBy*.9,0,.5),hand:0};
   if(car.cruiseTarget<.38&&car.vel<.85)return {turn,throttle:0,brake:.32,hand:0};
-  return {turn,throttle:clamp(.34+off*.62,0,1),brake:off<-.35?clamp(-off*.34,0,.96):0,hand:0};
+  return {turn,throttle:clamp((car.car.attackCruise?.48:.34)+off*.62,0,1),brake:off<-.35?clamp(-off*.34,0,.96):0,hand:0};
 }

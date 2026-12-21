@@ -609,9 +609,34 @@ test("bridge spans use shaded geometry in both road layouts",()=>{
   `);
 });
 
+test("One:1 launches hard, settles after steering and withstands heavy impacts",()=>{
+  runGame(`
+    const car=new PR();
+    car.select(5);car.reset(8620);car.wetness=0;car.assist="sport";
+    // Hold the road sample fixed to isolate acceleration from bends and traffic.
+    function step(turn=0){
+      car.d=8620;car.l=1.38;car.yaw=0;car.time+=1/120;
+      O7(car,{throttle:1,turn},1/120);
+    }
+    for(let j=0;j<600;j++)step();
+    assert.ok(car.kmh>290);
+    for(let j=600;j<3600;j++)step();
+    assert.ok(car.kmh>510 && car.kmh<=521);
+    for(let j=0;j<36;j++)step(.35);
+    assert.ok(car.rot>.2);
+    for(let j=0;j<120;j++)step();
+    assert.ok(Math.abs(car.rot)<.06 && Math.abs(car.sideVel)<.5);
+    car.impact(20,1);
+    assert.ok(!car.wrecked && car.bodyWear<.3 && car.engineDamage<.2);
+    assert.ok(car.tyreDamage.every(d=>d<.5));
+    car.impact(48,1);
+    assert.ok(car.wrecked);
+  `);
+});
+
 test("the autopilot drives hard, overtakes and keeps the car off the walls",()=>{
   runGame(`
-    for(const id of [37,3,36]){
+    for(const id of [37,3,36,5]){
       let worst=0,top=0,time=0;
       const car=new PR((name,hit)=>{if(name==="impact")worst=Math.max(worst,hit.deltaV||0)});
       car.carId=id;car.reset(40);car.wetness=0;car.toggleCruise();
@@ -621,6 +646,7 @@ test("the autopilot drives hard, overtakes and keeps the car off the walls",()=>
       assert.ok(top*3.6>165,ei[id].name+" reaches "+top*3.6);
       assert.ok(car.passes>3,ei[id].name+" passes "+car.passes);
       assert.ok(worst<3,ei[id].name+" hits "+worst);
+      if(id===5)assert.ok(top*3.6>250 && car.passes>=8);
     }
   `);
 });
