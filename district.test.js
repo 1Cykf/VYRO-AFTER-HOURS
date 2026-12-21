@@ -632,3 +632,65 @@ test("every per-car table covers the whole garage",()=>{
     assert.equal(rP(48000)[37].spacing.length,12);
   `);
 });
+
+test("a private drive goes round, and both cars keep sight of each other",()=>{
+  runGame(`
+    const cars=[0,1].map(seat=>{
+      const car=new PR();car.reset(0,"pair");car.run={gates:true};car.started=true;
+      car.pair=new WP(seat,2);car.d=Nt-260-70*seat;return car;
+    });
+    const prefs={designs:ei.map(()=>[0,0,0]),paints:ei.map(()=>0)};
+    const drive=(steps,each)=>{for(let i=0;i<steps;i++){
+      cars.forEach((car,seat)=>{car.vel=38;car.yaw=0;car.l=seat?1.7:-1.7;car.tick({throttle:.4,brake:0,hand:0,turn:0},1/60)});
+      const now=drive.now=(drive.now??1e6)+1000/60;
+      if(i%3===0)cars.forEach((car,seat)=>assert.ok(cars[1-seat].pair.receive(car.pair.frame(car,prefs,now,false),now),"frame at "+car.d));
+      each?.(i);
+    }};
+    drive(30);
+    drive(1200,()=>{
+      const [a,b]=cars,gap=(a.d-b.d+1.5*lapLength)%lapLength-lapLength/2;
+      assert.ok(Math.abs(a.d-a.pair.peer.d-gap)<1&&Math.abs(b.pair.peer.d-b.d-gap)<1,"gap at "+a.d);
+      assert.ok(a.nearby.length===1&&b.nearby.length===1,"in sight at "+a.d);
+    });
+    for(const car of cars)assert.ok(car.laps===2&&!car.finished&&car.d<500);
+    // A car on the other road is out of sight.
+    cars[0].pair.peer.sakura=true;kR(cars[0],0);
+    assert.equal(cars[0].nearby.length,0);
+  `);
+});
+
+test("the other car stays on the tunnel road beyond the joint",()=>{
+  runGame(`
+    const draw=(d,l)=>{
+      const f={remote:true,active:true,d,l,yaw:0,sign:1,time:0};
+      const body=Object.assign(new ye(),{panelDamage:true,rims:[],data:{lite:true},poseTraffic(){},params:{lamps:{},brake:{value:0}}});
+      const at={value:Array.from({length:9},()=>new Ut())};
+      tR.prototype.updateTraffic.call({trafficPool:new Map([[f,body]]),look:{},partner:()=>null,camera:body,localCars:[],
+        u:{cars:at,axes:{value:at.value.map(()=>new B())},trafficBeams:{value:[]}}},{d,nearby:[f]},0);
+      return body;
+    };
+    for(const joint of [Nt+lapEnd,lapStart]){
+      const a=draw(joint-.02,1.7),b=draw(joint+.02,1.7);
+      assert.ok(a.position.distanceTo(b.position)<.08,"no step at "+joint);
+      assert.ok(a.quaternion.angleTo(b.quaternion)<.03,"no turn at "+joint);
+    }
+  `);
+});
+
+test("the GT3 RS wheel has a rebuilt centre and keeps its rim and paddles",()=>{
+  runGame(`
+    const {readFileSync}=await import("node:fs"),{gunzipSync}=await import("node:zlib");
+    let file=readFileSync("../models/porsche911-cockpit.bin");
+    if(file[0]===31)file=gunzipSync(file);
+    const part=kM(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),1)[0],old=part.wheel;
+    const count=(g,m)=>{let n=0;for(const i of g.index.array)n+=g.attributes.finish.getX(i)===m;return n};
+    porscheWheel(part,{Geometry:te,Attribute:lt});
+    const {position:p,normal:n}=part.wheel.attributes;
+    assert.ok(p.array.every(Number.isFinite)&&part.wheel.index.array.every(i=>i<p.count));
+    for(const m of [67,81,9])assert.equal(count(part.wheel,m),count(old,m));
+    for(let i=0;i<p.count;i++){
+      assert.ok(Math.hypot(p.getX(i),p.getY(i))<.19&&Math.abs(p.getZ(i))<.09);
+      assert.ok(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<.03);
+    }
+  `);
+});

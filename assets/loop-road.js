@@ -338,5 +338,5 @@ function openBores(game){
     });
   };
 }
-// Events still end at the lighthouse.
-export const loops=car=>car.mode==="drive"&&!!car.run?.gates;
+// Solo and private drives go round and round.
+export const loops=car=>(car.mode==="drive"||car.mode==="pair")&&!!car.run?.gates;
