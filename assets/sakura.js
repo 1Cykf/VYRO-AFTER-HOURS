@@ -1,5 +1,5 @@
 import {valley} from "./valley.js";
-import {gates as roads,offset} from "./branches.js?v=6";
+import {gates as roads,offset,beside,toriiYaw,torii} from "./branches.js?v=9";
 // Each gateway is a single mesh, built in the local frame of the road.
 export const stations=["Sakura Pass","Cedar Hollow","Hana Village","Cloud Valley","Snowcrest","Dawn Coast","Cape Akari"];
 
@@ -34,7 +34,7 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
   // With `side`, the gate straddles a road running beside the main one.
   function gateway(d,side){
     const p=[],rgb=[],root=side?sidePoint(d,side):point(d,0);
-    const a=heading(d)+(side?Math.atan(offset(d+.5,side)-offset(d-.5,side)):0),cs=Math.cos(a),sn=Math.sin(a);
+    const a=side?toriiYaw(T,d):heading(d),cs=Math.cos(a),sn=Math.sin(a);
     const red=[.79,.154,.065],black=[.078,.067,.078],gold=[.93,.61,.22],paper=[1.1,.5,.23];
     function face(q,c){
       for(const i of [0,1,2,0,2,3]){
@@ -91,10 +91,7 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
   }
 
   // The centreline of a gate road, on the same deck that branches.js builds.
-  const sidePoint=(d,cut,x=0,y=0)=>{
-    const l=offset(d,cut)+x;
-    return T.point(d,l,y-.00117*l*l);
-  };
+  const sidePoint=(d,cut,x=0,y=0)=>beside(T,d,x,y);
 
   const petalled=new Material({side:DoubleSide,uniforms,
     vertexShader:`
@@ -173,13 +170,13 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
   });
 
   function entrance(cut){
-    const [a,b]=cut,[from,to]=cut.islands[0];
+    const [a,b]=cut,from=cut.islands[0][0],to=torii.portal-7;
     const parts=[],wood={pos:[],ink:[]},rose={pos:[],ink:[]},plates={pos:[],ink:[]};
     // A tunnel of gates over the walled stretch.
     const count=Math.round((to-from-8)/11);
     for(let i=0;i<=count;i++)parts.push(gateway(from+4+(to-from-8)*i/count,cut));
     // Cherry trees on the ground at either mouth, then along the outer rail.
-    for(const [d,l] of [[a-40,12],[a-27,14.5],[a-15,12.5],[b+18,13]]){
+    for(const [d,l] of [[a-40,12],[a-27,14.5],[a-15,12.5]]){
       const p=T.point(d,l);
       p.y=T.ground(d,l);
       if(Math.abs(p.y-T.point(d,0).y)<9)cherry(p,span(1.1,1.35),wood,rose);
@@ -194,15 +191,15 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
         faces.forEach((v,n)=>{for(const j of [0,1,2,0,2,3]){wood.pos.push(...v[j]);wood.ink.push(...(n?[.09,.065,.05]:[.36,.35,.33]))}});
       }
     };
-    for(let d=a+52;d<b-30;d+=22)planter(d,7.35);
+    for(let d=a+52;d<torii.portal-14;d+=18)planter(d,7.35);
     // Name boards facing both directions, beside the road and over the first gates.
     const plate=(root,yaw,w,h,y)=>{
       const c=Math.cos(yaw),s=Math.sin(yaw);
       const at=(u,v)=>[root.x+c*w*(u-.5),root.y+y+h*(v-.5),root.z+s*w*(u-.5)];
       for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){plates.pos.push(...at(u,v));plates.ink.push(u,v,0)}
     };
-    for(const [d,back] of [[from+4,0],[to-4,Math.PI]]){
-      const yaw=heading(d)+Math.atan(offset(d+.5,cut)-offset(d-.5,cut))+back;
+    for(const [d,back] of [[from+4,0]]){
+      const yaw=toriiYaw(T,d)+back;
       const root=sidePoint(d,cut);
       root.x+=Math.sin(yaw)*-.46;root.z+=Math.cos(yaw)*.46;
       plate(root,yaw,3.3,1.65,6.95);
@@ -260,15 +257,17 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
       // The first stretch, up to the torii road, is always in autumn.
       if(start+at>roads[0][1]+200&&clear(start+at))gateway(start+at);
   }
+  // The first gate on Sakura Pass itself stands just outside the tunnel.
+  gateway(torii.mouth+46);
   for(const cut of roads)entrance(cut);
   return function update(d,open){
     const japan=valley.bloom>.5;
     let near=0;
     for(const {cut:[a,b],parts,names} of entries){
-      const visible=open&&d>a-720&&d<b+620;
+      const visible=open&&!valley.road&&d>a-720&&d<b+620;
       for(const m of parts)m.visible=visible;
       names.forEach((m,i)=>{m.visible=visible&&i!==valley.to});
-      if(open)near=Math.max(near,1-Math.max(a-d-30,d-b,0)/110);
+      if(visible)near=Math.max(near,1-Math.max(a-d-30,d-b,0)/110);
     }
     drift.value=Math.max(valley.bloom,near*.7);
     petals.visible=drift.value>.01;

@@ -1,60 +1,244 @@
-// A tunnel past the lighthouse brings the car back out at the start, so either
-// road can be driven round and round. Both mouths are the same structure.
+import {gates,torii,offset,laneCenter,crown} from "./branches.js?v=9";
+import {valley} from "./valley.js";
+import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade} from "./tubes.js";
+// Two pairs of tunnels join places that are far apart: the torii road to Sakura
+// Pass, and the end of the road back to its start. The car changes place at a
+// joint deep inside. Each tunnel of a pair is built with the far half of its
+// partner attached, so what the driver sees is the same on both sides of the joint.
 export function loopRoad(T,game,length){
-  const {point,heading,Builder,chunk,Mesh,Geometry,Attribute,Material,Texture,DoubleSide}=T;
-  const stone=[.47,.44,.39],dark=[.052,.05,.048],trim=[.33,.31,.28];
-  const arch=[[-6.9,-1],[-6.9,3.1],[-6.2,4.75],[-4.6,6],[-2.4,6.7],[0,6.95],[2.4,6.7],[4.6,6],[6.2,4.75],[6.9,3.1],[6.9,-1]];
-  // `way` is the direction, along the road, that leads into the tunnel.
-  function mouth(start,way){
-    const b=new Builder(),at=(d,x,y)=>point(d,x,y);
-    const front=start,inner=d=>start+way*d;
-    const face=(p,q,r,s,c)=>way>0?b.face(p,q,r,s,c,.15):b.face(q,p,s,r,c,.15);
-    // Facing wall: one strip of masonry above each piece of the arch, then the wings.
-    for(let i=1;i<arch.length;i++){
-      const [x,y]=arch[i-1],[u,v]=arch[i];
-      if(x===u)continue;
-      face(at(front,x,y),at(front,u,v),at(front,u,9.4),at(front,x,9.4),stone);
+  const {point,Mesh,Geometry,Attribute,Material,Texture,DoubleSide}=T;
+  const hue=[1.32,1.21,1.02];
+  const V=(x,y,z)=>({x,y,z});
+  const add=(a,b,k=1)=>V(a.x+b.x*k,a.y+b.y*k,a.z+b.z*k),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+  const unit=a=>{const k=1/Math.hypot(a.x,a.y,a.z);return V(a.x*k,a.y*k,a.z*k)};
+  const cross=(a,b)=>V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+  const plain=(d,l,y=0)=>{const p=point(d,l,y);return V(p.x,p.y,p.z)};
+  // The same cambered surface as the torii viaduct.
+  const [fork]=gates,side=(d,l)=>plain(d,l,-crown(d,l));
+
+  // Cross-sections of the road from station `from` to `to`, `s` metres along.
+  function survey(from,to,torii){
+    const rings=[],n=Math.ceil(Math.abs(to-from)/2),step=(to-from)/n;
+    const mid=d=>torii?side(d,offset(d,fork)):plain(d,0);
+    for(let i=0;i<=n;i++){
+      const d=from+i*step,p=mid(d),f=unit(add(mid(d+.5),mid(d-.5),-1));
+      const w=torii?torii.slope:0,k=Math.hypot(1,w);
+      const at=x=>torii?side(d-x*w/k,offset(d,fork)+x/k):plain(d,x);
+      let r=add(at(1),at(-1),-1);
+      r=unit(add(r,f,-dot(r,f)));
+      const last=rings[i-1];
+      const s=last?last.s+Math.sign(step)*Math.hypot(p.x-last.p.x,p.y-last.p.y,p.z-last.p.z):0;
+      rings.push({s,p,f,r,u:cross(r,f)});
+    }
+    return step<0?rings.reverse():rings;
+  }
+  // Carry rings that belong to the frame `a` over to the frame `b`.
+  function carry(rings,a,b){
+    const turn=v=>{
+      const x=dot(v,a.r),y=dot(v,a.u),z=dot(v,a.f);
+      return add(add(add(V(0,0,0),b.r,x),b.u,y),b.f,z);
+    };
+    return rings.map(({s,p,f,r,u})=>({s,p:add(b.p,turn(add(p,a.p,-1))),f:turn(f),r:turn(r),u:turn(u)}));
+  }
+
+  const oval=[];
+  for(let i=0;i<=18;i++){
+    const a=Math.PI*i/18;
+    oval.push([6.9*Math.cos(a),3.1+3.85*Math.sin(a),-Math.cos(a)/6.9,-Math.sin(a)/3.85]);
+  }
+  const lining=new Material({side:DoubleSide,uniforms:game.u,
+    vertexShader:`attribute vec4 local;attribute vec3 facing;
+      varying vec3 P,N;varying vec4 at;varying vec3 face;
+      void main(){P=position;N=normal;at=local;face=facing;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(P-cameraPosition),1.);}`,
+    fragmentShader:T.light+`uniform sampler2D chip;uniform float brakePower,odometer;
+      varying vec3 P,N;varying vec4 at;varying vec3 face;
+      float line(float x,float w){float a=fwidth(x);return 1.-smoothstep(w,w+a+.002,abs(x));}
+      void main(){
+        float kind=floor(at.w+.5),s=at.z,x=abs(at.x),y=at.y,day=face.z;
+        vec3 lamp=vec3(1.,.92,.78),c;
+        if(kind==2.)c=lamp*2.3;
+        else if(kind==3.){
+          // Daylight at the far end, where the tunnel leads out of sight.
+          c=mix(bounce*vec3(.3,.29,.27),mist*.55,smoothstep(-.5,4.5,y));
+        }else if(kind==1.){
+          vec4 grit=texture2D(chip,vec2(P.x+P.z,P.y)*.31);
+          vec3 n=normalize(N);if(dot(n,cameraPosition-P)<0.)n=-n;
+          c=vec3(.47,.44,.39)*(.86+.28*grit.b);
+          c*=1.-.25*max(line(mod(y+20.,1.2)-.6,.012),0.);
+          c=aerial(c*(ambientLight(n,P)+keyLight*max(0.,dot(n,sun))*.8*staticShadow(P+n*.05))+vec3(.09,.085,.075)*under,P);
+        }else{
+          vec2 uv=vec2(s,x>6.5?y:at.x+9.);
+          vec4 grit=texture2D(chip,uv*.27),large=texture2D(chip,uv*.041+.37);
+          c=vec3(.4,.395,.375);
+          if(y<.97&&x<6.6){
+            c=vec3(.5,.49,.46)*(1.-.45*line(mod(s,4.)-2.,.01));
+            if(y>.9)c*=.84;
+          }else if(y<3.12){
+            vec2 cell=vec2(mod(s,.6)-.3,mod(y-.97,.3)-.15);
+            float near=1.-smoothstep(12.,42.,length(P-cameraPosition));
+            c=vec3(.74,.72,.65)*(1.-.3*near*max(line(abs(cell.x)-.3,.006),line(abs(cell.y)-.15,.006)));
+            c=mix(c,vec3(.06,.36,.37),max(line(y-2.62,.075),line(y-2.36,.028)));
+          }else{
+            c*=1.-.34*line(mod(s,4.)-2.,.014);
+            c*=1.-.16*line(mod(s+8.,16.)-8.,.34);
+          }
+          c*=.8+.24*grit.b+.26*large.r;
+          c*=mix(.72,1.,smoothstep(0.,.35,abs(y-.97)));
+          float lit=0.,first=floor(s*.125)*8.+4.;
+          for(int i=0;i<6;i++){
+            vec3 v=vec3((i<3?-2.42:2.42)-at.x,6.15-y,first+float(i%3-1)*8.-s);
+            float r2=dot(v,v);
+            lit+=(.16+.84*max(0.,dot(face.xy,v.xy)/sqrt(r2)))/(2.2+r2);
+          }
+          c*=lamp*(.1+6.2*lit)+bounce*day*1.15;
+          vec3 behind=playerPos-playerDir*2.6-P;
+          c+=c*vec3(3.,.12,.06)*(.25+brakePower)/(1.+.35*dot(behind,behind));
+        }
+        gl_FragColor=vec4(c,1.);
+      }`});
+
+  // `rings` run into the hill in the direction of travel. The real mouth is at the
+  // first ring (`mouth` -1) or the last (1); the other end is only ever seen from afar.
+  function build(name,rings,mouth,own,{pad=0,foot=-14,sakura=null}){
+    // The far half belongs to the partner's side of the hill and is kept apart.
+    const parts=[0,1].map(()=>({pos:[],norm:[],local:[],facing:[],road:new T.Builder()})),n=rings.length-1;
+    const partOf=s=>parts[s*own>.01?0:1];
+    const at=(g,x,y,z=0)=>add(add(add(g.p,g.r,x),g.u,y),g.f,z);
+    const day=s=>Math.exp(-Math.max(0,Math.min(s-rings[0].s,rings[n].s-s))/7);
+    function quad(q,normal,loc,face,kind){
+      const {pos,norm,local,facing}=partOf((loc[0][2]+loc[2][2])/2);
+      for(const i of [0,1,2,0,2,3]){
+        const p=q[i];
+        pos.push(p.x,p.y,p.z);norm.push(normal.x,normal.y,normal.z);
+        local.push(loc[i][0],loc[i][1],loc[i][2],kind);
+        facing.push(face[0],face[1],face[2]??day(loc[i][2]));
+      }
+    }
+    const kerb=4.5+pad;
+    const section=[[kerb,-.3,-1,0],[kerb,.95,-1,0],null,[kerb,.95,0,1],[6.95,.95,0,1],null,[6.9,.9,-1,0],...oval,[-6.9,.9,1,0],
+      null,[-6.95,.95,0,1],[-kerb,.95,0,1],null,[-kerb,.95,1,0],[-kerb,-.3,1,0]];
+    for(let i=0;i<n;i++){
+      const a=rings[i],b=rings[i+1];
+      for(let j=1;j<section.length;j++){
+        const p=section[j-1],q=section[j];
+        if(!p||!q)continue;
+        const nx=p[2]+q[2],ny=p[3]+q[3],k=Math.hypot(nx,ny);
+        const face=[nx/k,ny/k];
+        quad([at(a,p[0],p[1]),at(a,q[0],q[1]),at(b,q[0],q[1]),at(b,p[0],p[1])],add(add(V(0,0,0),a.r,face[0]),a.u,face[1]),
+          [[p[0],p[1],a.s],[q[0],q[1],a.s],[q[0],q[1],b.s],[p[0],p[1],b.s]],face,0);
+      }
+    }
+    // Two rows of lamps, one pair every eight metres.
+    const where=s=>{
+      let i=0;
+      while(i<n-1&&rings[i+1].s<s)i++;
+      return [rings[i],s-rings[i].s];
+    };
+    function box(g,z,x,y,w,h,l,kind){
+      const v=(i,j,k)=>at(g,x+i*w/2,y+j*h/2,z+k*l/2),m=(i,j,k)=>[x+i*w/2,y+j*h/2,g.s+z+k*l/2];
+      const F=[[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],0,-1,0],[[-1,1,-1],[1,1,-1],[1,1,1],[-1,1,1],0,1,0],
+        [[-1,-1,-1],[-1,1,-1],[-1,1,1],[-1,-1,1],-1,0,0],[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1],1,0,0],
+        [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],0,0,-1],[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],0,0,1]];
+      for(const [a,b,c,d,nx,ny,nz] of F)
+        quad([a,b,c,d].map(q=>v(...q)),add(add(add(V(0,0,0),g.r,nx),g.u,ny),g.f,nz),[a,b,c,d].map(q=>m(...q)),[nx,ny],kind);
+    }
+    for(let s=Math.ceil((rings[0].s+1-4)/8)*8+4;s<rings[n].s-1;s+=8){
+      const [g,z]=where(s);
+      for(const x of [-2.42,2.42]){box(g,z,x,6.3,.26,.07,1.92,2);box(g,z,x,6.42,.42,.18,2.2,0)}
+    }
+    // The portal, in stone, and a shell over the stretch that stands in the open.
+    const front=mouth<0?rings[0]:rings[n],out=mouth;
+    const wall=(p,z=0)=>quad(p.map(([x,y])=>at(front,x,y,z)),add(V(0,0,0),front.f,out),p.map(([x,y])=>[x,y,front.s]),[0,0],1);
+    for(let i=1;i<oval.length;i++){
+      const [x,y]=oval[i-1],[u,v]=oval[i];
+      wall([[x,y],[u,v],[u,9.4],[x,9.4]]);
+      const p=[[x,y],[u,v]];
+      quad([at(front,x,y),at(front,u,v),at(front,u,v,out*.7),at(front,x,y,out*.7)],add(V(0,0,0),front.u,-1),[...p,...p.slice().reverse()].map(q=>[...q,front.s]),[0,0],1);
+      const [e,f]=[x*1.09,3.1+(y-3.1)*1.15],[g,h]=[u*1.09,3.1+(v-3.1)*1.15];
+      wall([[x,y],[u,v],[g,h],[e,f]],out*.7);
+      quad([at(front,e,f),at(front,g,h),at(front,g,h,out*.7),at(front,e,f,out*.7)],add(V(0,0,0),front.u,1),[[e,f],[g,h],[g,h],[e,f]].map(q=>[...q,front.s]),[0,0],1);
     }
     for(const s of [-1,1]){
-      const a=s*6.9,e=s*12.5;
-      face(at(front,Math.min(a,e),-14),at(front,Math.max(a,e),-14),at(front,Math.max(a,e),9.4),at(front,Math.min(a,e),9.4),stone);
+      wall([[s*6.9,foot],[s*12.5,foot],[s*12.5,9.4],[s*6.9,9.4]]);
+      box(front,out*.3,s*9.3,2.4,1.1,14,.9,1);
+      box(front,out*.35,s*7.2,1.4,.62,3.4,.7,1);
     }
-    const yaw=heading(start);
-    b.box(at(inner(-.15),0,9.55),25.4,.55,1.1,yaw,trim,.15);
-    b.box(at(inner(-.1),0,7.5),1.1,1.25,.6,yaw,trim,.15);
-    for(const s of [-1,1]){
-      b.box(at(inner(-.2),s*7.35,2),.9,6.2,.7,yaw,trim,.15);
-      b.box(at(inner(-.2),s*7.35,5.35),1.2,.5,1,yaw,trim,.15);
+    box(front,out*.2,0,9.55,25.6,.6,1.3,1);
+    box(front,out*.5,0,7.65,1.1,1.5,1,1);
+    for(let i=0;i<n;i++){
+      const a=rings[i],b=rings[i+1];
+      if(own<0?b.s>.1:a.s<-.1)continue;
+      for(const [p,q,nx,ny] of [[[-8.6,foot],[-8.6,8.9],-1,0],[[-8.6,8.9],[8.6,8.9],0,1],[[8.6,8.9],[8.6,foot],1,0]])
+        quad([at(a,...p),at(a,...q),at(b,...q),at(b,...p)],add(add(V(0,0,0),a.r,nx),a.u,ny),[[...p,a.s],[...q,a.s],[...q,b.s],[...p,b.s]],[0,0],1);
     }
-    // Lining and outer shell, closed at the far end where the light gives out.
-    for(let k=0;k<60;k+=6){
-      const c=inner(k),n=inner(k+6),shade=Math.max(0,1-k/30),tone=dark.map(v=>v*(.12+shade));
-      for(let i=1;i<arch.length;i++){
-        const [x,y]=arch[i-1],[u,v]=arch[i];
-        b.face(at(c,x,y),at(c,u,v),at(n,u,v),at(n,x,y),tone,.15);
-        b.face(at(n,x,y),at(n,u,v),at(c,u,v),at(c,x,y),tone,.15);
+    const back=mouth<0?rings[n]:rings[0];
+    quad([[-9,-2],[9,-2],[9,9],[-9,9]].map(([x,y])=>at(back,x,y,-mouth*2)),add(V(0,0,0),back.f,mouth),
+      [[-9,-2],[9,-2],[9,9],[-9,9]].map(q=>[...q,back.s]),[0,0],3);
+
+    // The road surface carries on under the lamps, in the game's own asphalt. Its
+    // stations are kept clear of the real ones; see `strip` in openBores(). It also
+    // reaches out under the road outside, which may meet the portal at an angle.
+    const cols=[-4.585,-3.96,-2,0,2,3.96,4.585];
+    const lie=l=>l+Math.sign(l)*pad*Math.min(1,Math.abs(l)/3.96);
+    const ends=[rings[0].s,rings[n].s],lip={...front,s:front.s+out*4,p:add(add(front.p,front.f,out*4),front.u,-.02)};
+    const lane=out<0?[lip,...rings]:[...rings,lip];
+    for(const part of parts){
+      let row;
+      for(const r of lane){
+        const mine=r.s*own>=-.01;
+        if(part===parts[0]?!mine:r.s*own>.01){row=null;continue}
+        const near=Math.min(r.s-ends[0],ends[1]-r.s),t=Math.max(0,Math.min(1,(near+7)/16)),k=t*t*(3-2*t);
+        const first=part.road.pos.length/3;
+        for(const [j,l] of cols.entries()){
+          part.road.vertex(at(r,lie(l),0),l,r.s-2000,hue.map(c=>c*k));
+          if(row!=null&&j)part.road.quad(row+j-1,row+j,first+j,first+j-1);
+        }
+        row=first;
       }
-      for(const s of [-1,1]){
-        const x=s*8.6;
-        b.face(at(c,x,-14),at(n,x,-14),at(n,x,8.6),at(c,x,8.6),stone,.15);
-        b.face(at(n,x,-14),at(c,x,-14),at(c,x,8.6),at(n,x,8.6),stone,.15);
-      }
-      b.face(at(c,-8.6,8.6),at(n,-8.6,8.6),at(n,8.6,8.6),at(c,8.6,8.6),trim,.15);
-      b.face(at(n,-8.6,8.6),at(c,-8.6,8.6),at(c,8.6,8.6),at(n,8.6,8.6),trim,.15);
     }
-    const end=inner(60);
-    face(at(end,-8.6,-2),at(end,8.6,-2),at(end,8.6,8.6),at(end,-8.6,8.6),[0,0,0]);
-    const packet=b.packet();
-    packet.far=packet.index.length;
-    const group=chunk(start,game.materials,[{name:"hard",packet}]);
-    const hard=group.getObjectByName("hard");
-    hard.geometry.setAttribute("gate",new Attribute(new Uint8Array(hard.geometry.attributes.position.count),1));
-    group.name="Loop tunnel / "+start;
+    const group=new T.Group(),float=(a,k)=>new Attribute(new Float32Array(a),k);
+    const halves=parts.map(({pos,norm,local,facing,road})=>{
+      const g=new Geometry();
+      g.setAttribute("position",float(pos,3));g.setAttribute("normal",float(norm,3));
+      g.setAttribute("local",float(local,4));g.setAttribute("facing",float(facing,3));
+      const half=T.chunk(0,game.materials,[{name:"road",packet:road.packet()}]);
+      half.add(new Mesh(g,lining));
+      group.add(half);
+      return half;
+    });
+    group.name="Tunnel / "+name;
     group.visible=false;
     game.scene.add(group);
     group.updateMatrixWorld(true);
-    return group;
+
+    const boxes=[],span=Math.ceil(n/(boreSize-1));
+    for(let i=0;i<n;i+=span){
+      const a=rings[i],c=rings[Math.min(n,i+span)],lo=a.s===rings[0].s?.6:-.6,hi=c.s===rings[n].s?.6:-.6;
+      const f=unit(V(c.p.x-a.p.x,0,c.p.z-a.p.z)),flat=Math.hypot(c.p.x-a.p.x,c.p.z-a.p.z);
+      const m=(lo-hi)/2;
+      boxes.push({x:(a.p.x+c.p.x)/2+f.x*m,y:(a.p.y+c.p.y)/2,z:(a.p.z+c.p.z)/2+f.z*m,u:f.x,v:f.z,
+        half:(flat-lo-hi)/2,rise:(c.p.y-a.p.y)/flat,end:a===front||c===front});
+    }
+    const c=rings[n>>1].p,r=rings.reduce((r,q)=>Math.max(r,Math.hypot(q.p.x-c.x,q.p.z-c.z)),0)+30;
+    structures.push({sakura,boxes,x:c.x,z:c.z,r});
+    // The far half shows through the mouth, never over the roof or round the side.
+    const look=eye=>{
+      const v=add(V(eye.x,eye.y,eye.z),front.p,-1);
+      halves[1].visible=dot(v,front.f)*out<0||Math.abs(dot(v,front.r))<13&&dot(v,front.u)<8.6;
+    };
+    return {group,boxes,face:front,at,look};
   }
+  // `a` leads up to the joint and `b` away from it; each tunnel gets both.
+  function pair(names,a,b,first,second){
+    const ja=a[a.length-1],jb=b[0];
+    return [build(names[0],[...a,...carry(b,jb,ja).slice(1)],-1,-1,first),
+      build(names[1],[...carry(a,ja,jb),...b.slice(1)],1,1,second)];
+  }
+  const [under,out]=pair(["torii","sakura"],survey(torii.leave,torii.portal,torii),survey(torii.arrive,torii.mouth),
+    {pad:fork.pad,foot:-46,sakura:false},{pad:fork.pad,sakura:true});
+  const [entry,exit]=pair(["lighthouse","start"],survey(length+lapEnd,length),survey(lapStart,lapMouth),{},{});
+
   function board(){
     const c=document.createElement("canvas"),x=c.getContext("2d");
     c.width=1024;c.height=160;
@@ -63,9 +247,9 @@ export function loopRoad(T,game,length){
     x.fillStyle="#eef2f2";x.textAlign="center";x.textBaseline="middle";
     x.font="600 78px system-ui,sans-serif";x.fillText("↻  Lago di Sera  ·  Start",512,84);
     const map=new Texture(c);map.anisotropy=8;
-    const d=length+1.4,g=new Geometry(),pos=[],uv=[];
+    const g=new Geometry(),pos=[],uv=[];
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-      const p=point(d,(u-.5)*7.4,8.15+v*1.16);
+      const p=entry.at(entry.face,(u-.5)*7.4,8.1+v*1.16,-1.1);
       pos.push(p.x,p.y,p.z);uv.push(u,v);
     }
     g.setAttribute("position",new Attribute(new Float32Array(pos),3));
@@ -76,27 +260,83 @@ export function loopRoad(T,game,length){
       fragmentShader:T.light+`uniform sampler2D board;varying vec3 P;varying vec2 at;
         void main(){vec3 c=texture2D(board,at).rgb;gl_FragColor=vec4(aerial(c*c*(bounce+keyLight*.4+.3*dusk+.12),P),1.);}`}));
     m.layers.set(7);
-    game.scene.add(m);
-    return m;
+    entry.group.add(m);
   }
-  const entry=[mouth(length+2,1),board()],exit=[mouth(-15,-1)];
-  // The tunnel's darkness also covers the jump from one end to the other.
-  const curtain=document.createElement("div");
-  curtain.style.cssText="position:fixed;inset:0;background:#040506;opacity:0;pointer-events:none";
-  game.r.domElement.after(curtain);
-  let since=1e9,last=0,shown=0;
+  board();
+  live.length=length;live.portal=torii.portal;live.mouth=torii.mouth;
+  live.torii=(d,l)=>d<=fork[1]&&!!laneCenter(d,l);
+  const bore=openBores(game);
   return {
-    lap(){since=0},
-    update(car,now){
-      const open=loops(car);
-      for(const m of entry)m.visible=open&&car.d>length-1300;
-      for(const m of exit)m.visible=open&&car.d<420;
-      since+=Math.min(.1,(now-last)/1000);last=now;
-      const dark=open?Math.max(smooth((car.d-length+24)/20),1-smooth((since-.12)/.75)):0;
-      if(dark!==shown)curtain.style.opacity=shown=dark;
+    // Runs once the camera has its place for this frame, or a swap shows a gap.
+    look(){
+      for(const t of [entry,exit,under,out])if(t.group.visible)t.look(game.camera.position);
+    },
+    update(car){
+      const open=loops(car),free=!!(car.run?.gates||car.run?.mode===1),d=car.d;
+      live.open=open;live.free=free;live.l=car.l;
+      entry.group.visible=open&&d>length-1300;
+      exit.group.visible=open&&d<640;
+      under.group.visible=free&&!valley.road&&d>fork[0]-900&&d<fork[1]+620;
+      out.group.visible=free&&valley.road&&d<torii.mouth+900;
+      const near=entry.group.visible?entry:exit.group.visible&&d<330?exit:under.group.visible?under:out.group.visible?out:null;
+      bore(near?.boxes);
+      if(tubeShade(d,car.l)>0)game.u.tunnelHue.value.set(.98,.9,.76);
     }
   };
 }
-const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+// Cuts the active tunnel out of everything it passes through. Solid ground is cut
+// per pixel. Road, rails and signs are dropped by the vertex, which costs nothing.
+function openBores(game){
+  const {u,materials,nature}=game;
+  u.boreAt={value:new Float32Array(boreSize*4)};u.boreAlong={value:new Float32Array(boreSize*4)};
+  u.boreCount={value:0};u.boreGone={value:NaN};
+  const list=[materials.hill,materials.bankDepth,nature.rock,nature.crag,game.crinale.root.material];
+  game.stella.root.traverse(m=>{
+    if(m.material?.fragmentShader?.includes("discard")&&/varying vec3 P\b/.test(m.material.fragmentShader)&&!list.includes(m.material))list.push(m.material);
+  });
+  const uniforms=m=>{for(const k of ["boreAt","boreAlong","boreCount","boreGone"])m.uniforms[k]=u[k]};
+  for(const m of list){
+    if(!m)continue;
+    uniforms(m);
+    m.fragmentShader=m.fragmentShader.replace(/void main\(\)\s*\{/,()=>boreCode+"void main(){if(boreCount>0&&bored(P,8.3))discard;");
+    m.needsUpdate=true;
+  }
+  for(const m of [materials.road,materials.hard,materials.sign,materials.stream]){
+    uniforms(m);
+    const strip=m===materials.road?"uv.y>-1700.&&":"";
+    m.vertexShader=m.vertexShader.replace(/void main\(\)\s*\{/,()=>boreCode+"uniform float boreGone;\nvoid main(){")
+      .replace(/\}\s*$/,()=>`if(boreCount>0&&${strip}bored(position,8.3))gl_Position=vec4(boreGone);\n}`);
+    if(strip){
+      // Lamps light the tunnel floor evenly, whatever the weather or the valley outside.
+      const at=m.fragmentShader.lastIndexOf("void main()");
+      m.fragmentShader=m.fragmentShader.slice(0,at)+m.fragmentShader.slice(at)
+        .replace("{","{float spring=coord.y<-1700.?0.:springDrive;").replace(/\bspringDrive\b(?!;)/g,"spring")
+        .replace("vec4(aerial(c,P),1.);\n}","vec4(coord.y<-1700.?c:aerial(c,P),1.);\n}");
+    }
+    m.needsUpdate=true;
+  }
+  // Loose stones, bank plants, fallen leaves and branch tips, one instance at a time.
+  const small=new Set();
+  game.scene.traverse(m=>{
+    if(m.isInstancedMesh&&/^(Under the canopy|Pietra|Argine|Edera)|windward shoots|slope and scree|bank habitats|growth on stone/.test(m.name+"|"+(m.parent?.name??""))
+      &&m.material.vertexShader?.includes("instanceMatrix"))small.add(m.material);
+  });
+  for(const m of small){
+    uniforms(m);
+    m.vertexShader=m.vertexShader.replace(/void main\(\)\s*\{/,()=>boreCode+"uniform float boreGone;\nvoid main(){")
+      .replace(/\}\s*$/,()=>"if(boreCount>0&&bored(instanceMatrix[3].xyz,12.))gl_Position=vec4(boreGone);\n}");
+    m.needsUpdate=true;
+  }
+  let last;
+  return boxes=>{
+    if(boxes===last)return;
+    last=boxes;
+    u.boreCount.value=boxes?boxes.length:0;
+    boxes?.forEach((b,i)=>{
+      u.boreAt.value.set([b.x,b.y,b.z,0],i*4);
+      u.boreAlong.value.set([b.u,b.v,b.half,b.rise],i*4);
+    });
+  };
+}
 // Events still end at the lighthouse.
 export const loops=car=>car.mode==="drive"&&(car.run?.mode===1||!!car.run?.gates);

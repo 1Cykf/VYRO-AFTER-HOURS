@@ -1,3 +1,4 @@
+import {crown} from "./branches.js?v=9";
 import {extraWidth} from "./road-width.js";
 
 // Local dimensions in metres. Build each span in one indexed mesh.
@@ -81,7 +82,7 @@ export function bridges(T,uniforms,sites,offset){
     const at=(d,side,x,y)=>{
       const shift=split?offset(d):0;
       const l=side*(x+extraWidth(d))+(side*shift>0?shift:0);
-      return T.point(d,l,y-.00117*l*l);
+      return T.point(d,l,y-crown(d,l));
     };
     const count=Math.max(1,Math.round((b-a)/116)),span=(b-a)/count;
     for(let i=0;i<count;i++){
@@ -95,8 +96,12 @@ export function bridges(T,uniforms,sites,offset){
     }
     for(let d=a;d<b;d+=4){
       const next=Math.min(d+4,b);
-      mesh.face(at(d,-1,5.8,-.21),at(d,1,5.8,-.21),at(next,1,5.8,-.21),at(next,-1,5.8,-.21),dark);
+      // Where a fork has left the bridge for good, its deck and rails stop there.
+      const parts=split&&Math.abs(offset(d)-offset(next))>6;
+      if(!parts)mesh.face(at(d,-1,5.8,-.21),at(d,1,5.8,-.21),at(next,1,5.8,-.21),at(next,-1,5.8,-.21),dark);
+      else mesh.face(at(d,-1,5.8,-.21),at(d,-1,-5.8,-.21),at(next,-1,-5.8,-.21),at(next,-1,5.8,-.21),dark);
       for(const side of [-1,1]){
+        if(parts&&side*(offset(d)||offset(next))>0)continue;
         const rail=(x,y,w,h,c,finish)=>girder(mesh,at(d,side,x,y),at(next,side,x,y),w,h,c,finish);
         rail(5.15,-.51,1.52,1.25,concrete);
         rail(5.75,-.76,.27,.82,steel);
