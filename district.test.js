@@ -537,16 +537,16 @@ test("multiplayer keeps high beams and flashes separate from nearby vehicles",()
     assert.equal(lamp({flashT:1.28}),1.6);
   `);
 });
-test("the driver's head turns 75 degrees at most, and the outside camera still goes all the way round",()=>{
+test("the driver's head turns 45 degrees at most, and the outside camera still goes all the way round",()=>{
   runGame(`
     const degrees=a=>a*180/Math.PI;
     for(const side of [-1,1]){
       const look=new TC();VFC.drag=true;VFC.yaw=side*9;
       look.update({look:side},.1,false,false,true);
-      assert.ok(Math.abs(degrees(look.angle*HEAD_TURN)-side*75)<.01);
+      assert.ok(Math.abs(degrees(look.angle*HEAD_TURN)-side*45)<.01);
       VFC.yaw-=side*.3;
       look.update({look:0},.1,false,false,true);
-      assert.ok(Math.abs(degrees(look.angle*HEAD_TURN))<75);
+      assert.ok(Math.abs(degrees(look.angle*HEAD_TURN))<45);
     }
     VFC.yaw=3;
     const look=new TC();
@@ -692,5 +692,28 @@ test("the GT3 RS wheel has a rebuilt centre and keeps its rim and paddles",()=>{
       assert.ok(Math.hypot(p.getX(i),p.getY(i))<.19&&Math.abs(p.getZ(i))<.09);
       assert.ok(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<.03);
     }
+  `);
+});
+
+test("the One:1's whole steering wheel turns and its dash parts are in place",()=>{
+  runGame(`
+    const {readFileSync}=await import("node:fs"),{gunzipSync}=await import("node:zlib");
+    let file=readFileSync("../models/koenigsegg-one1-cockpit.bin");
+    if(file[0]===31)file=gunzipSync(file);
+    const part=koenigseggCabin(kM(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),1)[0],{Geometry:te,Attribute:lt});
+    for(const g of [part.wheel,part.cabin]){
+      const {position:p,normal:n}=g.attributes;
+      assert.ok(p.array.every(Number.isFinite)&&g.index.array.every(i=>i<p.count));
+      for(let i=0;i<p.count;i++)assert.ok(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<.03);
+    }
+    const uses=(g,m)=>g.index.array.reduce((s,i)=>s+(g.attributes.finish.getX(i)===m),0);
+    for(const m of [20,21,24,25])assert.ok(uses(part.cabin,m)>0,"live surface "+m);
+    // Rim, hub and paddles belong to the wheel, and nothing of a hub stays behind.
+    const w=part.wheel.attributes,c=part.cabin.attributes,roles=new Set();
+    let hub=0,left=0;
+    for(let i=0;i<w.position.count;i++){roles.add(w.finish.getZ(i));hub+=Math.hypot(w.position.getX(i),w.position.getY(i))<.06}
+    for(let i=0;i<c.position.count;i++)left+=Math.abs(c.position.getX(i)-part.x)<.14&&Math.abs(c.position.getY(i)-part.y)<.06&&c.position.getZ(i)>part.z-.01&&c.position.getZ(i)<-.3;
+    assert.ok(hub>500&&left===0,hub+" "+left);
+    assert.deepEqual([...roles].sort(),[0,1,2]);
   `);
 });
