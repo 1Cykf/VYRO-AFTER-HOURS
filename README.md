@@ -85,6 +85,10 @@ Per-car settings (source file, wheelbase, which source materials become paint, g
 ### Model credits
 
 - Mercedes-Benz AMG BRABUS G700 (The Obsidian) by Echoo on Sketchfab, licensed CC Attribution-NonCommercial-NoDerivs. The licence does not allow sharing modified versions, and the converted file is one, so do not publish or deploy it without the author's permission.
+- [Koenigsegg Jesko Spear](https://sketchfab.com/3d-models/koenigsegg-jesko-spear-641a8cf111694ad4a49a8b191dbf8694) by MattDoesBlender, licensed CC Attribution-NonCommercial-ShareAlike 4.0. Changed: converted, simplified, interior materials and mirror added.
+- [2016 Dodge Viper ACR](https://sketchfab.com/3d-models/2016-dodge-viper-acr-f9849ec2069343f4a7fafbc94f5e80c0) by Ddiaz Design, licensed CC Attribution-NonCommercial-ShareAlike 4.0. Changed: converted and simplified.
+- [2020 Chevrolet Corvette C8 Stingray Convertible](https://sketchfab.com/3d-models/2020-chevrolet-corvette-c8-stingray-convertible-01d63aa7013347acbfa62bc00e0b2df6), [1989 Ferrari F40 LM](https://sketchfab.com/3d-models/1989-ferrari-f40-lm-8f67f3c0bbcc4e7084ee7f49cab9c7db) and [2014 Lamborghini Veneno Roadster](https://sketchfab.com/3d-models/2014-lamborghini-veneno-roadster-73aa3eac51fc4b59a51a5cca0eb24b01) by Ddiaz Design, licensed CC Attribution 4.0. Changed: converted and simplified.
+- The two NonCommercial models may not be used in a paid or ad-supported release, and versions of them must be shared under the same licence.
 - 2021 RAM 1500 TRX and 2024 Ford F-150 Raptor R: add the author and licence from each model's Sketchfab page.
 
 ## Driver settings

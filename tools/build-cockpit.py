@@ -60,6 +60,44 @@ def gain(k, lift=0.0): return lambda c: np.clip(c * k + lift, 0, 1)
 
 
 # Positions are in game space: metres, -z ahead, origin on the ground.
+
+
+def jesko_trim(c, n, lo, hi):
+    """The Jesko's cabin is one colourless mesh. Name the material of each
+    triangle from the piece it belongs to (its bounds) and where it sits."""
+    mid, size = (lo + hi) / 2, hi - lo
+    ax, out = np.abs(c[:, 0]), np.full(len(c), "leather", object)
+    is_ = lambda x, y, z, t=.03: (np.abs(np.abs(mid[:, 0]) - abs(x)) < t) & (np.abs(mid[:, 1] - y) < t) & (np.abs(mid[:, 2] - z) < t)
+    shell = size[:, 0] > 1.5
+    out[shell] = "carbon"
+    out[shell & ((c[:, 1] > .8) | (c[:, 2] < -.8) & (c[:, 1] > .6))] = "suede"
+    out[shell & (c[:, 1] < .2)] = "carpet"
+    out[(size[:, 0] > .6) & (hi[:, 1] < .56)] = "carpet"
+    out[is_(0, .705, -.96, .06) & (size[:, 0] > 1.4)] = "suede"                    # dashboard top
+    seat = is_(.37, .51, -.175, .03)
+    out[seat] = "leather"
+    inside = np.abs(ax - .37) < .125
+    out[seat & inside & (n[:, 1] * .75 - n[:, 2] * .65 > .45)] = "accent"
+    out[seat & (n[:, 2] > .35)] = "carbon"                                          # the shell behind
+    out[is_(.705, .615, -.3)] = "accent"                                            # door pads
+    out[is_(.69, .585, -.615)] = "carbon"
+    out[(size[:, 1] < .13) & (lo[:, 1] > .5) & (hi[:, 1] < .64) & (hi[:, 2] < -.65) & (size[:, 0] > .1)] = "carbon"   # dash face
+    out[(size[:, 1] < .045) & (lo[:, 1] > .6) & (hi[:, 2] < -.65)] = "metal"        # its bright line
+    out[(size[:, 1] > .3) & (size[:, 0] < .07) & (hi[:, 2] < -.6)] = "metal"        # console rails
+    out[is_(0, .5, -.66)] = "gloss"
+    out[is_(0, .26, .275, .05)] = "carbon"
+    out[(size[:, 0] < .2) & (size[:, 1] > .1) & (hi[:, 0] < .06) & (lo[:, 0] > -.07) & (lo[:, 1] > .6)] = "gloss"
+    out[is_(0, .77, -.745)] = "metal"
+    out[is_(.475, .70, -.685) | is_(.22, .70, -.685) | is_(.61, .68, -.705)] = "metal"
+    out[is_(.35, .585, -.69, .02)] = "gloss"
+    out[is_(.35, .73, -.755, .012) & (size[:, 0] > .3)] = "suede"
+    wheel = (np.abs(mid[:, 0] + .352) < .16) & (hi[:, 2] < -.45) & (lo[:, 2] > -.62) & (hi[:, 1] < .83)
+    out[wheel] = "gloss"
+    out[wheel & (size[:, 0] > .3)] = "suede"
+    out[wheel & (size[:, 0] > .3) & (hi[:, 1] < .72) & (np.hypot(c[:, 0] + .352, c[:, 1] - .637) < .145)] = "carbon"
+    out[wheel & (np.abs(size[:, 0] - .14) < .02)] = "leather"
+    out[wheel & (np.abs(size[:, 0] - .05) < .015)] = "metal"
+    return out
 CARS = {
     "ram-trx": {
         "eye": (-.47, 1.73, -.18), "wheel": (24, (-.4785, 1.398, -.91), .2),
@@ -100,6 +138,38 @@ CARS = {
                                           & (c[:, 1] > 1.05 + (c[:, 2] + .22) * .36) & ~((np.abs(c[:, 0]) < .085) & (c[:, 2] > .02))),
         "rules": [(r"Paint_Material", PAINT), (r"Carbon", CARBON), (r"SeatBelt", FABRIC, (.16, .16, .165)), (r"SpecularTint", METAL),
                   (r"InteriorA", PLASTIC, gain(1.05, .02)), (r".", PLASTIC, gain(1, .02))],
+    },
+    "koenigsegg-jesko": {
+        "eye": (-.36, .912, .06), "wheel": ("cabin wheel", (-.352, .637, -.515), .185), "pivot": ((-.3515, .632, -.521), -.2326, .186), "deep": -.1,
+        "split": (r"Object_61", jesko_trim),
+        # three blank dials make way for the live display, the blank centre panel for the map
+        "drop": lambda c, l: (np.abs(c[:, 0] + .349) < .13) & (np.abs(c[:, 1] - .733) < .068) & (c[:, 2] < -.638) & (c[:, 2] > -.735) & (c[:, 1] > .69) & (l >= 0) & (c[:, 2] < -.64),
+        "screens": [(DIALS, (-.349, .735, -.665), (.23, .092, .21)), (MAP, (-.004, .505, -.6455), (.186, .17, .24)), (WING, (-1.007, .882, -.346), None)],
+        "rules": [(r"^cabin suede", FABRIC, (.075, .075, .08)), (r"^cabin carpet", FABRIC, (.045, .045, .05)), (r"^cabin carbon", CARBON),
+                  (r"^cabin accent", LEATHER, (.42, .27, .12)), (r"^cabin leather", LEATHER, (.085, .083, .085)),
+                  (r"^cabin metal", METAL, (.62, .62, .64)), (r"^cabin gloss", GLOSS, (.03, .03, .034)),
+                  (r"^body|^Golden", PAINT), (r"Carbon|pearl|white", CARBON), (r"silver|Brushed", METAL, (.6, .6, .62)), (r".", PLASTIC, (.05, .05, .055))],
+        "extra": cabin_parts.jesko,
+    },
+    "viper-acr": {
+        "eye": (-.36, 1.015, .55), "wheel": (19, (-.36, .77, .1), .2),
+        "screens": [(DIALS, (-.383, .803, -.152), (.198, .076, -.08)), (MAP, (.022, .68, -.081), None), (MIRROR, (-.051, 1.053, .071), None), (WING, (-.875, .908, .11), None)],
+        "rules": [(r"^CarPaint_AO", PAINT), (r"^CarPaint_Black", GLOSS, (.02, .02, .022)), (r"^carbon", CARBON), (r"^interior", LEATHER), (r".", PLASTIC)],
+    },
+    "corvette-c8": {
+        "eye": (-.38, 1.0, .1), "wheel": (5, (-.38, .74, -.31), .185), "pivot": ((-.355, .747, -.3115), -.28, .184), "fused": -.11,
+        "screens": [(DIALS, (-.38, .754, -.606), None), (MAP, (-.06, .749, -.483), None), (MIRROR, (-.07, 1.043, -.312), None), (WING, (-.95, .905, -.505), None)],
+        "rules": [(r"_Paint", PAINT), (r"Carbon1", CARBON), (r"TELA|Tilling", LEATHER), (r"interior", LEATHER, gain(.9)), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "ferrari-f40-lm": {
+        "eye": (-.345, .94, .25), "wheel": (77, (-.3135, .728, -.355), .16),
+        "screens": [(DIALS, (-.316, .764, -.5645), (.228, .098, .336)), (MIRROR, (-.049, 1.03, -.155), None), (WING, (-.786, .892, -.205), None)],
+        "rules": [(r"^material\|", PAINT), (r"^int1.*DOOR", PLASTIC, "red is paint"), (r"^carbon", CARBON), (r"^mat0[24]|^mat01", FABRIC), (r".", PLASTIC)],
+    },
+    "lamborghini-veneno": {
+        "eye": (-.38, .93, .12), "wheel": (15, (-.38, .7, -.37), .19),
+        "screens": [(DIALS, (-.361, .724, -.657), None), (MIRROR, (-.008, .95, -.481), None), (WING, (-1.025, .823, -.627), None)],
+        "rules": [(r"_2014Paint", PAINT), (r"Carbon1", CARBON), (r"InteriorA", LEATHER), (r".", PLASTIC)],
     },
     "defender-130": {
         "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
@@ -262,10 +332,11 @@ def plane_uv(Q, n):
 
 def find_wheel(cfg, d, P, T, L, solid):
     li, centre, R = cfg["wheel"]
+    if isinstance(li, str): li = np.unique(L[T[solid]])  # any piece will do
     near = solid[np.linalg.norm(P[T[solid]].mean(1) - centre, axis=1) < R * 1.25]
     comp = components(P, T[near])
     best, pick = 0, None
-    for k in np.unique(comp[L[T[near][:, 0]] == li]):
+    for k in np.unique(comp[np.isin(L[T[near][:, 0]], li)]):
         q = P[np.unique(T[near][comp == k])]
         if len(q) > best and np.ptp(q[:, 0]) > R * 1.2: best, pick = len(q), q
     w, v = np.linalg.eigh(np.cov((pick - pick.mean(0)).T))
@@ -280,14 +351,22 @@ def find_wheel(cfg, d, P, T, L, solid):
     zed = pick @ axis
     outer = np.hypot(pick[:, 0] - mid[0], a - top) > rim - .025
     c0 = mid + up * top + axis * np.median(zed[outer])
+    if cfg.get("pivot"):  # measured by hand, where the rim is not a ring of its own
+        c0, phi, rim = np.array(cfg["pivot"][0]), cfg["pivot"][1], cfg["pivot"][2]
+        axis, up = np.array([0, -np.sin(phi), np.cos(phi)]), np.array([0, np.cos(phi), np.sin(phi)])
+        pick = c0 + rim * np.array([[1., 0, 0]])
+    deep = cfg.get("deep", -.2)
     reach = np.hypot(pick[:, 0] - c0[0], (pick - c0) @ up).max() + .012
     on = []
     for k in np.unique(comp):
         t = near[comp == k]; q = P[np.unique(T[t])]
         hh = (q - c0) @ axis; r = np.hypot(q[:, 0] - c0[0], (q - c0) @ up)
-        if r.max() < reach and hh.min() > -.2 and hh.max() < .12: on.append(t)
+        if r.max() < reach and hh.min() > deep and hh.max() < .12: on.append(t)
         elif os.environ.get("CABIN_DEBUG") and len(t) > 150: print("   left", len(t), "r", r.min().round(3), r.max().round(3), "h", hh.min().round(3), hh.max().round(3), d["labels"][L[T[t[0]][0]]][:30])
-    on = np.concatenate(on)
+    if cfg.get("fused"):  # hub and column are one piece: part them at this depth
+        m = P[T[near]].mean(1); hh = (m - c0) @ axis; r = np.hypot(m[:, 0] - c0[0], (m - c0) @ up)
+        on.append(near[(hh > cfg["fused"]) & (hh < .12) & (r < reach)])
+    on = np.unique(np.concatenate(on))
     grip = cfg.get("grip", (rim - .016) / .165)
     print(f"  wheel centre {c0.round(4).tolist()} phi {phi:.4f} rim {rim:.4f} grip scale {grip:.3f}, {len(on)} triangles")
     return c0, phi, grip, on
@@ -298,6 +377,18 @@ def build(name, C):
     d = dump(name)
     P, N, T, L, U = d["P"], d["N"], d["T"], d["LAB"], d["U"]
     eye = np.array(cfg["eye"])
+    if cfg.get("split"):  # one mesh for many materials: each triangle gets a label of its own making
+        rx, by = cfg["split"]
+        hit = np.where(np.array([bool(re.search(rx, x)) for x in d["labels"]])[L[T[:, 0]]])[0]
+        comp = components(P, T[hit]); q = P[T[hit]]
+        lo = np.full((comp.max() + 1, 3), 9.); hi = -lo
+        np.minimum.at(lo, comp, q.min(1)); np.maximum.at(hi, comp, q.max(1))
+        name_, code = np.unique(by(q.mean(1), N[T[hit]].mean(1), lo[comp], hi[comp]).astype(str), return_inverse=True)
+        v = T[hit].ravel(); new = len(P) + np.arange(len(v)).reshape(-1, 3)
+        base = len(d["labels"]); d["labels"] = np.concatenate([d["labels"], ["cabin " + x for x in name_]])
+        d["pictures"] = np.concatenate([d["pictures"], [""] * len(name_)])
+        P, N, U, d["C"], d["TAG"] = (np.concatenate([a, a[v]]) for a in (P, N, U, d["C"], d["TAG"]))
+        L = np.concatenate([L, np.repeat(base + code, 3)]); T = T.copy(); T[hit] = new
     if cfg.get("drop"):
         T = T[~cfg["drop"](P[T].mean(1), L[T[:, 0]])]
     glass = d["TAG"][T[:, 0]] == 1
@@ -346,6 +437,11 @@ def build(name, C):
         ids = rest[lab == l]
         label = d["labels"][l]
         kind, tone = next((k, f) for rx, k, f in rules if rx.search(label))
+        if tone == "red is paint":  # panels in the body's colour follow the paint shop
+            tone = None; q = U[T[ids]].mean(1) % 1; a = np.asarray(d["img"][d["pictures"][l]].convert("RGB"), float)
+            a = a[(q[:, 1] * (a.shape[0] - 1)).astype(int), (q[:, 0] * (a.shape[1] - 1)).astype(int)]
+            red = (a[:, 0] > 90) & (a[:, 1] < a[:, 0] * .5)
+            k = ids[red]; pending.append((None, P[T[k]], N[T[k]], None, np.full(len(k), PAINT), onset[k])); ids = ids[~red]
         tone = tone or same
         plain = isinstance(tone, tuple)
         if plain: tone = (lambda rgb: lambda c: np.broadcast_to(np.array(rgb, float), np.shape(c)))(tone)

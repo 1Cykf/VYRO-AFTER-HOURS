@@ -71,7 +71,7 @@ def sanitize_setup(raw):
         "sector": max(0, min(10, int(raw.get("sector", 0) or 0))),
         "weather": max(0, min(3, int(raw.get("weather", 0) or 0))),
         "sky": max(0, min(2, int(raw.get("sky", 0) or 0))),
-        "car": max(0, min(37, int(raw.get("car", 0) or 0))),
+        "car": max(0, min(42, int(raw.get("car", 0) or 0))),
         "motion": 2,
     }
 
