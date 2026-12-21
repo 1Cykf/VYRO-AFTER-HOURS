@@ -42,7 +42,7 @@ Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device o
 
 ## The road
 
-You drive one 24 km alpine road that comes round to the start again, so you can keep going. Press Esc and open Route map to start from any of the six sections, a scenic spot, your saved drive or the torii road. Solo traffic follows your settings. Private drives have two cars and no AI traffic.
+You drive one 24 km alpine road that comes round to the start again, so you can keep going. Press Esc and open Route map to start from any of the six sections, a scenic spot, your saved drive or the torii road. Solo traffic follows your settings. Private drives have two cars and no AI traffic, and the road comes round to the start there too.
 
 On open stretches the pass eases its bends by up to 8 m sideways so the car can hold a line; no bend is tighter than before, and bridges, tunnels, villages and the Lago di Sera start keep their surveyed alignment.
 
@@ -56,7 +56,7 @@ Run the tests with `node --test district.test.js`. To exercise the Python server
 
 Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. The doors stay shut when you get out.
 
-A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car. In a private drive the other player's car has a racer too, whose hands follow their steering.
+A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car. In a private drive the other player's car has a racer too, whose hands follow their steering. The middle of the GT3 RS steering wheel is built in `assets/porsche-wheel.js`; its rim and paddles come from the car's scan.
 
 Inside the car you can look up to 75 degrees to each side. Outside, the camera still goes all the way round.
 
