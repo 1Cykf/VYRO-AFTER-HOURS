@@ -634,19 +634,49 @@ test("One:1 launches hard, settles after steering and withstands heavy impacts",
   `);
 });
 
+test("One:1 tyres resist rail abrasion, heat and puncture fatigue",()=>{
+  runGame(`
+    function wear(id){
+      const car=new PR();
+      car.select(id);car.reset(40);
+      const wheel=car.ride.wheels[3];
+      car.scrape=1;car.hand=1;
+      Object.assign(wheel,{l:wheel.x,shoulder:1,film:0});
+      for(let j=0;j<120;j++)Sk(car,wheel,3,1/120,60,.25,1);
+      const damage=car.tyreDamage[3];
+      car.scrape=0;car.tyreDamage[3]=.55;wheel.pressure=.6;
+      Sk(car,wheel,3,1/120,60,.25,1);
+      return [damage,wheel.treadHeat,wheel.fatigue];
+    }
+    const stock=wear(3);
+    wear(5).forEach((v,j)=>assert.ok(v>0 && v<=stock[j]*.51));
+  `);
+});
+
 test("the autopilot drives hard, overtakes and keeps the car off the walls",()=>{
   runGame(`
-    for(const id of [37,3,36,5]){
-      let worst=0,top=0,time=0;
+    for(const [id,wet] of [[37,0],[3,0],[36,0],[5,0],[5,1]]){
+      let worst=0,top=0,time=0,steeringChange=0,samples=0;
       const car=new PR((name,hit)=>{if(name==="impact")worst=Math.max(worst,hit.deltaV||0)});
-      car.carId=id;car.reset(40);car.wetness=0;car.toggleCruise();
-      for(;time<300;time+=1/60){car.tick(CR,1/60);top=Math.max(top,car.vel)}
+      car.carId=id;car.reset(40);car.wetness=wet;car.toggleCruise();
+      for(;time<300;time+=1/60){
+        const previous=car.angle;
+        car.tick(CR,1/60);top=Math.max(top,car.vel);
+        if(!car.passing && car.l>0 && car.vel>20){
+          steeringChange+=Math.abs(car.angle-previous);
+          samples++;
+        }
+      }
       assert.ok(car.autopilot&&!car.wrecked,ei[id].name);
       assert.ok((car.d-40)/time*3.6>102,ei[id].name+" averages "+(car.d-40)/time*3.6);
       assert.ok(top*3.6>165,ei[id].name+" reaches "+top*3.6);
       assert.ok(car.passes>3,ei[id].name+" passes "+car.passes);
       assert.ok(worst<3,ei[id].name+" hits "+worst);
-      if(id===5)assert.ok(top*3.6>250 && car.passes>=8);
+      if(id===5){
+        assert.ok(top*3.6>250 && car.passes>=8);
+        assert.ok(steeringChange/samples<.0036);
+        assert.equal(worst,0);
+      }
     }
   `);
 });

@@ -106,7 +106,9 @@ export function drive(car,dt,h){
   const pull=car.passing||car.l<0?3.6:2.6;
   car.cruiseLane+=(lane-car.cruiseLane)*(1-Math.exp(-pull*dt));
   const off=car.cruiseTarget-car.vel;
-  const turn=clamp((car.cruiseLane-car.l)*.5-car.lat*(.118+.0006*car.vel),-.963,.963);
+  // The One:1 needs less steering gain as downforce builds at speed.
+  const fast=car.car.attackCruise?clamp((car.vel-14)/50,0,1):0;
+  const turn=clamp((car.cruiseLane-car.l)*(.5-.12*fast)-car.lat*(.118+.0006*car.vel+.022*fast),-.963,.963);
   // Pushed wide towards the wall: lift, then brake, until the car tucks back in.
   const wideBy=car.l+clamp(car.lat,-2,3)*.3-(4.02+wide-car.car.edge);
   if(wideBy>0&&car.vel>14)return {turn,throttle:clamp(.3-wideBy,0,.3),brake:clamp(wideBy*.9,0,.5),hand:0};
