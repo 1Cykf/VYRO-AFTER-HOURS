@@ -1,4 +1,4 @@
-import {gates,torii,offset,laneCenter,crown} from "./branches.js?v=9";
+import {gates,torii,offset,laneCenter,crown} from "./branches.js?v=10";
 import {valley} from "./valley.js";
 import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade} from "./tubes.js";
 // Two pairs of tunnels join places that are far apart: the torii road to Sakura
@@ -272,7 +272,7 @@ export function loopRoad(T,game,length){
       for(const t of [entry,exit,under,out])if(t.group.visible)t.look(game.camera.position);
     },
     update(car){
-      const open=loops(car),free=!!(car.run?.gates||car.run?.mode===1),d=car.d;
+      const open=loops(car),free=!!car.run?.gates,d=car.d;
       live.open=open;live.free=free;live.l=car.l;
       entry.group.visible=open&&d>length-1300;
       exit.group.visible=open&&d<640;
@@ -339,4 +339,4 @@ function openBores(game){
   };
 }
 // Events still end at the lighthouse.
-export const loops=car=>car.mode==="drive"&&(car.run?.mode===1||!!car.run?.gates);
+export const loops=car=>car.mode==="drive"&&!!car.run?.gates;

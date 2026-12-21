@@ -1,6 +1,7 @@
 // Layout and navigation for the pause menu.
 const GROUPS=[
-  ['Drive',['standings','roam','drift','race','trial','bookmark','route','splits','duo-regroup']],
+  // No heading: these stand on their own at the top.
+  ['',['route','duo-regroup']],
   ['Car & world',['garage','walkToggle','lobby','photo']],
   ['Game',['settings','driver','controls']],
 ];
@@ -12,13 +13,13 @@ export function groupRows(html){
   const rows=new Map();
   for(const [row,action] of html.matchAll(/<button class="row" data-action="([^"]+)"[\s\S]*?<\/button>/g))
     if(!rows.has(action))rows.set(action,row);
-  const main=['resume','restart','resetDistrict'].filter(a=>rows.has(a)).map(a=>{const row=rows.get(a);rows.delete(a);return row});
+  const main=['resume','restart'].filter(a=>rows.has(a)).map(a=>{const row=rows.get(a);rows.delete(a);return row});
   const groups=GROUPS.map(([title,actions])=>[title,actions.filter(a=>rows.has(a)).map(a=>{
     const row=rows.get(a);rows.delete(a);return row;
   })]);
   groups.at(-1)[1].push(...rows.values());
   return '<div class="pauseMain">'+main.join('')+'</div><nav class="pauseNav">'+groups.filter(([,r])=>r.length).map(([title,r])=>
-    `<section aria-label="${title.replace('&','&amp;')}"><h2>${title.replace('&','&amp;')}</h2><div class="tiles">${r.join('')}</div></section>`).join('')+'</nav>';
+    (title?`<section aria-label="${title.replace('&','&amp;')}"><h2>${title.replace('&','&amp;')}</h2>`:'<section>')+`<div class="tiles">${r.join('')}</div></section>`).join('')+'</nav>';
 }
 
 const STEP={ArrowUp:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};

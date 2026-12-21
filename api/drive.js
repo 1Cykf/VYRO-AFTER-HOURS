@@ -95,7 +95,7 @@ function pruneMemRooms(now) {
 function sanitizeSetup(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
   return {
-    mode: [1, 2, 3, 4].includes(s.mode) ? s.mode : 0,
+    mode: 0, // Always the road. Kept for older clients.
     sector: Math.max(0, Math.min(10, Number(s.sector) | 0)),
     weather: Math.max(0, Math.min(3, Number(s.weather) | 0)),
     sky: Math.max(0, Math.min(2, Number(s.sky) | 0)),

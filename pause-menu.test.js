@@ -5,14 +5,19 @@ const row=a=>`<button class="row" data-action="${a}"><span>${a}</span></button>`
 const order=h=>[...h.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]);
 
 test('every pause action is kept exactly once, with resume first',()=>{
-  const all=['resume','walkToggle','roam','roadHome','garage','route','settings','restart','exitPair','somethingNew'];
+  const all=['resume','walkToggle','garage','route','settings','restart','exitPair','somethingNew'];
   const out=order(groupRows('<nav>'+all.map(row).join('')+'</nav>'));
   assert.equal(out[0],'resume');
   assert.deepEqual([...out].sort(),[...all].sort());
 });
+test('the route map comes first and has no heading',()=>{
+  const out=groupRows(['garage','route','settings'].map(row).join(''));
+  assert.equal(order(out)[0],'route');
+  assert.ok(out.indexOf('data-action="route"')<out.indexOf('<h2>'));
+});
 test('empty groups have no heading',()=>{
   const out=groupRows(row('resume')+row('driver'));
-  assert.ok(!out.includes('<h2>Drive</h2>'));assert.ok(out.includes('<h2>Game</h2>'));
+  assert.ok(!out.includes('<h2></h2>'));assert.ok(out.includes('<h2>Game</h2>'));
 });
 test('direction keys move around the tile grid',()=>{
   const box=(l,t,w=100)=>({left:l,right:l+w,top:t,bottom:t+40});
