@@ -144,7 +144,7 @@ const VERTEX=`
 const FRAGMENT=`
   uniform samplerCube probe;
   uniform vec3 accent,tunnelHue;
-  uniform float open,bone;
+  uniform float open,bone,tag;
   varying vec3 at,world,face;varying float kind;
   float band(float x,float w){float a=fwidth(x)+.0001;return 1.-smoothstep(w-a,w+a,abs(x));}
   float visor(vec3 n){
@@ -206,13 +206,14 @@ const FRAGMENT=`
     vec3 H=normalize(V+sun);
     color+=keyLight*shade*gloss*pow(sat(dot(N,H)),420.)*1.4;
     color+=tunnelHue*under*base*(.30+.35*sat(N.y*.6+.4));
-    gl_FragColor=vec4(aerial(color,world),.04);
+    gl_FragColor=vec4(aerial(color,world),tag);
   }`;
 
-export function createRacer(T,uniforms){
+// tag: how the finished picture follows this surface from frame to frame.
+export function createRacer(T,uniforms,tag=.04){
   const root=new T.Group();root.name="Racer";
   const V3=root.position.constructor,Q=root.quaternion.constructor;
-  const own={accent:{value:null},open:{value:0}};
+  const own={accent:{value:null},open:{value:0},tag:{value:tag}};
   const make=(build,which=0)=>{
     const s=new Sculpt();build(s);
     const mesh=new T.Mesh(s.geometry(T),new T.Material({side:T.DoubleSide,vertexShader:VERTEX,

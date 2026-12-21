@@ -537,6 +537,43 @@ test("multiplayer keeps high beams and flashes separate from nearby vehicles",()
     assert.equal(lamp({flashT:1.28}),1.6);
   `);
 });
+test("the driver's head turns 75 degrees at most, and the outside camera still goes all the way round",()=>{
+  runGame(`
+    const degrees=a=>a*180/Math.PI;
+    for(const side of [-1,1]){
+      const look=new TC();VFC.drag=true;VFC.yaw=side*9;
+      look.update({look:side},.1,false,false,true);
+      assert.ok(Math.abs(degrees(look.angle*HEAD_TURN)-side*75)<.01);
+      VFC.yaw-=side*.3;
+      look.update({look:0},.1,false,false,true);
+      assert.ok(Math.abs(degrees(look.angle*HEAD_TURN))<75);
+    }
+    VFC.yaw=3;
+    const look=new TC();
+    look.update({look:0},.1,false,false,false);
+    assert.equal(look.angle,3);
+    look.update({look:0,back:true},.1,false,false,true);
+    assert.equal(look.rear,true);
+    VFC.yaw=0;VFC.drag=false;
+  `);
+});
+test("the other player sees when you are out of the car, and your lamps still read right",()=>{
+  runGame(`
+    const car=new PR();car.reset(2150);car.carId=0;car.steer=.3;
+    const prefs={designs:[B0()],paints:[0]};
+    const sender=new WP(0),receiver=new WP(1);
+    let now=1000;
+    const send=()=>{now+=100;const msg=sender.frame(car,prefs,now,false);assert.ok(receiver.receive(msg,now),msg);return receiver.peer};
+    const before=send(),beams=before.beamCode;
+    assert.equal(before.parked,false);
+    car.parked=true;
+    assert.equal(send().parked,true);
+    assert.equal(receiver.peer.beamCode,beams);
+    assert.equal(receiver.peer.paused,false);
+    car.parked=false;
+    assert.equal(send().parked,false);
+  `);
+});
 test("street lighting stays off in daylight and limits dusk pools to nearby active roads",async()=>{
   const {streetLighting}=await import("./assets/terraces.js");
   const u={dusk:{value:0}},system=streetLighting(u),car={x:0,z:0};
