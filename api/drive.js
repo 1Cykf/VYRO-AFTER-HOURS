@@ -102,7 +102,7 @@ function sanitizeSetup(raw) {
     hour: Number.isInteger(s.hour) && s.hour >= 0 && s.hour < 24 ? s.hour : 16,
     weather: Math.max(0, Math.min(3, Number(s.weather) | 0)),
     sky: Math.max(0, Math.min(2, Number(s.sky) | 0)),
-    car: Math.max(0, Math.min(37, Number(s.car) | 0)),
+    car: Math.max(0, Math.min(42, Number(s.car) | 0)),
     motion: 2,
   };
 }
