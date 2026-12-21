@@ -1,5 +1,15 @@
 # VYRO — After Hours
 
+## Bay Expressway
+
+Choose **Pause → Route map → Bay Expressway** in a solo drive. The straight 52-mile route runs from Harbour East to Skyline Bay. Traffic travels in the same direction. At the orange merge signs, move into either centre lane before the outer lanes taper away.
+
+Open **Route map** again to start from any of the six districts or return to Autumn Valley or Sakura Pass. The expressway ends at a chequered finish line. Choose **Restart** to drive it again.
+
+In **Pause → Private drive**, the host can choose **Bay Expressway** under **Route** and pick a starting district. Both drivers use the host’s sky settings and room clock. Private drives keep the road clear of AI traffic.
+
+The expressway cycles through daylight, sunset, night and dawn every six minutes by default. Under **F3 → World**, change **Highway day length** to 6, 20 or 60 minutes, or choose **Fixed sky** for the original sky setting. **Start time** sets the hour for the cycle. The separate **Day length** control applies to the mountain roads.
+
 ## Immersion controls
 
 Choose **Pause → Change car** to select a vehicle and paint. Choose **Customise** for wheels, trim and tuning.
@@ -96,7 +106,8 @@ Press **F2** while driving or select **Driver settings** in the pause menu. Keyb
 | Accelerate / brake | W / S | RT / LT |
 | Steer | A / D | Left stick |
 | Look around / back | Q / E / B | Right stick, pull down for rear view |
-| Handbrake | Space | A |
+| Handbrake | Tap Space | A |
+| 360 drift | Hold Space for 0.32 seconds while moving forward above 22 mph. Use A or D to choose the direction. Release before the next spin. | — |
 | Shift down / up in manual | Z / X | LB / RB |
 | Traction control / ABS | T / Y | Assign in Controller |
 | Speed limiter | U | Assign in Controller |

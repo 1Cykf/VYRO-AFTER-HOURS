@@ -68,7 +68,10 @@ def sanitize_setup(raw):
     raw = raw if isinstance(raw, dict) else {}
     return {
         "mode": 0,  # Always the road. Kept for older clients.
-        "sector": max(0, min(10, int(raw.get("sector", 0) or 0))),
+        "road": "expressway" if raw.get("road") == "expressway" else "valley",
+        "sector": max(0, min(5, int(raw.get("sector", 0) or 0))),
+        "cityCycle": raw["cityCycle"] if type(raw.get("cityCycle")) is int and 0 <= raw["cityCycle"] <= 3 else 1,
+        "hour": raw["hour"] if type(raw.get("hour")) is int and 0 <= raw["hour"] < 24 else 16,
         "weather": max(0, min(3, int(raw.get("weather", 0) or 0))),
         "sky": max(0, min(2, int(raw.get("sky", 0) or 0))),
         "car": max(0, min(37, int(raw.get("car", 0) or 0))),
