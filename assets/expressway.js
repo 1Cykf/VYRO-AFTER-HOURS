@@ -41,7 +41,8 @@ export function highwayTraffic(car,spawn){
       const rush=rand()<.29;
       t.desired=t.speed=t.targetSpeed=flow<0?35+rand()*9:
         rush?35+rand()*7:(edge?21:26)+rand()*5;
-      t.changeAfter=car.time+rand()*2;
+      t.changeAfter=car.time+2+rand()*4;
+      t.signal=0;t.laneIntent=null;t.signalUntil=0;
       t.l=t.targetLane=lane(t,d);
       cars.push(t);
     }
@@ -58,7 +59,7 @@ export function highwayTraffic(car,spawn){
   for(const t of cars){
     if(t.flow<0 || t.wrecked || t.speed<12 || car.time<t.changeAfter ||
        width(t.d)<8.59 || width(t.d+260)<8.59 || Math.abs(t.l-lane(t,t.d))>.4)continue;
-    const destination=t.outer?1.95:5.85;
+    const destination=t.laneIntent==null?(t.outer?1.95:5.85):lane({...t,outer:t.laneIntent},t.d);
     const clear=(gap,speed)=>gap>0?gap>16+Math.max(0,t.speed-speed)*3:
       -gap>17+Math.max(0,speed-t.speed)*3;
     if(Math.abs(car.l-destination)<3 && !clear(car.d-t.d,car.vel))continue;
@@ -70,12 +71,23 @@ export function highwayTraffic(car,spawn){
       if((other.outer!==t.outer || Math.abs(other.l-destination)<2.7) &&
          !clear(gap,other.speed)){room=false;break}
     }
-    if(room && blocked){
-      t.outer=!t.outer;
-      t.changeAfter=car.time+5+rand()*3;
+    if(t.laneIntent!=null){
+      if(!room){t.laneIntent=null;t.signal=0;t.changeAfter=car.time+2+rand()*2}
+      else if(car.time>=t.signalUntil){
+        t.outer=t.laneIntent;t.laneIntent=null;
+        t.changeAfter=car.time+5+rand()*4;
+        t.signalUntil=car.time+1.7;
+      }
+    }else if(room && (blocked || rand()<.004)){
+      t.laneIntent=!t.outer;
+      t.signal=Math.sign(destination-t.l);
+      t.signalUntil=car.time+.75+rand()*.55;
     }
   }
   for(const t of cars){
+    if(t.signal && t.laneIntent==null && car.time>t.signalUntil){
+      t.signal=0;t.signalUntil=0;
+    }
     t.targetLane=lane(t,t.d+t.speed*1.5);
     t.targetSpeed=t.desired;
     // Let a stopped driver rejoin the road without being hit from behind.

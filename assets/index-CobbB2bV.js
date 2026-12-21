@@ -1,4 +1,4 @@
-import {expressway, length as cityLength, districts as cityDistricts, width as cityWidth, highwayTraffic, highwayPilot, cityMap, expresswayTime} from "./expressway.js?v=8";
+import {expressway, length as cityLength, districts as cityDistricts, width as cityWidth, highwayTraffic, highwayPilot, cityMap, expresswayTime} from "./expressway.js?v=9";
 import {bridges as buildBridges} from "./bridge-design.js";
 import {buildTerraces} from "./terraces.js";
 import {carPicker} from "./car-picker.js?v=4";
