@@ -33,7 +33,7 @@ export function installTour(app,T,f){
   }
   function play(){
     if(replay){stop();return}
-    if(s.pair||app.district||s.racing||s.competing||s.parked||history.length<3){
+    if(s.pair||s.racing||s.competing||s.parked||history.length<3){
       app.hud.toast('Record a solo mountain drive first');return;
     }
     replay={time:history[0].time,i:0,hidden:app.hud.root.hidden};
@@ -45,7 +45,7 @@ export function installTour(app,T,f){
   }
   function playback(dt){
     if(!replay)return false;
-    if(app.menu.page||s.carId!==oldCar||app.district){stop();return false}
+    if(app.menu.page||s.carId!==oldCar){stop();return false}
     const r=replay;r.time+=Math.min(.1,dt);
     while(history[r.i+1]?.time<=r.time)r.i++;
     if(!history[r.i+1]){stop();return false}
@@ -62,7 +62,7 @@ export function installTour(app,T,f){
   function frame(dt){
     app.tour.sync();
     const c=f.car,t=s.time;
-    if(app.menu.page||app.district){
+    if(app.menu.page){
       overlay.hidden=status.hidden=true;return;
     }
     const last=history.at(-1);
@@ -79,7 +79,7 @@ export function installTour(app,T,f){
       sound(Math.min(205,65+s.rpm/70),.32);
     }
     gear=s.gear;
-    if(walking!==!!s.parked){walking=!!s.parked;entry=1;f.open=walking}
+    if(walking!==!!s.parked){walking=!!s.parked;entry=1}
     entry=Math.max(0,entry-dt*1.6);
     if(Math.abs(s.vel)>.6)f.open=false;
     f.door+=(Number(!!f.open)-f.door)*Math.min(1,dt*7);

@@ -67,7 +67,7 @@ def room_response(room, seat, t_ms):
 def sanitize_setup(raw):
     raw = raw if isinstance(raw, dict) else {}
     return {
-        "mode": raw.get("mode") if type(raw.get("mode")) is int and raw.get("mode") in (1, 2, 3, 4) else 0,
+        "mode": 0,  # Always the road. Kept for older clients.
         "sector": max(0, min(10, int(raw.get("sector", 0) or 0))),
         "weather": max(0, min(3, int(raw.get("weather", 0) or 0))),
         "sky": max(0, min(2, int(raw.get("sky", 0) or 0))),

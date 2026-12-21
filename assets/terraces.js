@@ -190,11 +190,10 @@ export function streetLighting(uniforms){
   const lights=[],slots=new Float32Array(8*3),distances=new Float32Array(8);
   uniforms.streetCenters={value:slots};
   uniforms.streetCount={value:0};
-  return {lights,update(p,freeRoam){
+  return {lights,update(p){
     let count=0;
     if(uniforms.dusk.value>.42){
       for(const light of lights){
-        if(light.sideRoad&&!freeRoam)continue;
         const r=(p.x-light.x)**2+(p.z-light.z)**2;
         if(r>72*72)continue;
         let i=count;

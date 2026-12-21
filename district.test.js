@@ -1,7 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {drive,spawn,blocked,readFrame} from "./assets/district.js";
 import handler from "./api/drive.js";
 
 test("Porsche wheel bounds stay around the hub at both detail levels",()=>{
@@ -17,22 +16,7 @@ test("Porsche wheel bounds stay around the hub at both detail levels",()=>{
     assert.ok(Math.abs(radius-file.readFloatLE(8))<.003);
   }
 });
-test("drift chains require a moving slide and expire on straightening",()=>{
-  for(const drift of [true,false]){
-    const p=spawn();
-    const step=turn=>drive(p,{turn,throttle:1,brake:0,hand:0},1/120,drift);
-    for(let i=0;i<240;i++)step(0);
-    assert.equal(p.score,0);
-    for(let i=0;i<360;i++)step(1);
-    assert.equal(p.score>100,drift);
-    assert.equal(p.chain>1,drift);
-    for(let i=0;i<240;i++)step(0);
-    assert.equal(p.chain,0);
-    assert.ok(!blocked(p.x,p.z));
-  }
-  assert.ok(blocked(150,150)&&blocked(0,400)&&!blocked(0,360));
-});
-for(const mode of [0,1,2,3,4,99])test("room setup and relay for mode "+mode,async()=>{
+for(const mode of [0,1,4])test("rooms are always on the road, asked for mode "+mode,async()=>{
   const room=String(mode).padStart(64,"0");
   const call=async(op,seat,extra={})=>{
     const body={op,room,seat,key:String(seat).repeat(43),...extra};
@@ -47,81 +31,18 @@ for(const mode of [0,1,2,3,4,99])test("room setup and relay for mode "+mode,asyn
   await call("create",0,{setup:{mode}});
   const pin="4321";
   const guest=await call("join",1,{pin});
-  assert.equal(guest.setup.mode,mode===99?0:mode);
+  assert.equal(guest.setup.mode,0);
   const start=await call("admit",0,{pin});
   assert.ok(start.start);
   const frame=JSON.stringify([start.start,3,1,1,1,12,24,0,11,.3,150]);
   await call("sync",0,{frame});
   const packet=await call("sync",1);
-  assert.equal(readFrame(packet.frame,start.start,0).score,150);
-  assert.equal(readFrame(packet.frame,start.start,start.start),undefined);
+  assert.equal(packet.frame,frame);
   await call("close",0);
 });
 
-import {newRun,scoreSlide,breakChain,multiplier,sectionScore} from "./assets/road-modes.js";
-test("native drifting rewards actual slip, independent of physics step",()=>{
-  const scores=[];
-  for(const hz of [60,120,240]){
-    const run=newRun(2),car={run,vel:21,sideVel:5,rearSlip:.22};
-    for(let i=0;i<hz*9;i++)scoreSlide(car,1/hz);
-    assert.equal(multiplier(run),5);
-    scores.push(run.points);
-    assert.match(sectionScore(run),/pts.*total/);
-    assert.equal(run.sectionStart,run.points);
-    car.sideVel=0;
-    for(let i=0;i<hz;i++)scoreSlide(car,1/hz);
-    assert.equal(multiplier(run),5);
-    for(let i=0;i<hz;i++)scoreSlide(car,1/hz);
-    assert.equal(multiplier(run),1);
-    assert.equal(run.points,scores.at(-1));
-  }
-  assert.ok(Math.max(...scores)-Math.min(...scores)<scores[0]*.005);
-});
-test("no farming on straights, spins, impacts, cruise or Free Roam",()=>{
-  for(const change of [{vel:0},{sideVel:0},{rearSlip:0},{sideVel:60},{hitTimer:.1},{autopilot:true},{wrecked:true},{run:newRun(1)}]){
-    const car={run:newRun(2),vel:21,sideVel:5,rearSlip:.22,...change};
-    scoreSlide(car,.01);
-    assert.equal(car.run.points,0);
-  }
-  const run=newRun(2);
-  scoreSlide({run,vel:20,sideVel:5,rearSlip:.2},.05);
-  breakChain(run);
-  assert.equal(run.chain,0);
-  assert.ok(run.points>0);
-});
-
-import {cuts,offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "./assets/branches.js";
+import {offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "./assets/branches.js";
 import {readings} from "./assets/condition.js";
-
-test("all bypasses split and merge with clearance for a vehicle on either road",()=>{
-  assert.equal(cuts.length,29);
-  // One side road per bypass: never more than two ways at a fork.
-  assert.equal(cuts.filter(c=>c.other).length,0);
-  let end=0;
-  for(const cut of cuts){
-    const [a,b,peak]=cut;
-    assert.ok(a>end);end=b;
-    // The torii road is the one that never comes back. It has its own tests.
-    const leaves=gates.includes(cut);
-    assert.equal(offset(a),0);
-    if(!leaves){assert.equal(offset(b),0);assert.equal(offset((a+b)/2),peak)}
-    assert.equal(forkHint({d:a-32,l:0}).distance,32);
-    for(let d=a;d<=b-(leaves?1:0);d+=.5){
-      const x=offset(d),s=Math.sign(peak);
-      assert.ok(Math.abs(offset(d+.5)-x)<(leaves?.26:.23));
-      assert.equal(localLane(d,x),0);
-      for(const l of [s*1.6,x+s*1.6,x-s*1.6]){
-        const barrier=boundary(d,l);
-        if(barrier)assert.ok(barrier.limit(d)-barrier.sign*l>2);
-      }
-      if(Math.abs(x)>10&&offRoad(d,x*.5)){
-        const median=boundary(d,x-s);
-        assert.equal(median.sign,-s);
-        assert.ok(median.limit(d)<0);
-      }
-    }
-  }
-});
 
 test("car diagram separates engine, body, brake fade and all four tyre readings",()=>{
   const car={engineDamage:.43,bodyWear:.14,tyreDamage:[0,.13,.25,0],
@@ -132,65 +53,8 @@ test("car diagram separates engine, body, brake fade and all four tyre readings"
 
 import {stepOut,walk,insideCar} from "./assets/on-foot.js";
 
-const roads=cuts;
 const hull=[[-2.4,-1],[-2.4,1],[2.4,-1],[2.4,1],[0,1],[0,-1]];
 const straight=()=>0;
-test("drivable two-way forks and solid divider ends in both directions",()=>{
-  assert.equal(roads.length,29);
-  for(const route of roads){
-    const [a,b,peak]=route;
-    const side=Math.sign(peak);
-    const leaves=gates.includes(route);
-    for(let d=a;d<=b-(leaves?6:0);d+=.5){
-      const l=offset(d,route);
-      assert.equal(localLane(d,l),0);
-      assert.ok(!offRoad(d,l,1.1));
-      assert.ok(!offRoad(d,l+(4.15+route.pad)*side));
-      assert.ok(offRoad(d,l+(4.5+route.pad)*side*(leaves?1.13:1)));
-      const yaw=Math.atan(offset(d+.5,route)-offset(d-.5,route));
-      for(const turn of [yaw,yaw+Math.PI]){
-        assert.equal(roadContact({d,l,yaw:turn},hull,straight,straight),undefined);
-      }
-    }
-    // A divider, once it starts, runs unbroken until the merge.
-    assert.ok(route.islands.length<=1);
-    for(const [start,end] of route.islands){
-      const d=(start+end)/2,l=offset(d,route)/2;
-      assert.ok(offRoad(d,l));
-      const hit=roadContact({d:start-2.3,l:offset(start,route)/2,yaw:0},[[2.4,0]],straight,straight);
-      assert.ok(hit&&hit.nx>.99);
-    }
-  }
-});
-
-test("every road triangle connects adjacent survey rows even at a crossing",()=>{
-  class Builder{
-    pos=[];
-    vertex(p){this.pos.push(...p);return this.pos.length/3-1}
-    quad(...indices){
-      const pts=indices.slice(0,4).map(i=>this.pos.slice(i*3,i*3+3));
-      assert.ok(pts.flat().every(Number.isFinite));
-      const rows=pts.map(p=>p[0]);
-      assert.ok(Math.max(...rows)-Math.min(...rows)<=2);
-      assert.ok(Math.max(...pts.map(p=>p[1]))-Math.min(...pts.map(p=>p[1]))<4);
-    }
-    box(){}
-    face(){}
-    packet(){return {index:[]}}
-  }
-  const groups=[];
-  const game={scene:{add:g=>groups.push(g)},u:{openCuts:{value:0}},nature:{}};
-  const metal={geometry:{attributes:{position:{count:0}},setAttribute(){}}};
-  const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
-    chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
-  assert.equal(groups.length,29);
-  update({d:840,run:{mode:1}});
-  assert.equal(groups.filter(g=>g.visible).length,1);
-  update({d:840,run:{mode:2}});
-  assert.ok(groups.every(g=>!g.visible));
-  assert.equal(game.u.openCuts.value,0);
-});
-
 test("walking uses the open door and cannot pass through the car or the rail",()=>{
   const car={x:-3.25,z:-20,yaw:0};
   const blocked=(x,z)=>offRoad(-z,x,.32);
@@ -203,47 +67,7 @@ test("walking uses the open door and cannot pass through the car or the rail",()
   assert.ok(w.x>3.8&&!blocked(w.x,w.z));
 });
 
-import {roads as streets,squares,junction,nearest,initSurvey,projectPoint,localXZ,grade} from "./assets/crossroads.js";
 import {spawnSync} from "node:child_process";
-
-test("both street networks connect to the pass and stay open for a full vehicle",()=>{
-  const nodes=new Map([[String([0,junction]),[]]]);
-  for(const {x,y} of squares)nodes.set(String([x,y]),[]);
-  const h=.36,c=Math.cos(h),s=Math.sin(h);
-  class Point{
-    set(x,y,z){Object.assign(this,{x,y,z});return this}
-    clone(){return new Point().set(this.x,this.y,this.z)}
-  }
-  initSurvey((d,x=0,e=0,p=new Point())=>p.set(x*c+d*s,70+e,x*s-d*c),()=>h);
-  for(const road of streets){
-    const {path}=road,a=String(path[0]),b=String(path.at(-1));
-    nodes.get(a).push(b);nodes.get(b).push(a);
-    for(let i=1;i<path.length;i++){
-      const [l,d]=path[i],[u,v]=path[i-1];
-      assert.ok(Math.hypot(l-u,d-v)<=2.001);
-      assert.ok(nearest(l,d).dist<1e-6);
-      const p=projectPoint(d,l),[x,y]=localXZ(p.x,p.z);
-      assert.ok(Math.hypot(x-l,y-d)<.001);
-      assert.ok(Math.hypot(...grade(d,l))<.18);
-      for(const yaw of [Math.atan2(l-u,d-v),Math.atan2(u-l,v-d)]){
-        assert.ok(!roadContact({d,l,yaw},hull,()=>h,straight),road.name);
-      }
-    }
-  }
-  const seen=new Set([String([0,junction])]);
-  for(const key of seen){
-    assert.ok(nodes.get(key).length>=2);
-    for(const other of nodes.get(key))seen.add(other);
-  }
-  assert.equal(seen.size,nodes.size);
-  for(const side of [-1,1]){
-    const extent=Math.max(...streets.flatMap(r=>r.path.map(([l])=>side*l)));
-    assert.ok(extent>(side<0?1700:1900));
-    assert.ok(offRoad(junction+6,side*42));
-    assert.ok(!offRoad(junction,side*42));
-  }
-  for(let d=76;d<=100;d+=.2)assert.ok(!roadContact({d,l:1.4,yaw:0},hull,()=>h,straight));
-});
 
 function runGame(checks){
   // Run the bundled simulator without launching the WebGL application.
@@ -259,52 +83,63 @@ function runGame(checks){
   assert.equal(result.status,0,result.stderr.slice(-1000));
 }
 
-test("native Free Roam steering, recovery and peer positions work at right angles to the pass",()=>{
-  runGame(`
-    for(const side of [-1,1]){
-      const car=new PR();
-      car.select(3);
-      car.reset(84);
-      Object.assign(car,{run:{mode:1},vel:6});
-      let turned=false;
-      for(let i=0;i<430;i++){
-        if((car.yaw+roadHeading(car.d,car.l)-Ct(88))*side>1.46)turned=true;
-        O7(car,{turn:turned?0:side,throttle:.065},1/120);
-        Lh(car);
-      }
-      assert.ok(side*car.l>16&&Math.abs(car.d-88)<1);
-      assert.equal(car.bodyWear,0);
-      car.recover();
-      assert.ok(side*car.l>16&&Math.abs(car.d-88)<.01);
-      car.reset(88);
-      Object.assign(car,{run:{mode:1},l:side<0?-676:790,yaw:side*Math.PI/2});
-      for(let i=0;i<500;i++){O7(car,{throttle:1},1/120);Lh(car)}
-      assert.ok(side*car.l>(side<0?726:830)&&Math.abs(car.d-88)<1);
-      assert.equal(car.bodyWear,0);
-      const packet=[1,1,0,0,0,0,0,car.d,car.l,car.vel,car.sideVel,car.yaw,car.rot,car.steer,0,0,0,0,0,0,0,0,0,0,0,[]];
-      const peer=v3(JSON.stringify(packet));
-      assert.equal(peer.l,car.l);
-      f5(peer,.05);
-      assert.ok(side*(peer.l-car.l)>0);
-      packet[8]=1e5;
-      assert.equal(v3(JSON.stringify(packet)),null);
-    }`);
-});
-
 import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "./assets/branches.js";
 import {valley,setValley} from "./assets/valley.js";
 
-test("the everyday road opens the torii roads and nothing else",()=>{
-  const road={run:{mode:0,gates:true}},roam={run:{mode:1}},race={run:{mode:0}};
-  for(const cut of cuts){
-    const gate=gates.includes(cut),mid=(cut[0]+cut[1])/2,at={d:mid,l:offset(mid,cut)};
-    assert.equal(forksOpen({...at,...road}),gate);
-    assert.equal(forkLane({...at,...road}),gate?offset(at.d,cut):0);
-    assert.ok(forksOpen({...at,...roam}));
-    assert.ok(!forksOpen({...at,...race}));
-    assert.equal(!!forkHint({d:cut[0]-20,l:0,...road}),gate||gates.some(([a,b])=>cut[0]-20>=a-400&&cut[0]-20<b));
-    assert.equal(forkHint({d:cut[0]-20,l:0,...race}),null);
+test("the torii road is the only fork, and events keep it shut",()=>{
+  const open={run:{gates:true}},shut={run:{}};
+  assert.equal(gates.length,1);
+  const [cut]=gates,[a,b]=cut;
+  for(let d=0;d<24000;d+=20)if(d<a||d>b)assert.equal(offset(d),0);
+  const at={d:(a+b)/2,l:offset((a+b)/2,cut)};
+  assert.ok(forksOpen({...at,...open})&&!forksOpen({...at,...shut}));
+  assert.equal(forkLane({...at,...open}),at.l);
+  assert.equal(forkLane({...at,...shut}),0);
+  assert.equal(forkHint({d:a-20,l:0,...open}).distance,20);
+  assert.equal(forkHint({d:a-20,l:0,...shut}),null);
+  for(let d=a;d<=b-6;d+=.5){
+    const l=offset(d,cut),yaw=Math.atan(offset(d+.5,cut)-offset(d-.5,cut));
+    assert.equal(localLane(d,l),0);
+    assert.ok(!offRoad(d,l,1.1)&&!offRoad(d,l+4.15+cut.pad)&&offRoad(d,l+(4.5+cut.pad)*1.13));
+    for(const turn of [yaw,yaw+Math.PI])assert.equal(roadContact({d,l,yaw:turn},hull,straight,straight),undefined);
+    if(l>10&&offRoad(d,l*.5)){
+      const median=boundary(d,l-1);
+      assert.ok(median.sign===-1&&median.limit(d)<0);
+    }
   }
+  assert.equal(cut.islands.length,1);
+  const [start]=cut.islands[0];
+  const hit=roadContact({d:start-2.3,l:offset(start,cut)/2,yaw:0},[[2.4,0]],straight,straight);
+  assert.ok(hit&&hit.nx>.99);
+});
+
+test("the torii road is built from adjacent rows and shown only while it is open",()=>{
+  class Builder{
+    pos=[];
+    vertex(p){this.pos.push(...p);return this.pos.length/3-1}
+    quad(...indices){
+      const pts=indices.slice(0,4).map(i=>this.pos.slice(i*3,i*3+3)),rows=pts.map(p=>p[0]);
+      assert.ok(pts.flat().every(Number.isFinite));
+      assert.ok(Math.max(...rows)-Math.min(...rows)<=2);
+    }
+    box(){}
+    face(){}
+    packet(){return {index:[]}}
+  }
+  const groups=[],game={scene:{add:g=>groups.push(g)},u:{openCuts:{value:0}},nature:{}};
+  const metal={geometry:{attributes:{position:{count:0}},setAttribute(){}}};
+  const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
+    chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
+  update({d:840,run:{gates:true}});
+  assert.ok(groups.length===1&&groups[0].visible&&game.u.openCuts.value===1);
+  update({d:840,run:{}});
+  assert.ok(!groups[0].visible&&game.u.openCuts.value===0);
+});
+
+test("the Drive modes are gone from the menus and cannot be started",()=>{
+  const code=readFileSync("assets/index-CobbB2bV.js","utf8");
+  for(const gone of [/Free Roam/,/"Drift"/,/[Ss]kid pad/,/street grid/,/raceNow/,/trialNow/,/duo-mode/,/ie\("(roam|drift|race|trial)"/,/restart\([^()]*"(race|trial)"/])
+    assert.ok(!gone.test(code),String(gone));
 });
 
 test("the torii road leaves the bridge for good and only its tunnel reaches Sakura Pass",()=>{
@@ -346,16 +181,16 @@ test("the torii road leaves the bridge for good and only its tunnel reaches Saku
     assert.ok(Math.abs(car.d+3/k-from.d)<.01&&Math.abs(car.l+3*torii.slope/k-from.l)<.01&&Math.abs(car.yaw-from.yaw)<1e-9);
     valley.road=false;
   }
-  assert.equal(passTorii({...car,mode:"trial",run:{mode:0},d:torii.leave}),0);
+  assert.equal(passTorii({...car,mode:"trial",run:{},d:torii.leave}),0);
 });
 
 test("the map has no signal from the torii turn until the far side of the tunnel",()=>{
-  const cut=gates[0],run={mode:0,gates:true},at=(d,x=0,yaw=.46)=>noSignal({run,d,l:x+(valley.road?0:offset(d,cut)),yaw});
+  const cut=gates[0],run={gates:true},at=(d,x=0,yaw=.46)=>noSignal({run,d,l:x+(valley.road?0:offset(d,cut)),yaw});
   valley.road=false;
   assert.ok(!noSignal({run,d:cut[0]-5,l:1.9,yaw:0}));
   for(let d=cut[0];d<torii.mouth;d+=5)assert.ok(!noSignal({run,d,l:1.9,yaw:0}),"main road at "+d);
   for(let d=cut[0]+75;d<cut[1];d+=5)assert.ok(at(d,-2)&&at(d,2),"torii road at "+d);
-  assert.ok(!noSignal({run:{mode:0},d:900,l:offset(900,cut),yaw:.46}));
+  assert.ok(!noSignal({run:{},d:900,l:offset(900,cut),yaw:.46}));
   // Coming back it stays lost in the tunnel and returns in the open.
   assert.ok(at(torii.portal+5,0,Math.PI+.46)&&!at(torii.portal-5,0,Math.PI+.46));
   valley.road=true;
@@ -365,6 +200,7 @@ test("the map has no signal from the torii turn until the far side of the tunnel
 
 test("a car drives through the torii tunnel and back without touching anything",()=>{
   runGame(`
+    import {offset as bridgeOffset} from "./branches.js?v=10";
     for(const speed of [14,24,34])for(const back of [false,true]){
       const seen=[],car=new PR((name,x)=>{
         if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
@@ -372,7 +208,7 @@ test("a car drives through the torii tunnel and back without touching anything",
       });
       if(back){setValley(1);selectDriftRoad("sakura")}
       car.trafficEnabled=false;car.reset(back?1100:690);
-      Object.assign(car,{run:{...newRun(0),gates:true},vel:speed,started:true,l:back?-1.9:1.9,yaw:back?Math.PI:0});
+      Object.assign(car,{run:{gates:true},vel:speed,started:true,l:back?-1.9:1.9,yaw:back?Math.PI:0});
       const way=back?-1:1,lane=way*1.9;
       for(let i=0;i<1500&&(back?car.d>705:car.d<1160);i++){
         const side=d=>!valley.road&&d>718&&car.d<940?bridgeOffset(Math.min(930,d),gates[0])+Math.max(0,d-930)*.5:0;
@@ -403,21 +239,21 @@ test("Sakura Pass has bends of its own, leaves the pass as it was",()=>{
       }
       assert.ok(changed>100);
     }
-    const far={d:2000,run:{mode:1}};
-    assert.ok(!forksOpen(far));
+    const fork={d:800,run:{gates:true}};
+    assert.ok(!forksOpen(fork));
     selectDriftRoad(false);
-    assert.ok(forksOpen(far));
+    assert.ok(forksOpen(fork));
     assert.deepEqual(roadTables,original);
   `);
 });
 
 test("the everyday road comes round to the start at speed and events still finish",()=>{
   runGame(`
-    for(const [mode,run] of [["drive",{mode:0,gates:true}],["drive",{mode:1}],["trial",{mode:0}]]){
+    for(const [mode,run] of [["drive",{gates:true}],["trial",{}]]){
       const events=[],car=new PR((t,e)=>events.push([t,e]));
       car.trafficEnabled=false;
       car.reset(23900,mode);
-      Object.assign(car,{run:{...newRun(0),...run},vel:30,started:true});
+      Object.assign(car,{run,vel:30,started:true});
       for(let i=0;i<600&&!events.some(e=>e[0]==="lap"||e[0]==="finish");i++)car.tick({turn:0,throttle:.3,brake:0,hand:0},1/60);
       if(mode==="trial"){assert.ok(car.finished);continue}
       assert.deepEqual(events.filter(e=>e[0]==="lap"),[["lap",2]]);
@@ -434,42 +270,15 @@ test("the everyday road comes round to the start at speed and events still finis
   `);
 });
 
-test("Drift adds linked bends in all six sections and restores the pass exactly",()=>{
+test("the background worker lays the same road as the page, on the pass and in Sakura",()=>{
   runGame(`
     import {runInNewContext} from "node:vm";
-    const baseline=roadTables.map(row=>row.slice());
-    assert.ok(selectDriftRoad(true));
-    for(const [a,b] of driftFixed){
-      for(let d=a;d<=b;d++){
-        for(let i=0;i<roadTables.length;i++)
-          assert.equal(roadTables[i][d+Oa],baseline[i][d+Oa]);
-      }
-    }
-    for(let start=0;start<Nt;start+=Ci){
-      let old=0,total=0;
-      for(let d=start;d<start+Ci;d++){
-        old+=Math.abs(baseline[3][Oa+d]);
-        total+=Math.abs(Ne(d));
-        assert.ok(Math.abs(Ne(d))/stationScale(d)<1/29);
-      }
-      assert.ok(total>old*1.15);
-      const car=new PR();
-      car.trafficEnabled=false;
-      car.reset(start);
-      car.run=newRun(2);
-      car.toggleCruise();
-      for(let i=0;i<24000&&car.d<start+Ci;i++)car.tick(undefined,1/60);
-      assert.ok(car.d>=start+Ci);
-      assert.equal(car.bodyWear,0);
-    }
-    // The background worker and synchronous fallback must agree across
-    // chunk boundaries, including barriers, banks and direction signs.
-    for(const drift of [true,false]){
-      selectDriftRoad(drift);
+    for(const shape of ["sakura",false]){
+      selectDriftRoad(shape);
       const worker={postMessage({data}){this.result=data}};
       runInNewContext(roadWorkerSource(),{self:worker});
       worker.onmessage({data:[roadTables,roadWidths]});
-      for(const index of [0,1,80,236]){
+      for(const index of [0,1,8,9,80,236]){
         worker.onmessage({data:{kind:"road",index}});
         for(const {name,packet} of m7(index*de)){
           const result=worker.result.find(r=>r.name===name);
@@ -477,7 +286,6 @@ test("Drift adds linked bends in all six sections and restores the pass exactly"
         }
       }
     }
-    assert.deepEqual(roadTables,baseline);
   `);
 });
 
@@ -666,7 +474,6 @@ test("procedural towns build without the old settlement pack or facade atlas",()
     assert.equal(Object.values(packs.files).filter(entry=>entry[0]===index).length,count);
   }
   runGame(`
-    import {buildWorld as createSideTowns} from "./long-roads.js";
     const uniforms={sight:{value:650},openCuts:{value:1}};
     const pass=buildTerraces(branchTypes,uniforms,Ye);
     assert.equal(pass.root.children.length,Ye.length);
@@ -686,15 +493,7 @@ test("procedural towns build without the old settlement pack or facade atlas",()
       pass.update(a);
       assert.ok(pass.plots.some(p=>p.d>a&&p.d<b));
     }
-    const dummy=()=>({uniforms:{},fragmentShader:"void main(){}"});
-    const scene=new ye();
-    const update=createSideTowns({scene,u:uniforms,materials:{hill:dummy(),bankDepth:dummy(),hard:dummy(),road:dummy()},
-      nature:{rock:dummy(),crag:dummy()},crinale:{root:{material:dummy()}}},branchTypes);
-    for(const l of [-950,1050]){
-      update({run:{mode:1},d:88,l});
-      assert.ok(scene.children.some(group=>group.visible&&group.getObjectByName("terraces")));
-    }
-    for(const root of [pass.root,scene])root.traverse(obj=>{
+    pass.root.traverse(obj=>{
       if(obj.name!=="terraces")return;
       const {position,normal,tone,uv}=obj.geometry.attributes;
       for(const attr of [position,normal,tone,uv]){
@@ -738,27 +537,17 @@ test("multiplayer keeps high beams and flashes separate from nearby vehicles",()
     assert.equal(lamp({flashT:1.28}),1.6);
   `);
 });
-test("street grid accepts old frames and validates the light code",()=>{
-  const frame=[100,0,.5,.5,.5,0,1,0,0,0,0];
-  const receive=data=>readFrame(JSON.stringify(data),100,0);
-  assert.equal(receive(frame).beamCode,0);
-  assert.equal(receive([...frame,6]).beamCode,6);
-  assert.equal(receive([...frame,8]),undefined);
-});
-
 test("street lighting stays off in daylight and limits dusk pools to nearby active roads",async()=>{
   const {streetLighting}=await import("./assets/terraces.js");
   const u={dusk:{value:0}},system=streetLighting(u),car={x:0,z:0};
-  for(let x=11;x>=1;x--)system.lights.push({x,y:6.74,z:0,sideRoad:x===1});
-  system.update(car,true);
+  for(let x=11;x>=1;x--)system.lights.push({x,y:6.74,z:0});
+  system.update(car);
   assert.equal(u.streetCount.value,0);
   u.dusk.value=1;
-  system.update(car,false);
+  system.update(car);
   assert.equal(u.streetCount.value,8);
-  assert.deepEqual([...u.streetCenters.value.filter((_,i)=>i%3===0)],[2,3,4,5,6,7,8,9]);
-  system.update(car,true);
-  assert.equal(u.streetCenters.value[0],1);
-  system.update({x:200,z:0},true);
+  assert.deepEqual([...u.streetCenters.value.filter((_,i)=>i%3===0)],[1,2,3,4,5,6,7,8]);
+  system.update({x:200,z:0});
   assert.equal(u.streetCount.value,0);
 });
 
@@ -766,7 +555,7 @@ test("bridge spans use shaded geometry in both road layouts",()=>{
   runGame(`
     {
       const uniforms={openCuts:{value:0}};
-      const system=buildBridges(branchTypes,uniforms,oe,bridgeOffset);
+      const system=buildBridges(branchTypes,uniforms,oe,bridgeShift);
       for(const mode of [0,1]){
         uniforms.openCuts.value=mode;
         for(const [start,end] of oe){

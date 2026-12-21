@@ -2,7 +2,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {drivetrain} from './assets/immersion.js';
 import {wiper,sunlight} from './assets/tour.js';
-import {phase,trafficStep} from './assets/city.js';
 import {padValue} from './assets/driver.js';
 import {fitBlades} from './assets/blades.js';
 import {distantWheel} from './assets/distant-wheels.js';
@@ -78,17 +77,4 @@ test('daylight wraps and changes at dawn',()=>{
   const f={cycle:1,hour:0};
   assert.equal(sunlight(f,0),0);assert.equal(sunlight(f,90),.5);
   assert.equal(sunlight(f,180),1);assert.equal(sunlight(f,360),0);
-});
-test('traffic stops in both directions on red and yields to the player',()=>{
-  for(const sign of [-1,1]){
-    const a={x:sign*2,z:sign*25,sign,speed:13};
-    for(let j=0;j<300;j++)trafficStep(a,14,.02,{x:20,z:0});
-    assert.ok(Math.abs(a.z)>=14);
-    const at=a.z;
-    trafficStep(a,24,.02,{x:a.x,z:sign*10});
-    assert.equal(a.z,at);
-    trafficStep(a,24,.02,{x:20,z:0});
-    assert.ok(Math.abs(a.z)<Math.abs(at));
-  }
-  assert.equal(phase(11),'amber');
 });

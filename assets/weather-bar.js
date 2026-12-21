@@ -66,7 +66,7 @@ export function installWeather(app){
   addEventListener("pointerdown",e=>{if(!menu.hidden&&!menu.contains(e.target)&&!button.contains(e.target))close()},true);
   addEventListener("keydown",e=>{if(e.code==="Escape"&&!menu.hidden){e.stopPropagation();close()}},true);
   setInterval(()=>{
-    if(!menu.hidden&&(app.menu.page||app.district||app.hud.root.hidden))close();
+    if(!menu.hidden&&(app.menu.page||app.hud.root.hidden))close();
     sync();
   },250);
   sync();

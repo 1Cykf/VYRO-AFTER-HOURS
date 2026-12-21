@@ -1,6 +1,6 @@
 // The map while the car has no reception: on the way into the Sakura tunnel and
 // inside it. `noSignal` in branches.js decides where that is.
-import {noSignal} from "./branches.js?v=9";
+import {noSignal} from "./branches.js?v=10";
 const TAU=Math.PI*2,FADE=420;
 const calm=typeof matchMedia==="function"?matchMedia("(prefers-reduced-motion:reduce)"):{matches:false};
 
@@ -33,7 +33,7 @@ export function signalMap(draw,canvas){
   const c=canvas.getContext("2d"),k=canvas.width/200,heard=canvas.getAttribute("aria-label");
   let lost=0,last=0,was=false;
   return(car,goal)=>{
-    const now=performance.now(),gone=noSignal(car),step=last?Math.min(now-last,120)/FADE:1;
+    const now=performance.now(),gone=noSignal(car),step=now-last<250?(now-last)/FADE:1;  // no fade after a pause or restart
     last=now;
     lost=Math.max(0,Math.min(1,lost+(gone?step:-step)));
     if(gone!==was){was=gone;canvas.setAttribute("aria-label",gone?"Map, no signal":heard)}

@@ -19,7 +19,7 @@ export function installPerfGuard(app){
     requestAnimationFrame(frame);
     const dt=last?now-last:0;last=now;
     const s=app.state;
-    const driving=app.ready&&!app.lost&&!app.saving&&!document.hidden&&!app.menu.page&&!app.district&&!app.still&&s.started&&!s.parked;
+    const driving=app.ready&&!app.lost&&!app.saving&&!document.hidden&&!app.menu.page&&!app.still&&s.started&&!s.parked;
     if(!driving||dt<=0||dt>160){frames.length=0;total=0;return}
     frames.push(dt);
     total+=dt;

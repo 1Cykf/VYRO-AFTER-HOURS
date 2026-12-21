@@ -1,5 +1,5 @@
 import {extraWidth} from "./road-width.js";
-import {offRoad} from "./branches.js?v=9";
+import {offRoad,forksOpen} from "./branches.js?v=10";
 const {abs,sin,cos,hypot,PI}=Math;
 export function insideCar(x,z,car){
   const dx=x-car.x,dz=z-car.z;
@@ -36,7 +36,7 @@ export function installWalking(app,point,heading,length){
   const pose=()=>({x:car.l,z:-car.d,yaw:car.yaw,v:car.vel,side:car.sideVel});
   const blocked=(x,z)=>{
     if(z>0||z< -length||abs(-z-car.d)>115)return true;
-    if(car.run?.mode===1?offRoad(-z,x,.32):abs(x)>3.96+extraWidth(-z))return true;
+    if(forksOpen(car)?offRoad(-z,x,.32):abs(x)>3.96+extraWidth(-z))return true;
     return car.nearby.some(o=>o.active&&abs(o.d+z)<2.65&&abs(o.l-x)<1.15);
   };
   let walker,drag,notice=0,entry=null;
@@ -47,14 +47,13 @@ export function installWalking(app,point,heading,length){
     app.clearInput();app.invalidate();game.force=true;
   }
   function toggle(){
-    if(app.district||app.menu.page||app.duo.locked||car.racing||car.competing)return;
+    if(app.menu.page||app.duo.locked||car.racing||car.competing)return;
     const p=pose();
     if(walker){
       if(hypot(walker.x-p.x,walker.z-p.z)>3.85){notice=performance.now()+2000;return}
       if(!entry){
         const angle=Math.atan2(p.x-walker.x,walker.z-p.z);
         entry={...walker,time:0,turn:Math.atan2(sin(angle-walker.yaw),cos(angle-walker.yaw))};
-        if(car.tour)car.tour.open=true;
       }
       return;
     }
@@ -82,7 +81,7 @@ export function installWalking(app,point,heading,length){
   function update(input,elapsed){
     const p=pose(),slow=hypot(p.v,p.side)<=.8;
     const dt=Math.min(.08,Math.max(0,elapsed)),now=performance.now();
-    const paused=app.district||app.menu.page||app.duo.locked;
+    const paused=app.menu.page||app.duo.locked;
     control.hidden=!!(paused||car.racing||car.competing||app.hideHud||(!walker&&now>notice));
     if(!walker){
       if(!control.hidden)control.textContent=car.wrecked?"Repair first":!slow?"Stop to exit":"Move clear of the wall";

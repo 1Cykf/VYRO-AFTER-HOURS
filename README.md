@@ -15,9 +15,9 @@ Open **F3** while driving, or choose **Immersion** in Settings. The Driving, Gar
 | Backslash | Toggle the driver door while stopped |
 | G | Walk or enter the car on the mountain road |
 | F4 | Play or exit the last 20 seconds of a solo mountain drive |
-| F6 | Refuel or use a city service while stopped |
+| F6 | Refuel while stopped |
 
-Fuel simulation starts off. On the pass, stop on either shoulder within 24 m of a kilometre marker. F6 gives a small roadside reserve if the tank is below one litre away from fuel stops. In **Free Roam → Open street grid**, follow the minimap letters for Fuel, Garage, Dealer and Parking. Stop next to a sign before using F6. The dealer cycles available cars in solo play. The four-lane city road and its traffic are in a separate scene from the mountain pass. The grid uses simplified driving physics.
+Fuel simulation starts off. On the pass, stop on either shoulder within 24 m of a kilometre marker. F6 gives a small roadside reserve if the tank is below one litre away from fuel stops.
 
 For a wheel exposed as a Gamepad, centre the wheel and release the pedals. Select **F2 → Feedback → Calibrate**, then assign both steering directions, the pedals and buttons under Controller. The game uses browser dual rumble where available. It does not send directional steering torque.
 
@@ -40,29 +40,23 @@ python server.py
 ```
 Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device on the same network).
 
-## Free Roam and Drift
+## The road
 
-Press Esc, select Free Roam or Drift and choose one of six starts on the original 24 km alpine road. The road restarts at Lago di Sera when you reach Punta Stella. Solo traffic follows your settings. Private drives use the original two-car road simulation without AI traffic.
+You drive one 24 km alpine road that comes round to the start again, so you can keep going. Press Esc and open Route map to start from any of the six sections, a scenic spot, your saved drive or the torii road. Solo traffic follows your settings. Private drives have two cars and no AI traffic.
 
 On open stretches the pass eases its bends by up to 8 m sideways so the car can hold a line; no bend is tighter than before, and bridges, tunnels, villages and the Lago di Sera start keep their surveyed alignment.
 
-Drift uses tighter linked bends across all six alpine sections in solo and private drives. Bridges, tunnels and village streets keep their original alignment. Leaving Drift restores the standard pass.
+There is one fork. On the first suspension bridge, keep right under the torii gates and go through the tunnel to reach Sakura Pass, which has its own bends and scenery. The map shows "No signal" from the torii turn until you leave the tunnel on the far side.
 
-Drift awards points for moving sideways with rear tyre slip. Link slides within 1.1 seconds to keep building a multiplier up to 5x. A collision or recovery breaks the chain. Starting a new section from the menu resets the score.
-
-For two players, open Private drive, choose Mode and Start before creating an invitation, then share the code. Use Change section to travel independently or Regroup to return to your partner.
-
-The earlier city playgrounds remain available under Open street grid and Open skid pad. The grid supports unrestricted turns and uses a separate simplified renderer.
+For two players, open Private drive, choose a car and a start before creating an invitation, then share the code. Use Regroup in the pause menu to return to your partner. Both players should refresh after updating the game.
 
 Run the tests with `node --test district.test.js`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.
 
-## Free Roam bypasses and vehicle condition
+## Walking and vehicle condition
 
-From the Lago di Sera start in Free Roam, slow down for the four-way junction 88 metres ahead. Turn left across Ponte del Lago to reach Via Marina, or turn right through Galleria Est to reach Corso Alto. The two areas add about 10 km of roads, with cross streets and outer loops. Follow the turquoise roads on the minimap. Cruise works on the pass, and you steer manually on the side roads.
+Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. The doors stay shut when you get out.
 
-Choose Free Roam and open Bypasses to start at the junction approach, Via Marina or Corso Alto. Farther up the pass there are 29 bypasses. Each is a single side road that forks off and rejoins the main road, so a fork never offers more than two ways; the HUD names the side and confirms the main road continues ahead. Private Free Roam uses the same roads. Both players should refresh after updating the game.
-
-Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. Some branches are scenic alternatives and take longer.
+A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car.
 
 The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press R or tap Repair after damage.
 

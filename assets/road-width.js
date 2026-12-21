@@ -1,6 +1,14 @@
 // Metres added on each side. Precompute the tapers once for both mesh builders.
 // The existing asphalt mesh ends at ±4.585 m, including both shoulders.
 export const EXTRA=12/2-4.585;
+// Stretches that keep the original width, chosen to suit the ground beside them.
+export const narrows=[
+  [74,102],[718,930],[2902,3056],[5902,6074],[8942,9240],[11310,11504],[14110,14450],
+  [17838,18072],[19718,19874],[20612,20970],[22526,22698],[23598,23762],
+  [1956,2060],[8582,8908],[9958,10368],[11148,11278],[12006,12094],[12436,12550],
+  [13162,13262],[13958,14078],[14484,14766],[15686,15896],[16756,16900],[17082,17450],
+  [17516,17704],[18172,18314],[19176,19332],[19956,20572],[21004,21104],[22732,22928]
+];
 export function widthSurvey(length,fixed,bridges=[]){
   const widths=new Float32Array(length+1).fill(EXTRA);
   for(const [start,end] of fixed){

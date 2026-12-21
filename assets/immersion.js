@@ -1,4 +1,4 @@
-import {installTour} from './tour.js?v=2';
+import {installTour} from './tour.js?v=4';
 
 export const garage={
   power:['Engine stage', ['Stock','1','2','3']], turbo:['Turbo',['Stock','Street','Race']],
@@ -104,7 +104,7 @@ export function installTourSettings(app,T){
   }
   function draw(i){
     tabs.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));rows.replaceChildren();rows.scrollTop=0;
-    footer.textContent=['F3 · Immersion   /   F2 · Bindings   /   Hold clutch + throttle to restart','Use the main garage for body paint, wheels and wraps.','F4 · Replay   /   Tap again to exit. Use the street grid for city services.','Three local slots per car, including the main garage design.'][i];
+    footer.textContent=['F3 · Immersion   /   F2 · Bindings   /   Hold clutch + throttle to restart','Use the main garage for body paint, wheels and wraps.','F4 · Replay   /   Tap again to exit','Three local slots per car, including the main garage design.'][i];
     if(i===3){
       presetRows(rows,message=>{draw(i);footer.textContent=message});
       return;
@@ -150,7 +150,6 @@ export function installTourSettings(app,T){
       if(Math.abs(s.vel)>.4)toast('Stop to open the door');
       else f.open=!f.open;
     }else if(key==='service'){
-      if(app.district?.service)return app.district.service();
       if(!f.fuel)return toast('Enable fuel simulation in Immersion');
       if(Math.abs(s.vel)>.4)return toast('Stop to refuel');
       if(Math.abs(s.d-1000*Math.round(s.d/1000))<24&&Math.abs(s.l)>4){f.litres=65;save();toast('Tank full')}
