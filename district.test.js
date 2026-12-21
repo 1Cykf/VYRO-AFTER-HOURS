@@ -322,8 +322,8 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
   `);
 });
 
-test("all thirty-five vehicle meshes keep their wheels on the road at both detail levels",()=>{
-  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","defender-130","ferrari-599xx","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
+test("all forty vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
     for(const suffix of ["","-lite"]){
       const file=readFileSync("models/"+name+suffix+".car");
       const scale=file.readUInt32LE()===827479124?10000:12000;
@@ -686,6 +686,15 @@ test("every per-car table covers the whole garage",()=>{
     for(const table of [i1,Lk,zk,fd])assert.ok(table.length>=ei.length,table.length+" of "+ei.length);
     assert.equal(ei[37].name,"Ferrari 599XX Evo");
     assert.equal(rP(48000)[37].spacing.length,12);
+    assert.equal(ei[38].name,"Koenigsegg Jesko Sadair's Spear");
+    assert.equal(ei[42].name,"Lamborghini Veneno Roadster");
+    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12]]){
+      const sound=rP(48000)[id];
+      for(const list of [sound.spacing,sound.gain,sound.mountArm])assert.equal(list.length,cylinders,ei[id].name);
+      if(sound.bank)assert.equal(sound.bank.length,cylinders,ei[id].name);
+      assert.ok(TRUCK_HELM[id]&&COCKPITS[id],ei[id].name);
+      assert.ok(signalUniforms(id,Array).signalFront,ei[id].name);
+    }
   `);
 });
 

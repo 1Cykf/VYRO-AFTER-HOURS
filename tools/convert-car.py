@@ -23,6 +23,7 @@ import struct
 import sys
 
 import numpy as np
+from PIL import ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decal_cut  # noqa: E402
@@ -91,6 +92,62 @@ def ferrari_wheel(images, p):
     codes[tyre & (b > .4) & (r < .3)] = BLUE
     codes[tyre & (r > .6) & (b > .6)] = CREAM
     return codes
+
+
+def tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=METAL, red=RED_LENS, yellow=AMBER, cream=CREAM, blue=99, mid=.2, high=.5, clear=None, warm=.5, blur=3):
+    """A painted atlas read by shade and hue, one tag for each. `clear` is the
+    tag for see-through texels (98 cuts them away)."""
+    def read(images, p):
+        im = _picture(images, p)
+        r, g, b = _rgb(im.convert("RGB").filter(ImageFilter.MedianFilter(blur)))
+        lum = .3 * r + .59 * g + .11 * b
+        mx, mn = np.maximum(np.maximum(r, g), b), np.minimum(np.minimum(r, g), b)
+        sat = (mx - mn) / np.maximum(mx, 1e-3)
+        codes = np.where(lum > high, light, np.where(lum > mid, grey, dark))
+        codes[(lum > .85) & (sat < .1)] = cream
+        hue = (sat > .5) & (mx > .22)
+        codes[hue & (r == mx) & (g < r * warm)] = red
+        codes[hue & (r == mx) & (g >= r * warm)] = yellow
+        codes[hue & (b == mx)] = blue
+        if clear is not None:
+            codes[np.asarray(im.convert("RGBA"))[..., 3] < 128] = clear
+        return codes
+    return read
+
+
+def f40_badges(images, p):
+    """Crests and lettering, and on the lower part of the sheet a mesh grille."""
+    codes = tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=CHROME, clear=98)(images, p)
+    h = len(codes); low = codes[int(h * .605):]
+    low[low != 98] = TRIM_GREY
+    return codes
+
+
+def lamp_glow(images, p):
+    """Bright reflectors and light strips stay lamps, their dark housings do not."""
+    r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(3)))
+    return np.where(.3 * r + .59 * g + .11 * b > .4, 99, GLOSS_BLACK)
+
+
+def wheel_sheet(tyre, stripe=99):
+    """Wheels drawn flat on one square picture: the tyre wall and the brake disc
+    are rings about its middle, the spokes use what is left."""
+    def read(images, p):
+        r, g, b = _rgb(_picture(images, p))
+        h, w = r.shape
+        y, x = np.mgrid[0:h, 0:w]
+        rad = np.hypot((x + .5) / w - .5, (y + .5) / h - .5)
+        lum = .3 * r + .59 * g + .11 * b
+        codes = np.full(r.shape, 99)
+        codes[(lum > .55)] = CHROME
+        codes[(r > .4) & (g < .3) & (b < .3)] = RED_LENS
+        codes[(r > .5) & (g > .38) & (b < .35)] = AMBER
+        codes[rad < .235] = DISC
+        ring = (rad > .235) & (rad < tyre)
+        codes[ring] = 99
+        codes[ring & (r > .5) & (g < .3)] = stripe
+        return codes
+    return read
 
 
 DROP = -9
@@ -243,6 +300,139 @@ CARS = {
             (r".", MATTE_BLACK),
         ],
     },
+    "koenigsegg-jesko": {
+        "src": "koenigsegg_jesko_spear.glb",
+        "front": "+z", "wheelbase": 2.70, "rim": 0.74, "budget": (330000, 34000), "off_centre": True,
+        # the spokes, nuts and brakes are part of the body meshes
+        "rim_tris": [(-3.894, 1.05, 0.9), (4.196, 1.106, 0.95)],
+        "wheel_parts": r"^BRAKE_DISC|/Object_41\|",
+        # lamp covers go, the door mirrors shine
+        "retag": [(r"/Object_65\|", lambda P: np.abs(P[:, 0]) < .93, DROP),
+                  (r"/Object_65\|", lambda P: np.abs(P[:, 0]) >= .93, CHROME)],
+        "rules": [
+            (r"/Object_(35|53|55|85)\|", None),          # doubled badge, blank plates, ground
+            (r"^tire", TYRE),
+            (r"^BRAKE_DISC", DISC),
+            (r"^body|^Golden_Carbon", PAINT),
+            (r"^Realistic_Carbon|^white|/Object_(29|31)\|", INTERIOR),
+            (r"^HeadLight_Glass|/Object_49\|", TAIL),
+            (r"^Lamp", HEADLAMP),
+            (r"^Window", GLASS),
+            (r"/Object_33\||^Procedural_Brushed|^Old_Green|^silver\|", CHROME),
+            (r"^silver_d", METAL),
+            (r"/Object_61\|", TRIM_BLACK),
+            (r"^black_shiny", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "viper-acr": {
+        "src": "2016_dodge_viper_acr.glb",
+        "front": "+z", "wheelbase": 2.51, "rim": 0.76, "budget": (330000, 30000),
+        "cut": [(r"Default1\|(?!.*wheel)", tones(), 7e-5)],
+        # the lamp rings and projectors light up; the middle of a tail lamp is red glass
+        "retag": [(r"Default1", lambda P: (P[:, 2] < -1.35) & (np.abs(P[:, 0]) > .42) & (P[:, 1] > .5), HEADLAMP, (CREAM,)),
+                  (r"Default1", lambda P: (P[:, 2] > 1.75) & (np.abs(P[:, 0]) > .3), RED_LENS, (CREAM,))],
+        "wheel_parts": r"wheel(FR|FL|BR|BL)_details",
+        "rules": [
+            (r"wheel(FR|FL|BR|BL)_details", DISC),
+            (r"^Calipers", CALIPER),
+            (r"^tire", TYRE),
+            (r"^rims", RIM),
+            (r"^CarPaint_AO", PAINT),
+            (r"^CarPaint_Black", GLOSS_BLACK),
+            (r"^Car_Paint_Red|^red_stripe", RED_LENS),
+            (r"^carbon", INTERIOR),
+            (r"^glass_light", None),
+            (r"^glass", GLASS),
+            (r"thirdlight", BRAKE),
+            (r"^emiss", TAIL),
+            (r"^interior", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "corvette-c8": {
+        "src": "2020_chevrolet_corvette_c8_stingray_convertible.glb",
+        "front": "+z", "wheelbase": 2.723, "rim": 0.735, "budget": (330000, 30000), "off_centre": True,
+        # the source is about 2.4 times too small
+        "cut": [(r"Lights\|", lamp_glow, 1.6e-3), (r"BadgeA\|", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME), 6e-4),
+                (r"Wheel2A\|", wheel_sheet(.39), 1.6e-3),
+                (r"Grille[1389]A\|", tones(mid=.09, high=.3, light=TRIM_GREY), 1.6e-3)],
+        "retag": [(r"GlassMtl", lambda P: (P[:, 2] < -1.15) | (P[:, 2] > 1.45), DROP),
+                  (r"GlassMtl", lambda P: (np.abs(P[:, 0]) > .86) & (P[:, 1] > .8) & (np.abs(P[:, 2]) < .9), CHROME)],
+        "rules": [
+            (r"Wheel2A\d?\|", "wheel"),
+            (r"GlassAmber", TAIL),
+            (r"GlassMtl", GLASS),
+            (r"Mesh41", MATTE_BLACK),
+            (r"CaliperColor", CALIPER),
+            (r"_Paint\|", PAINT),
+            (r"Lights\|", "lamp"),
+            (r"interior\||TELA|InteriorTilling|Default_Material", "trim"),
+            (r"Carbon1", INTERIOR),
+            (r"rojo|color1_2", RED_LENS),
+            (r"engine", "auto"),
+            (r"Coloured|TexturedA", GLOSS_BLACK),
+            (r"BadgeA", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "ferrari-f40-lm": {
+        "src": "1989_ferrari_f40_lm.glb",
+        "front": "+z", "wheelbase": 2.45, "rim": 0.72, "budget": (330000, 30000),
+        "cut": [(r"^material\|", tones(red=PAINT, dark=GLOSS_BLACK, grey=MATTE_BLACK), 5e-5),
+                (r"^badges\|", f40_badges, 4.5e-5),
+                (r"^lights\|", tones(red=TAIL, grey=99, light=99, cream=99, warm=.28), 5e-5),
+                (r"^misc\|", tones(red=CALIPER), 6e-5),
+                (r"^wheel\|", tones(grey=METAL, light=METAL, cream=METAL), 6e-5)],
+        "wheel_parts": r"^(rotor|wheel)\|",
+        # engine pipes that would poke through the louvred rear window
+        "retag": [(r"^misc\|", lambda P: (P[:, 2] > .3) & (P[:, 2] < 1.75) & (P[:, 1] > .72) & (np.abs(P[:, 0]) < .62), MATTE_BLACK, (METAL, CREAM, TRIM_GREY))],
+        "rules": [
+            (r"BONNETCAM|INTERIOR_mm_cab|HEADLIGHT_LENS", None),
+            (r"^tire", TYRE),
+            (r"^rotor", DISC),
+            (r"^wheel", METAL),
+            (r"CALIPER", CALIPER),
+            (r"^material\|", PAINT),
+            (r"BRAKES_", BRAKE),
+            (r"^lights", "lamp"),
+            (r"^glass\|", GLASS),
+            (r"^glass_surr", GLOSS_BLACK),
+            (r"MIRROR_GLASS", CHROME),
+            (r"^carbon", INTERIOR),
+            (r"^(int1|mat0\d|material_19)", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "lamborghini-veneno": {
+        "src": "2014_lamborghini_veneno_roadster.glb",
+        "front": "+z", "wheelbase": 2.70, "rim": 0.735, "budget": (330000, 34000),
+        "cut": [(r"LightA_", lamp_glow, 5e-5),
+                (r"_2014BadgeA_", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CHROME, clear=98), 2.5e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, high=.66, blur=1), 1e-5),
+                (r"Grille[1345]A_", tones(mid=.07, high=.3), 5e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS), 5e-5)],
+        "wheel_parts": r"/3DWheel ",
+        # the red edges of the aero parts are paint, not lamps
+        "retag": [(r"_2014Coloured_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2014InteriorA_", lambda P: P[:, 1] > -9, TRIM_BLACK, (TRIM_GREY,)),
+                  (r"_2014Window_", lambda P: (P[:, 2] < -1.25) | (P[:, 2] > 1.45), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"CalliperBadge", None),
+            (r"Calliper", CALIPER),
+            (r"_2014Paint_", PAINT),
+            (r"_2014Carbon1_", INTERIOR),
+            (r"_2014Window_", GLASS),
+            (r"^red_glass", None),
+            (r"_2014LightA_", "lamp"),
+            (r"_2014InteriorA_", "trim"),
+            (r"_2014Coloured_", "auto"),
+            (r"ManufacturerPlate", CREAM),
+            (r"^tablero", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
     "defender-130": {
         "src": "defender130/source/LandRover_Defender_130_Outbound_2024_owner_build_Sketchfab.glb",
         "front": "+z", "wheelbase": 3.022, "rim": 0.68,
@@ -368,23 +558,29 @@ class COARSE:
 def weld(P, N, T, tags, cell, nbins=3):
     """Cluster vertices on a grid, splitting by material and normal so
     creases and material edges stay sharp. Returns the simplified mesh."""
+    keep, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3)   # another part's vertices must not pull on these
+    P, tags = P[keep], tags[keep]; N = N[keep] if N is not None else None
     key_n = np.round((N + 1) * (nbins / 2.0)).astype(np.int64) if N is not None else np.zeros((len(P), 3), np.int64)
     q = np.floor(P / (cell * COARSE.get_scale(tags, P, N))[:, None]).astype(np.int64)
     q -= q.min(0)
-    key = np.stack([q[:, 0], q[:, 1], q[:, 2], key_n[:, 0], key_n[:, 1], key_n[:, 2], tags], 1)
-    _, inv = np.unique(key, axis=0, return_inverse=True)
+    key = np.zeros(len(P), np.uint64)   # one hash per cell: sorting it beats sorting rows
+    for c in (q[:, 0], q[:, 1], q[:, 2], key_n[:, 0], key_n[:, 1], key_n[:, 2], tags):
+        key = (key ^ c.astype(np.uint64)) * np.uint64(0x9E3779B97F4A7C15)
+        key ^= key >> np.uint64(29)
+    _, inv = np.unique(key, return_inverse=True)
     inv = inv.ravel()
     n = inv.max() + 1
     cnt = np.bincount(inv, minlength=n).astype(float)[:, None]
-    NP = np.zeros((n, 3)); np.add.at(NP, inv, P); NP /= cnt
-    NN = np.zeros((n, 3)); np.add.at(NN, inv, N if N is not None else 0);
+    total = lambda v: np.stack([np.bincount(inv, v[:, k], minlength=n) for k in range(3)], 1)
+    NP = total(P) / cnt
+    NN = total(N) if N is not None else np.zeros((n, 3))
     NT = np.zeros(n, np.int64); NT[inv] = tags
     T2 = inv[T]
     ok = (T2[:, 0] != T2[:, 1]) & (T2[:, 1] != T2[:, 2]) & (T2[:, 0] != T2[:, 2])
     T2 = T2[ok]
     # drop exact duplicate triangles
-    s = np.sort(T2, 1)
-    _, first = np.unique(s, axis=0, return_index=True)
+    s = np.sort(T2, 1).astype(np.int64)
+    _, first = np.unique((s[:, 0] * n + s[:, 1]) * n + s[:, 2], return_index=True) if n < 2 ** 21 else np.unique(s, axis=0, return_index=True)
     T2 = T2[np.sort(first)]
     used = np.unique(T2)
     remap = np.full(n, -1); remap[used] = np.arange(len(used))
@@ -537,6 +733,9 @@ def convert(name, cfg, outdir, lite=None):
     if cfg["front"] == "+z":
         R = np.diag([-1.0, 1.0, -1.0])
         P, N = P @ R.T, N @ R.T
+
+    if cfg.get("off_centre"):
+        P[:, 0] -= (P[:, 0].min() + P[:, 0].max()) / 2
 
     # Road wheels that share a mesh with a spare: whole triangles near a hub.
     if cfg.get("wheel_tris"):
@@ -832,6 +1031,17 @@ def convert(name, cfg, outdir, lite=None):
         WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
         T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
         tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
+
+    # one finish to a triangle: where a border runs through one, give it vertices of its own
+    for part, wheel in ((tri_b, False), (tri_w, True)):
+        tag = wtag if wheel else TAG
+        tris = np.where(part)[0]; t = tag[T[tris]]; mixed = tris[(t != t[:, :1]).any(1)]
+        if not len(mixed): continue
+        t = tag[T[mixed]]; v = T[mixed].ravel(); own = np.repeat(np.where(t[:, 1] == t[:, 2], t[:, 1], t[:, 0]), 3)
+        T[mixed] = np.arange(len(P), len(P) + len(v)).reshape(-1, 3)
+        P, N, WP = np.vstack([P, P[v]]), np.vstack([N, N[v]]), np.vstack([WP, WP[v]])
+        body = np.concatenate([body, body[v]])
+        TAG, wtag = np.concatenate([TAG, TAG[v] if wheel else own]), np.concatenate([wtag, own if wheel else wtag[v]])
 
     def build(budget_body, budget_wheel, nbins):
         b = reduce_to(P, N, T[tri_b], TAG, budget_body, nbins=nbins)
