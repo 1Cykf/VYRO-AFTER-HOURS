@@ -609,6 +609,42 @@ test("bridge spans use shaded geometry in both road layouts",()=>{
   `);
 });
 
+test("One:1 minimises sideslip across the garage and settles at high speed",()=>{
+  runGame(`
+    function measure(id,speed,wetness,assist){
+      const car=new PR();
+      car.select(id);car.reset(8620);
+      Object.assign(car,{assist,wetness,vel:speed/3.6});
+      car.setRatio(true);
+      let slip=0,peak=0,rotation=0;
+      // Use the same road sample and speed for every car. Reverse the
+      // steering after 300 ms, then release it and allow 900 ms to settle.
+      for(let j=-60;j<180;j++){
+        car.d=8620;car.l=1.38;car.vel=speed/3.6;
+        const turn=j<0?0:j<36?.55:j<72?-.55:0;
+        O7(car,{turn,throttle:.35},1/120);
+        if(j<0)continue;
+        slip+=Math.abs(car.sideVel);
+        peak=Math.max(peak,Math.abs(car.sideVel));
+        rotation=Math.max(rotation,Math.abs(car.rot));
+      }
+      return {slip,peak,rotation,residual:Math.abs(car.rot)};
+    }
+    for(const assist of ["tour","sport"])for(const wet of [0,1]){
+      const one=measure(5,160,wet,assist);
+      assert.ok(one.rotation>.3,"must still turn promptly");
+      ei.forEach((model,id)=>{
+        if(model && id!==5)assert.ok(one.slip<measure(id,160,wet,assist).slip,model.name);
+      });
+      for(const speed of [300,500]){
+        const result=measure(5,speed,wet,assist);
+        assert.ok(result.peak<(speed===300?2.5:7.5));
+        assert.ok(result.residual<.06);
+      }
+    }
+  `);
+});
+
 test("One:1 launches hard, settles after steering and withstands heavy impacts",()=>{
   runGame(`
     const car=new PR();
