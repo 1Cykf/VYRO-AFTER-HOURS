@@ -56,7 +56,9 @@ Run the tests with `node --test district.test.js`. To exercise the Python server
 
 Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. The doors stay shut when you get out.
 
-A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car.
+A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car. In a private drive the other player's car has a racer too, whose hands follow their steering.
+
+Inside the car you can look up to 75 degrees to each side. Outside, the camera still goes all the way round.
 
 The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press R or tap Repair after damage.
 
