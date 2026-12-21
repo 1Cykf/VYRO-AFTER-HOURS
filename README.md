@@ -8,6 +8,8 @@ Open **F3** while driving, or choose **Immersion** in Settings. The Driving, Gar
 
 | Default | Action |
 | --- | --- |
+| F2 | Open keyboard and controller settings |
+| F3 | Open immersion settings while driving |
 | Right Shift | Hold clutch in Clutch manual mode. Press the accelerator while holding the clutch to restart after stalling. |
 | Z / X | Shift down / up. In Clutch manual, depress the clutch first. |
 | W + S | Launch control in first gear at rest. Release S to launch. |
