@@ -16,8 +16,8 @@ export const actions=[
   ['next','Next song','KeyN',''],['previous','Previous built-in track','KeyI',''],['sound','Mute all sound','KeyM',''],
   ['camera','Camera','KeyC','b3'],['lookLeft','Look left','Comma','a2-'],
   ['lookRight','Look right','Period','a2+'],['back','Look back','KeyB','a3+'],
-  ['recover','Recover / repair','KeyR','b2'],['onFoot','Walk / enter car','KeyG',''],
-  ['hud','Show / hide HUD','KeyH',''],['photo','Photo mode','KeyP',''],
+  ['recover','Recover / repair','KeyP','b2'],['onFoot','Walk / enter car','KeyG',''],
+  ['hud','Show / hide HUD','KeyH',''],['photo','Photo mode','KeyR',''],
   ['full','Fullscreen','KeyF',''],['pause','Pause','Escape','b9'],
   ['driver','Driver settings','F2','']
 ];
@@ -47,7 +47,7 @@ export function padValue(pad,code,rest){
   return Math.min(1,Math.max(0,(pad.axes[index]-zero)*sign/Math.max(.05,1-zero*sign)));
 }
 export function readConfig(){
-  const settings={...defaults,signalKeys:1,key:defaultMap('key'),pad:defaultMap('pad')};
+  const settings={...defaults,recoveryKeys:1,signalKeys:1,key:defaultMap('key'),pad:defaultMap('pad')};
   try{
     const saved=JSON.parse(localStorage.getItem(storage));
     if(!saved)return settings;
@@ -62,6 +62,7 @@ export function readConfig(){
     // Saves from before Q / E became the indicators: swap them over once,
     // unless the player had already chosen their own keys.
     const k=settings.key;
+    if(!saved.recoveryKeys && k.recover==='KeyR' && k.photo==='KeyP')bind(k,'recover','KeyP');
     if(!saved.signalKeys&&k.lookLeft==='KeyQ'&&k.lookRight==='KeyE'&&k.leftSignal==='Comma'&&k.rightSignal==='Period'){
       bind(k,'leftSignal','KeyQ');bind(k,'rightSignal','KeyE');
     }

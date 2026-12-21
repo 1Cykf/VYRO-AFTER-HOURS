@@ -18,6 +18,26 @@ test('keyboard and gamepad defaults are unique and swaps preserve both actions',
   }
 });
 
+test('P recovers and R opens photo mode, migrating only the old defaults',()=>{
+  const keys=defaultMap('key');
+  assert.equal(keys.recover,'KeyP');
+  assert.equal(keys.photo,'KeyR');
+  const saved={key:{...keys,recover:'KeyR',photo:'KeyP'}};
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  try{
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>JSON.stringify(saved)}});
+    assert.deepEqual(readConfig().key,keys);
+    saved.recoveryKeys=1;
+    assert.deepEqual(readConfig().key,saved.key);
+    delete saved.recoveryKeys;
+    saved.key.recover='F8';
+    assert.deepEqual(readConfig().key,saved.key);
+  }finally{
+    if(original)Object.defineProperty(globalThis,'localStorage',original);
+    else delete globalThis.localStorage;
+  }
+});
+
 test('stick dead zones, response curves and analog triggers',()=>{
   const pad={axes:[-.75,0],buttons:[{value:.4}]};
   assert.equal(padValue(pad,'a0-'),.75);
