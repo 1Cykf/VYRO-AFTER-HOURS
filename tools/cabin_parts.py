@@ -254,3 +254,8 @@ def wrangler(add):
 
 def defender(add):
     mirror(add, (.02, 1.615, -.735), yaw=.3, stem=.085)
+
+
+def jesko(add):
+    """The rear-view mirror that the source leaves out."""
+    mirror(add, (-.0, .985, -.40), w=.2, h=.05, yaw=.3, pitch=.1, stem=.05)
