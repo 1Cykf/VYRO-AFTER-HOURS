@@ -4552,8 +4552,8 @@ vec3 air(vec3 d,float u){
   vec3 color=mix(day,late,dusk);
   // Each mountain route has its own atmosphere and time of day.
   float valleySky=1.-step(.5,routeSky);
-  vec3 copper=mix(vec3(.94,.67,.46),vec3(.17,.31,.47),smoothstep(.0,.75,height));
-  vec3 sakuraSky=mix(vec3(.99,.73,.65),vec3(.31,.41,.65),smoothstep(.0,.7,height));
+  vec3 copper=mix(vec3(1.,.69,.38),vec3(.12,.39,.46),smoothstep(.0,.75,height));
+  vec3 sakuraSky=mix(vec3(1.,.62,.61),vec3(.28,.27,.6),smoothstep(.0,.7,height));
   color=mix(color,mix(copper,sakuraSky,routeSky),.82*(1.-rainCloud));
   vec3 lamp=mix(vec3(1.,.954,.863),vec3(1.,.595,.256),dusk);
   color=mix(color,mix(vec3(.967,.973,.983),vec3(.956,.555,.437),dusk),high*(.378+.53*broad));
@@ -4636,7 +4636,7 @@ vec3 atmosphere(vec3 d){
     float far=smoothstep(.004,-.004,angle-summit);
     float nearRidge=.055+.022*sin(u*29.+1.3)+.019*grain;
     float nearMask=smoothstep(.004,-.004,angle-nearRidge);
-    vec3 farColor=mix(vec3(.35,.34,.31),vec3(.41,.42,.55),routeSky);
+    vec3 farColor=mix(vec3(.31,.38,.31),vec3(.35,.33,.59),routeSky);
     farColor=mix(farColor,mist,.25+.35*rainCloud);
     vec3 nearColor=mix(vec3(.25,.29,.28),vec3(.32,.34,.43),routeSky);
     c=mix(c,farColor,far);
