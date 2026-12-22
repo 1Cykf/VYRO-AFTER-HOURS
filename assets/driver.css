@@ -201,3 +201,14 @@
 @media(prefers-reduced-motion:reduce){
   #load .plate,#load .plate.visible,#load .loadPulse,#load .reelPips i.on b{animation:none;transition:opacity .4s ease}
 }
+#hud .quick .mobileReset{display:none}
+@media(pointer:coarse){
+  #hud:not(.inEvent) .quick{position:relative}
+  #hud .quick .mobileReset{
+    display:flex;align-items:center;justify-content:center;gap:5px;
+    position:absolute;right:0;top:calc(100% + 8px);width:88px;height:44px;
+    background:rgba(10,15,21,.76);border:1px solid #ffffff30;border-radius:24px;
+    font-size:13px;font-weight:600;touch-action:manipulation
+  }
+  #hud .quick .mobileReset:active{color:var(--gold);background:#151d22}
+}

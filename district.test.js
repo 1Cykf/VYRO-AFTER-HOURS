@@ -375,6 +375,10 @@ test("the background worker lays the same road as the page, on the pass and in S
       runInNewContext(roadWorkerSource(),{self:worker});
       worker.onmessage({data:[roadTables,roadWidths]});
       for(const index of [0,1,8,9,80,236]){
+        worker.onmessage({data:{kind:"grove",index}});
+        const grove=r7(index);
+        assert.equal(worker.result.length,grove.length);
+        assert.ok(grove.every((x,i)=>Number.isFinite(x)&&x===worker.result[i]),"grove mismatch at "+index+" on "+shape);
         worker.onmessage({data:{kind:"road",index}});
         for(const {name,packet} of m7(index*de)){
           const result=worker.result.find(r=>r.name===name);
