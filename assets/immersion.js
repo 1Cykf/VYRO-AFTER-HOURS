@@ -1,4 +1,4 @@
-import {installTour} from './tour.js?v=4';
+import {installTour} from './tour.js?v=5';
 
 export const garage={
   power:['Engine stage', ['Stock','1','2','3']], turbo:['Turbo',['Stock','Street','Race']],
@@ -14,13 +14,14 @@ const drive={
   pop:['Exhaust overrun',['Off','On']],shake:['Camera shake',0,100,5,'%']
 };
 const world={
+  cityCycle:['Highway day length',['Fixed sky','6 minutes','20 minutes','60 minutes']],
   cycle:['Day length',['Fixed sky','6 minutes','20 minutes','60 minutes']],hour:['Start time',0,23,1,':00'],
   climate:['Atmosphere',['Game weather','Fog','Thunderstorm','Snow']],
   profile:['Rendering',['Custom','Performance','Cinematic']],replay:['Replay buffer',['Off','20 seconds']]
 };
 const base={power:0,turbo:0,tyres:0,brakes:0,spring:100,height:0,camber:0,tint:0,vinyl:0,ink:'#171c22',width:9,offset:0,slant:0,opacity:100,
   lamp:'#fff6ea',ambient:'#28cdff',glow:'#40ffd0',brightness:0,light:25,plate:''};
-const initial={launch:1,fuel:0,pop:1,shake:15,cycle:0,hour:16,climate:0,profile:0,replay:1};
+const initial={launch:1,fuel:0,pop:1,shake:15,cycle:0,cityCycle:1,hour:16,climate:0,profile:0,replay:1};
 export function drivetrain(s,dt,speed,pedal,brake,redline,ratio){
   const f=s.tour;
   if(!f)return;
@@ -62,7 +63,7 @@ export function installTourSettings(app,T){
   addEventListener('pagehide',save);
   function change(k){
     if(k==='transmission')app.prefs.gearbox=Number(f.transmission>0);
-    if(k==='cycle'||k==='hour')f.origin=s.time;
+    if(k==='cycle'||k==='cityCycle'||k==='hour')f.origin=s.time;
     if(k==='climate'){
       if(f.climate&&f.previous==null)f.previous=app.prefs.weather;
       app.prefs.weather=f.climate?[0,1,2,1][f.climate]:f.previous??app.prefs.weather;

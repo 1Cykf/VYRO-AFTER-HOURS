@@ -85,7 +85,7 @@ export function installTour(app,T,f){
     f.door+=(Number(!!f.open)-f.door)*Math.min(1,dt*7);
     f.fold+=(Number(!!f.folded)-f.fold)*Math.min(1,dt*8);
     if(entry||Math.abs(f.door-Number(!!f.open))>.005||Math.abs(f.fold-Number(!!f.folded))>.005||f.cycle||f.climate)app.invalidate();
-    f.day=sunlight(f,t);
+    f.day=s.run?.expressway?1:sunlight(f,t);
     const fog=f.climate===1,stormy=f.climate===2,snow=f.climate===3;
     const strike=Math.floor(t/13);
     if(stormy&&strike!==storm){storm=strike;if(t>1)sound(37,1.85)}

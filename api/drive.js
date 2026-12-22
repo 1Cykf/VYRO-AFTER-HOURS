@@ -96,10 +96,13 @@ function sanitizeSetup(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
   return {
     mode: 0, // Always the road. Kept for older clients.
-    sector: Math.max(0, Math.min(10, Number(s.sector) | 0)),
+    road: s.road === "expressway" ? "expressway" : "valley",
+    sector: Math.max(0, Math.min(5, Number(s.sector) | 0)),
+    cityCycle: Number.isInteger(s.cityCycle) && s.cityCycle >= 0 && s.cityCycle <= 3 ? s.cityCycle : 1,
+    hour: Number.isInteger(s.hour) && s.hour >= 0 && s.hour < 24 ? s.hour : 16,
     weather: Math.max(0, Math.min(3, Number(s.weather) | 0)),
     sky: Math.max(0, Math.min(2, Number(s.sky) | 0)),
-    car: Math.max(0, Math.min(3, Number(s.car) | 0)),
+    car: Math.max(0, Math.min(42, Number(s.car) | 0)),
     motion: 2,
   };
 }

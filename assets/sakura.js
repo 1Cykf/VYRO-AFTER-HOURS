@@ -122,21 +122,26 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
     const base=[root.x,root.y-.5,root.z],lean=span(0,6.283);
     const fork=[base[0]+.4*size*Math.cos(lean),base[1]+2.5*size,base[2]+.4*size*Math.sin(lean)];
     limb(base,fork,.21*size,.14*size);
-    for(let i=0;i<7;i++){
-      const a=lean+i*.9+span(-.2,.2),reach=(i===6?.3:span(1.1,2))*size;
-      const tip=[fork[0]+reach*Math.cos(a),fork[1]+(i===6?2.3:span(.8,1.9))*size,fork[2]+reach*Math.sin(a)];
-      limb(fork,tip,.1*size,.03*size);
-      const r=span(1,1.45)*size;
-      for(let k=0;k<420;k++){
-        const u=span(-1,1),t=span(0,6.283),q=r*Math.cbrt(span(.2,1)),h=Math.sqrt(1-u*u);
-        const c=[tip[0]+q*h*Math.cos(t),tip[1]+q*u*.72,tip[2]+q*h*Math.sin(t)];
-        const e=span(0,6.283),f=span(-.9,.9),w=span(.045,.105)*size;
-        const x=[w*Math.cos(e),0,w*Math.sin(e)],y=[-w*Math.sin(e)*Math.sin(f),w*Math.cos(f),w*Math.cos(e)*Math.sin(f)];
-        const pale=span(0,1),shade=.62+.38*(u*.5+.5);
-        const tone=[shade*(.93+.07*pale),shade*(.4+.42*pale),shade*(.56+.31*pale)];
-        for(const [m,n] of [[-1,-.4],[.2,-1],[1,.3],[-1,-.4],[1,.3],[-.2,1]]){
-          rose.pos.push(c[0]+m*x[0]+n*y[0],c[1]+n*y[1],c[2]+m*x[2]+n*y[2]);
-          rose.ink.push(...tone);
+    // A layered, spreading crown replaces the old row of round pom-poms.
+    for(let i=0;i<8;i++){
+      const a=lean+i*.785+span(-.17,.17),reach=span(1.4,2.5)*size;
+      const tip=[fork[0]+reach*Math.cos(a),fork[1]+span(.85,1.7)*size,fork[2]+reach*Math.sin(a)];
+      limb(fork,tip,.095*size,.025*size);
+      for(let cluster=0;cluster<3;cluster++){
+        const lift=(cluster-1)*.43*size;
+        const center=[tip[0]+span(-.38,.38)*size,tip[1]+lift,tip[2]+span(-.38,.38)*size];
+        const r=span(.62,.9)*size;
+        for(let k=0;k<100;k++){
+          const u=span(-1,1),t=span(0,6.283),q=r*Math.cbrt(span(.2,1)),h=Math.sqrt(1-u*u);
+          const c=[center[0]+q*h*Math.cos(t),center[1]+q*u*.55,center[2]+q*h*Math.sin(t)];
+          const e=span(0,6.283),f=span(-.9,.9),w=span(.045,.105)*size;
+          const x=[w*Math.cos(e),0,w*Math.sin(e)],y=[-w*Math.sin(e)*Math.sin(f),w*Math.cos(f),w*Math.cos(e)*Math.sin(f)];
+          const pale=span(0,1),shade=.62+.38*(u*.5+.5);
+          const tone=[shade*(.88+.17*pale),shade*(.31+.61*pale),shade*(.48+.49*pale)];
+          for(const [m,n] of [[-1,-.4],[.2,-1],[1,.3],[-1,-.4],[1,.3],[-.2,1]]){
+            rose.pos.push(c[0]+m*x[0]+n*y[0],c[1]+n*y[1],c[2]+m*x[2]+n*y[2]);
+            rose.ink.push(...tone);
+          }
         }
       }
     }

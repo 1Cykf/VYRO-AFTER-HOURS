@@ -28,10 +28,13 @@ for(const mode of [0,1,4])test("rooms are always on the road, asked for mode "+m
     await handler({method:"POST",body},{setHeader(){},status(n){assert.equal(n,200);return this},json(d){data=d}});
     return data;
   };
-  await call("create",0,{setup:{mode}});
+  const highway=mode===4?{road:"expressway",sector:5,cityCycle:3,hour:22}:{};
+  await call("create",0,{setup:{mode,...highway}});
   const pin="4321";
   const guest=await call("join",1,{pin});
   assert.equal(guest.setup.mode,0);
+  assert.equal(guest.setup.road,highway.road??"valley");
+  for(const [key,value] of Object.entries(highway))assert.equal(guest.setup[key],value);
   const start=await call("admit",0,{pin});
   assert.ok(start.start);
   const frame=JSON.stringify([start.start,3,1,1,1,12,24,0,11,.3,150]);
@@ -85,6 +88,99 @@ function runGame(checks){
 
 import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "./assets/branches.js";
 import {valley,setValley} from "./assets/valley.js";
+import {length as expresswayLength, mile, merges, width, expresswayTime} from "./assets/expressway.js";
+
+test("highway sky moves from day through dusk and night back to daylight",()=>{
+  for(const [cityCycle,seconds] of [[1,360],[2,1200],[3,3600]]){
+    const settings={cityCycle,hour:12,origin:11};
+    assert.equal(expresswayTime(settings,11).day,1);
+    const dusk=expresswayTime(settings,11+seconds/4);
+    assert.ok(dusk.day>0&&dusk.day<1);
+    assert.equal(expresswayTime(settings,11+seconds/2).night,1);
+    assert.equal(expresswayTime(settings,11+seconds).day,1);
+  }
+  assert.equal(expresswayTime({cityCycle:0},40),null);
+});
+
+test("Space hold turns once and settles forward on both roads",()=>{
+  runGame(`
+    for(const city of [false,true]){
+      setExpressway(city);
+      const car=new PR();car.select(5);car.reset();car.trafficEnabled=false;
+      car.vel=32;car.l=0;
+      let rotations=0,active=false;
+      for(let i=0;i<180;i++){
+        car.tick({...CR,hand:1,spaceSpin:true},1/60);
+        if(i===10)assert.ok(!car.spin360);
+        if(car.spin360&&!active)rotations++;
+        active=!!car.spin360;
+        if(i===79)assert.ok(Math.abs(car.yaw)>2.8);
+      }
+      assert.equal(rotations,1);
+      assert.ok(!active&&Math.abs(car.yaw)<.3&&car.vel>0);
+      car.tick(CR,1/60);assert.equal(car.spaceHold,0);
+    }
+  `);
+});
+
+test("highway traffic models always produce a usable engine sound",()=>{
+  runGame(`
+    setExpressway(true);
+    const car=new PR();
+    car.reset(0,"drive");
+    for(let id=0;id<ei.length;id++){
+      car.nearby=[{active:true,d:12,l:2,speed:27,variant:id,id}];
+      const sound={voices:[null],gears:[0],serial:0,packet:new Float32Array(128)};
+      xP.prototype.sampleTraffic.call(sound,car,0);
+      assert.ok(sound.packet[22]>0 && sound.packet.every(Number.isFinite),"model "+id);
+      assert.ok(sound.packet[62]<9);
+    }
+  `);
+});
+
+test("Bay Expressway tapers leave the two centre lanes open across all 52 miles",()=>{
+  assert.equal(expresswayLength,83685.888);
+  for(const start of merges){
+    assert.equal(width(start),8.6);
+    assert.ok(Math.abs(width(start+700)-4.7)<.001);
+    assert.equal(width(start+1420),8.6);
+  }
+  for(let d=0;d<52*mile;d+=5){
+    assert.ok(width(d)>=4.69 && width(d)<=8.6);
+    assert.ok(Math.abs(width(d)-width(d+5))<.071);
+  }
+});
+
+test("Bay Expressway drives all six districts without a gap, collision or unwanted loop",()=>{
+  runGame(`
+    const oldPoint=ft(1524).clone();
+    setExpressway(true);
+    const car=new PR();
+    car.run={gates:false};car.select(5);car.reset();
+    car.wetness=0;car.toggleCruise();
+    let count=0,peakTraffic=0;
+    for(let step=0;step<90000 && !car.finished;step++){
+      car.tick(CR,1/60);
+      if(step%60===0){
+        assert.equal(ft(car.d).z,-car.d);
+        peakTraffic=Math.max(peakTraffic,car.traffic.length);
+        assert.ok(car.traffic.length<=52);
+        assert.ok(car.traffic.every(t=>t.sign===1));
+        assert.ok(Math.abs(car.l)<cityWidth(car.d)-1);
+        if(car.d>1000)assert.ok(Math.abs(car.lat)<.3);
+        count++;
+      }
+    }
+    assert.ok(count>500 && car.finished && !car.wrecked);
+    assert.ok(peakTraffic>=32 && car.passes>1000);
+    assert.equal(car.bodyWear,0);
+    assert.equal(car.d,cityLength);
+    assert.equal(car.sectorTimes.length,6);
+    setExpressway(false);
+    assert.equal(Nt,24000);
+    assert.ok(ft(1524).equals(oldPoint));
+  `);
+});
 
 test("the torii road is the only fork, and events keep it shut",()=>{
   const open={run:{gates:true}},shut={run:{}};
@@ -279,6 +375,10 @@ test("the background worker lays the same road as the page, on the pass and in S
       runInNewContext(roadWorkerSource(),{self:worker});
       worker.onmessage({data:[roadTables,roadWidths]});
       for(const index of [0,1,8,9,80,236]){
+        worker.onmessage({data:{kind:"grove",index}});
+        const grove=r7(index);
+        assert.equal(worker.result.length,grove.length);
+        assert.ok(grove.every((x,i)=>Number.isFinite(x)&&x===worker.result[i]),"grove mismatch at "+index+" on "+shape);
         worker.onmessage({data:{kind:"road",index}});
         for(const {name,packet} of m7(index*de)){
           const result=worker.result.find(r=>r.name===name);
@@ -731,6 +831,35 @@ test("every per-car table covers the whole garage",()=>{
       assert.ok(TRUCK_HELM[id]&&COCKPITS[id],ei[id].name);
       assert.ok(signalUniforms(id,Array).signalFront,ei[id].name);
     }
+  `);
+});
+
+test("private Bay Expressway peers keep full distance, outer lanes and top speed",()=>{
+  runGame(`
+    setExpressway(true);
+    const cars=[0,1].map(seat=>{
+      const car=new PR();car.select(5);car.reset(0,"pair");car.run={gates:false,expressway:true};car.started=true;
+      car.pair=new WP(seat,2);car.d=77000-70*seat;return car;
+    });
+    const prefs={designs:ei.map(()=>[0,0,0]),paints:ei.map(()=>0)};
+    for(let i=0;i<120;i++){
+      const now=1e6+i*1000/60;
+      for(const [seat,car] of cars.entries()){
+        car.vel=144.44;car.yaw=0;car.l=seat?5.85:-5.85;
+        car.tick({throttle:1,brake:0,hand:0,turn:0},1/60);
+        if(i%3===0)assert.ok(cars[1-seat].pair.receive(car.pair.frame(car,prefs,now,false),now),"at "+car.d);
+      }
+    }
+    for(const car of cars){
+      assert.ok(car.pair.peer.d>75000);
+      assert.ok(Math.abs(car.pair.peer.l)>5);
+      assert.equal(car.nearby.length,1);
+    }
+    assert.equal(lapsApart(0,75000),0);
+    const car=cars[0];car.d=75000;car.l=5.2;
+    assert.ok(v3(car.pair.frame(car,prefs,2e6,false)),"rounded guardrail contact");
+    car.l=6;
+    assert.equal(v3(car.pair.frame(car,prefs,2e6,false)),null);
   `);
 });
 

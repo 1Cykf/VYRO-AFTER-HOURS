@@ -1,3 +1,4 @@
+import {length as highwayLength,width as highwayWidth} from "./expressway.js?v=3";
 import {extraWidth} from "./road-width.js";
 import {offRoad,forksOpen} from "./branches.js?v=10";
 const {abs,sin,cos,hypot,PI}=Math;
@@ -35,8 +36,9 @@ export function installWalking(app,point,heading,length){
   document.body.append(control);
   const pose=()=>({x:car.l,z:-car.d,yaw:car.yaw,v:car.vel,side:car.sideVel});
   const blocked=(x,z)=>{
-    if(z>0||z< -length||abs(-z-car.d)>115)return true;
-    if(forksOpen(car)?offRoad(-z,x,.32):abs(x)>3.96+extraWidth(-z))return true;
+    const freeway=car.run?.expressway;
+    if(z>0||z< -(freeway?highwayLength:length)||abs(-z-car.d)>115)return true;
+    if(freeway?abs(x)>highwayWidth(-z)-.32:forksOpen(car)?offRoad(-z,x,.32):abs(x)>3.96+extraWidth(-z))return true;
     return car.nearby.some(o=>o.active&&abs(o.d+z)<2.65&&abs(o.l-x)<1.15);
   };
   let walker,drag,notice=0,entry=null;
