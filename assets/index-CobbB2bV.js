@@ -20,7 +20,7 @@ import {drive as autopilotDrive} from "./autopilot.js?v=4"
 import {installRoadChoice,turnoff} from "./road-choice.js?v=1"
 import {installPerfGuard} from "./perf-guard.js?v=5"
 import {signalLamps,signalUniforms,installHorn,beamCode} from "./traffic-signals.js?v=14";
-import {bridgeShift,buildCuts,markGate,markAsphalt,drawCuts,localLane,laneCenter,roadContact,roadside,forkHint,gates,gateAt,forksOpen,forkLane,gateYaw,offset,branchAt,noSignal,torii,passTorii,highwayExit,passHighway,crown,crownSlope,toriiSlope} from "./branches.js?v=11";import {loopRoad,loops} from "./loop-road.js?v=4";import {createRacer} from "./racer.js?v=5";import {signalMap,signalScreen} from "./no-signal.js?v=2";import {tubeShade,lapEnd,lapStart,cityTube} from "./tubes.js";
+import {bridgeShift,buildCuts,markGate,markAsphalt,drawCuts,localLane,laneCenter,roadContact,roadside,forkHint,gates,gateAt,forksOpen,forkLane,gateYaw,offset,branchAt,noSignal,torii,passTorii,highwayExit,passHighway,crown,crownSlope,toriiSlope} from "./branches.js?v=12";import {loopRoad,loops} from "./loop-road.js?v=4";import {createRacer} from "./racer.js?v=5";import {signalMap,signalScreen} from "./no-signal.js?v=2";import {tubeShade,lapEnd,lapStart,cityTube} from "./tubes.js";
 import {conditionPanel} from "./condition.js?v=2";
 (function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const s of document.querySelectorAll('link[rel="modulepreload"]'))n(s);new MutationObserver(s=>{for(const r of s)if(r.type==="childList")for(const a of r.addedNodes)a.tagName==="LINK"&&a.rel==="modulepreload"&&n(a)}).observe(document,{childList:!0,subtree:!0});function e(s){const r={};return s.integrity&&(r.integrity=s.integrity),s.referrerPolicy&&(r.referrerPolicy=s.referrerPolicy),s.crossOrigin==="use-credentials"?r.credentials="include":s.crossOrigin==="anonymous"?r.credentials="omit":r.credentials="same-origin",r}function n(s){if(s.ep)return;s.ep=!0;const r=e(s);fetch(s.href,r)}})();function ra(i,t,e,n,s,r,a,o,c,l,h,f,u,d,p){const v=Math.ceil(c/80),g=Math.ceil(l/80),m=Math.round(c*.908);return Object.freeze({label:i,scale:t,pixels:e,mirror:n,probe:s,air:r,shadow:a,density:o,ahead:c,back:l,forest:h,crown:f,limbs:u,stone:d,verge:p,road:v,rear:g,sight:m})}const $1=Object.freeze([ra("Auto",0,21e5,0,256,0,0,.84,910,467,710,55,16.5,162,1.03),ra("Low",.82,192e4,.32,144,.64,1536,.55,705,387,510,39,12,108,.72),ra("Medium",.935,235e4,.487,256,.935,1792,.935,935,467,754,64,18.3,188,1.16),ra("High",1,402e4,.64,320,1,2304,1,1088,549,924,81,23.5,226,1.37),ra("X-High",1.067,512e4,.763,384,1.14,3072,1.18,1250,625,1082,102,31,282,1.58),ra("Ultra",1.17,672e4,.875,512,1.28,3840,1.38,1410,709,1235,126,37.5,336,1.83)]),kp=$1.map(i=>i.label);// Keep the full Ultra camera resolution and sight distance. While driving,
 // spend fewer samples on offscreen reflections and subpixel foliage.
@@ -12294,32 +12294,38 @@ function clearTunnel(car){car.traffic=car.traffic.filter(o=>Math.abs(o.d-car.d)>
 function laneGrade(car){
  const v=toriiSlope(car);
  if(!v)return null;
- const k=Math.hypot(1,v),{d,l}=car,y=(a,b)=>drivePoint(d+a/k,l+b/k).y;
- return [(y(1,v)-y(-1,-v))/2,(y(-v,1)-y(v,-1))/2];
+ const {d,l}=car,c=torii.stretch(d,l),t=v/c,k=Math.hypot(1,t),y=(a,b)=>drivePoint(d+a/k/c,l+b/k).y;
+ return [(y(1,t)-y(-1,-t))/2,(y(-t,1)-y(t,-1))/2];
 }
 // How far the road ahead turns away from heading `p`, `far` metres on, along the way
 // the car has taken: up the side road, and on through the tunnel to the next road.
+torii.stretch=(d,l)=>stationScale(d)-l*Ne(d);
+for(const cut of gates)cut.stretch=torii.stretch(cut.leave,offset(cut.leave,cut));
+function sideLean(d,cut){
+ const a=Math.min(d,cut.leave);
+ return Math.atan((offset(a+.5,cut)-offset(a-.5,cut))/torii.stretch(a,offset(a,cut)));
+}
 function bendAhead(car,far,p){
  const {d}=car,main=Ct(d+far)-p;
  if(cityDrive){
   const past=d+far-cityTube.leave;
-  return car.run?.highway&&past>0?turnFrom(false,lapStart,past):main;
+  return car.run?.highway&&past>0?Ct(cityTube.leave)-p+turnFrom(false,lapStart,past):main;
  }
  if(!car.run?.gates)return main;
  const past=d+far-(Nt+lapEnd);
  if(!valley.road&&past>0&&loops(car))return Ct(Nt+lapEnd)-p+turnFrom(false,lapStart,past);
  const cut=forksOpen(car)&&car.l>0?branchAt(d):null,x=cut?offset(d,cut):0;
  if(!(x>0))return main;
- const w=V(0,9,x)*N(2*car.l/x-1,0,1);
+ const w=V(0,9,x)*N(2.5*car.l/x-1,0,1);
  if(!w)return main;
- const k=Math.hypot(1,torii.slope),s=d+far/k,lean=a=>Math.atan(offset(a+.5,cut)-offset(a-.5,cut)),turn=Math.atan(torii.slope);
- const to=s<=cut.leave?Ct(s)+lean(Math.min(s,cut.leave-1)):Ct(cut.leave)+turn+(cut===highwayExit?0:turnFrom("sakura",torii.arrive,(s-cut.leave)*k));
- return main+(to-p-lean(Math.min(d,cut.leave-1))-main)*w;
+ const k=Math.hypot(1,torii.slope),s=d+far/k,lean=sideLean(d,cut);
+ const to=s<=cut.leave?Ct(s)+sideLean(s,cut):Ct(cut.leave)+sideLean(cut.leave,cut)+(cut===highwayExit?0:turnFrom("sakura",torii.arrive,(s-cut.leave)*k));
+ return main+(to-p-lean-main)*w;
 }
 function turnFrom(shape,at,far){const row=roadShape(shape)[2];return ar(row,at+far)-ar(row,at)}
 // The same surface measured along the main road's own axes, for the car body.
 function sideTilt(d,l){
- const y=(a,b)=>drivePoint(d+a,l+b).y;
+ const c=torii.stretch(d,l),y=(a,b)=>drivePoint(d+a/c,l+b).y;
  return [(y(1,0)-y(-1,0))/2,(y(0,1)-y(0,-1))/2];
 }
 function throughTorii(car){
