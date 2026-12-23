@@ -2,9 +2,9 @@
 
 ## Bay Expressway
 
-Choose **Pause → Route map → Bay Expressway** in a solo drive. The straight 52-mile route runs from Harbour East to Skyline Bay. Traffic travels in the same direction. At the orange merge signs, move into either centre lane before the outer lanes taper away.
+In a solo drive, follow the green **E 52** signs: the exit leaves the bridge 1.8 miles from the start of Autumn Valley, on the right, and a tunnel leads to the highway. You can also choose **Pause → Route map → Bay Expressway**. The straight 52-mile route runs from Harbour East to Skyline Bay. Traffic travels in the same direction. At the orange merge signs, move into either centre lane before the outer lanes taper away.
 
-Open **Route map** again to start from any of the six districts or return to Autumn Valley or Sakura Pass. The expressway ends at a chequered finish line. Choose **Restart** to drive it again.
+Open **Route map** again to start from any of the six districts or return to Autumn Valley or Sakura Pass. The mini-map shows **No signal** from the turn-off until you leave the tunnel, and again in the tunnel at the far end. After the chequered finish line, the road carries on through a tunnel to the start of Autumn Valley. Choose **Restart** to drive the highway again. In a private drive the exit is closed and the highway stops at the finish line.
 
 In **Pause → Private drive**, the host can choose **Bay Expressway** under **Route** and pick a starting district. Both drivers use the host’s sky settings and room clock. Private drives keep the road clear of AI traffic.
 
@@ -62,7 +62,7 @@ There is one fork. On the first suspension bridge, keep right under the torii ga
 
 For two players, open Private drive, choose a car and a start before creating an invitation, then share the code. Use Regroup in the pause menu to return to your partner. Both players should refresh after updating the game.
 
-Run the tests with `node --test district.test.js`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.
+Run the tests with `node --test`; they live in `tests/`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.
 
 ## Walking and vehicle condition
 
@@ -78,7 +78,7 @@ The car diagram above the speedometer faces forward. Each wheel shows remaining 
 
 Traffic slows for bends ahead and keeps a safe gap. When a car or crash blocks its lane, the driver stops, indicates and goes round once the oncoming lane is clear. If you drive at a car in its lane, it flashes its headlights, sounds the horn, pulls to the edge and brakes. Crashed or emergency-stopped cars show hazard lights. Traffic holds its speed while you overtake and moves over for faster cars behind.
 
-The driving decisions live in `assets/traffic-ai.js`. Run its tests with `node --test traffic-ai.test.js`.
+The driving decisions live in `assets/traffic-ai.js`. Run its tests with `node --test tests/traffic-ai.test.js`.
 
 ## Pickups and off-roaders
 
@@ -98,7 +98,9 @@ Per-car settings (source file, wheelbase, which source materials become paint, g
 - [Koenigsegg Jesko Spear](https://sketchfab.com/3d-models/koenigsegg-jesko-spear-641a8cf111694ad4a49a8b191dbf8694) by MattDoesBlender, licensed CC Attribution-NonCommercial-ShareAlike 4.0. Changed: converted, simplified, interior materials and mirror added.
 - [2016 Dodge Viper ACR](https://sketchfab.com/3d-models/2016-dodge-viper-acr-f9849ec2069343f4a7fafbc94f5e80c0) by Ddiaz Design, licensed CC Attribution-NonCommercial-ShareAlike 4.0. Changed: converted and simplified.
 - [2020 Chevrolet Corvette C8 Stingray Convertible](https://sketchfab.com/3d-models/2020-chevrolet-corvette-c8-stingray-convertible-01d63aa7013347acbfa62bc00e0b2df6), [1989 Ferrari F40 LM](https://sketchfab.com/3d-models/1989-ferrari-f40-lm-8f67f3c0bbcc4e7084ee7f49cab9c7db) and [2014 Lamborghini Veneno Roadster](https://sketchfab.com/3d-models/2014-lamborghini-veneno-roadster-73aa3eac51fc4b59a51a5cca0eb24b01) by Ddiaz Design, licensed CC Attribution 4.0. Changed: converted and simplified.
-- The two NonCommercial models may not be used in a paid or ad-supported release, and versions of them must be shared under the same licence.
+- [2020 Bugatti Bolide Concept](https://sketchfab.com/3d-models/2020-bugatti-bolide-concept-658684653b154ffba72d5f9511312ca8), [2013 Pagani Zonda Revolucion](https://sketchfab.com/3d-models/2013-pagani-zonda-revolucion-1ca0266a0a8748a5a6e0cf5170988f15), [2019 Ford GT Heritage Edition](https://sketchfab.com/3d-models/2019-ford-gt-heritage-edition-87f4cb30e5df4fc2bc3827c3a856bf88), [1964 Aston Martin DB5 Vantage](https://sketchfab.com/3d-models/1964-aston-martin-db5-vantage-dc926ee59c5b4556a7a0c05e39e22077), [2022 Aston Martin Valkyrie Spider](https://sketchfab.com/3d-models/2022-aston-martin-valkyrie-spider-7b09a2f8593346a5be90e8956e0fe952) and [2026 Aston Martin Valhalla](https://sketchfab.com/3d-models/2026-aston-martin-valhalla-deeba86cc31e47de90237cafdf2be348) by Ddiaz Design, licensed CC Attribution-NonCommercial-ShareAlike 4.0. Changed: converted and simplified, live gauges and mirrors added.
+- [2023 Hennessey Venom F5 Revolution Coupe](https://sketchfab.com/3d-models/2023-hennessey-venom-f5-revolution-coupe-b5675bf0a6244177884f31cf0996527f), [2018 Hennessey The Exorcist Camaro ZL1](https://sketchfab.com/3d-models/2018-hennessey-the-exorcist-camaro-zl1-a0d1b13a7e3a4fdd9eea0bbec25c52ab), [2018 Ford Mustang GT](https://sketchfab.com/3d-models/2018-ford-mustang-gt-75509e00007b462b9b77cb02759c2478), [2025 Ford Mustang GTD](https://sketchfab.com/3d-models/2025-ford-mustang-gtd-754d0865531a4ce6a5872afa9bac74ec), [2025 BMW M4 GT3 EVO](https://sketchfab.com/3d-models/2025-bmw-m4-gt3-evo-g82-113f83dd87064697a5ec2511d280b9d5) and [2025 BMW M4 Competition](https://sketchfab.com/3d-models/2025-bmw-m4-competition-f8141ecd755547989c9209784b71ad43) by Ddiaz Design, licensed CC Attribution-NonCommercial-ShareAlike 4.0. Changed: converted and simplified, live gauges and mirrors added.
+- The NonCommercial-ShareAlike models may not be used in a paid or ad-supported release, and versions of them must be shared under the same licence.
 - 2021 RAM 1500 TRX and 2024 Ford F-150 Raptor R: add the author and licence from each model's Sketchfab page.
 
 ## Driver settings
@@ -124,11 +126,12 @@ Press **F2** while driving or select **Driver settings** in the pause menu. Keyb
 | Radio | O | View / Share |
 | Previous built-in track / next song | I / N | Assign in Controller |
 | Camera / cruise / repair | C / V / P | Y / L3 / X |
-| Photo mode | R | — |
 | Pause | Esc | Menu / Options |
 
 Driving includes traction intervention, ABS, a throttle limiter in km/h, horn volume, indicator speed, auto-cancel, indicator sound and a status overlay. The limiter cuts engine power and does not brake downhill. Feedback includes a rumble test, vibration intensity, stick dead zone, response curve, steering sensitivity and camera sensitivity. Rumble requires a controller and browser with dual-rumble support.
 
 ### Traffic assets
 
-Run `node --test` to check the simulation, controls and meshes. The lightweight meshes are checked in. To regenerate the eight simplified garage variants from the full models, install meshoptimizer 1.3.0 as a build tool and run `node tools/rebuild-traffic.mjs`. Run `python tools/build-svj.py <svj.glb> <svj.zip>` for both Aventador variants after any legacy conversions. The other three traffic vehicles remain in the original compressed bundle.
+On autopilot, time slows before each junction and a prompt offers both roads with straight on already picked. Choose with left and right, lock early with Enter, or wait for 3-2-1. The logic is in `assets/road-choice.js`.
+
+Run `node --test` to check the simulation, controls and meshes. All tests live in `tests/`; run them from the project root. The lightweight meshes are checked in. To regenerate the eight simplified garage variants from the full models, install meshoptimizer 1.3.0 as a build tool and run `node tools/rebuild-traffic.mjs`. Run `python tools/build-svj.py <svj.glb> <svj.zip>` for both Aventador variants after any legacy conversions. The other three traffic vehicles remain in the original compressed bundle.

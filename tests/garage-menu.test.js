@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
-import {garageMarkup,garageStep} from './assets/garage-menu.js';
-import {carOrder} from './assets/car-picker.js';
+import {garageMarkup,garageStep} from '../assets/garage-menu.js';
+import {carOrder} from '../assets/car-picker.js';
 
 test('every selectable car has a preview image',()=>{
-  for(const id of carOrder)assert.ok(existsSync(new URL(`./plates/garage/${id}.webp`,import.meta.url)),`car ${id}`);
+  for(const id of carOrder)assert.ok(existsSync(new URL(`../plates/garage/${id}.webp`,import.meta.url)),`car ${id}`);
 });
 test('the strip lists each car once and marks the current one',()=>{
   const m=garageMarkup({maker:'A & B',car:{name:'X',year:'2024',type:'V8'},stats:'',paints:[['Red','#f00']],paint:0,

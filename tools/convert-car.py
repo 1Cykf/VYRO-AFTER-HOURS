@@ -38,6 +38,7 @@ PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, TYRE = 0, 1, 2, 3, 4, 5, 
 RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, BLUE, AMBER = 7, 8, 9, 10, 11, 12, 13
 INTERIOR, RIM, CALIPER, DISC = 14, 15, 16, 17
 TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY = 18, 19, 20, 21
+ORANGE = 24
 
 
 
@@ -129,7 +130,49 @@ def lamp_glow(images, p):
     return np.where(.3 * r + .59 * g + .11 * b > .4, 99, GLOSS_BLACK)
 
 
-def wheel_sheet(tyre, stripe=99):
+def db5_lamps(images, p):
+    """Ribbed lenses on a chrome sheet: clear and white ones light up."""
+    im = _picture(images, p)
+    r, g, b = _rgb(im.convert("RGB").filter(ImageFilter.GaussianBlur(2)))
+    h, w = r.shape
+    y, x = np.mgrid[0:h, 0:w]; x, y = x / w, y / h
+    codes = np.full(r.shape, CHROME)
+    lum = .3 * r + .59 * g + .11 * b
+    codes[lum < .2] = GLOSS_BLACK
+    for cx, cy, rad in ((.21, .355, .21), (.81, .42, .195)):
+        codes[np.hypot(x - cx, y - cy) < rad] = 99
+    codes[(r > .25) & (g < r * .3)] = TAIL
+    codes[(r > .5) & (g > r * .3) & (g < r * .62) & (b < .3)] = AMBER
+    codes[y < .035] = np.where(lum[y < .035] > .45, METAL, GLOSS_BLACK)
+    return codes
+
+
+def bronze_sheet(tyre):
+    """wheel_sheet for magnesium wheels in a warm bronze."""
+    sheet = wheel_sheet(tyre, RED_LENS, True)
+    def read(images, p):
+        codes = sheet(images, p)
+        r, g, b = _rgb(_picture(images, p))
+        h, w = r.shape
+        y, x = np.mgrid[0:h, 0:w]
+        spoke = np.hypot((x + .5) / w - .5, (y + .5) / h - .5) > tyre
+        codes[spoke & (r > .4) & (r > b * 1.15)] = TRIM_TAN
+        return codes
+    return read
+
+
+def bmw_glass(images, p):
+    """One sheet for every pane: the opaque black is the roof and the borders,
+    the red is the tail lamp, the rest is window."""
+    im = _picture(images, p).convert("RGBA")
+    r, g, b = _rgb(im.convert("RGB")); a = np.asarray(im, float)[..., 3] / 255
+    codes = np.full(r.shape, 99)
+    codes[(a > .9) & (.3 * r + .59 * g + .11 * b < .15)] = GLOSS_BLACK
+    codes[(r > .15) & (g < r * .5)] = TAIL
+    return codes
+
+
+def wheel_sheet(tyre, stripe=99, letters=False):
     """Wheels drawn flat on one square picture: the tyre wall and the brake disc
     are rings about its middle, the spokes use what is left."""
     def read(images, p):
@@ -146,6 +189,11 @@ def wheel_sheet(tyre, stripe=99):
         ring = (rad > .235) & (rad < tyre)
         codes[ring] = 99
         codes[ring & (r > .5) & (g < .3)] = stripe
+        if letters:  # the maker's name on the tyre wall, and blue edges
+            codes[ring & (lum > .5)] = CREAM
+            codes[ring & (r > .6) & (g > .55) & (b < .35)] = AMBER
+            codes[(r > .35) & (g < .16) & (b < .16)] = RED_LENS
+            codes[(b > .4) & (r < .35) & (b > r * 1.8)] = BLUE
         return codes
     return read
 
@@ -430,6 +478,327 @@ CARS = {
             (r"_2014Coloured_", "auto"),
             (r"ManufacturerPlate", CREAM),
             (r"^tablero", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "bugatti-bolide": {
+        "src": "2020_bugatti_bolide_concept.glb",
+        "front": "+z", "wheelbase": 2.75, "rim": 0.72, "budget": (330000, 34000),
+        "cut": [(r"LightA_", tones(red=TAIL, dark=GLOSS_BLACK, grey=99, light=99, cream=99), 5e-5),
+                (r"_2024BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, blue=BLUE), 2.5e-5),
+                (r"Grille[12]A_", tones(mid=.12, high=.3, light=TRIM_GREY), 5e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        # red lines on the aero parts are paint, not lamps; lamp covers go
+        "retag": [(r"_2024(Coloured|InteriorA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2024Window_", lambda P: P[:, 2] < -1.45, DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"Calliper", CALIPER),
+            (r"_2024Paint_", PAINT),
+            (r"_2024Carbon1M", INTERIOR),
+            (r"_2024Window_", GLASS),
+            (r"_2024LightA_", "lamp"),
+            (r"_2024InteriorA_", "trim"),
+            (r"_2024Coloured_", "auto"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "pagani-zonda-revolucion": {
+        "src": "2013_pagani_zonda_revolucion.glb",
+        "front": "+z", "wheelbase": 2.785, "rim": 0.72, "budget": (330000, 34000),
+        "cut": [(r"_2013LightA_", lamp_glow, 5e-5),
+                (r"_2013BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 2.5e-5),
+                (r"_2013TexturedA_", tones(dark=GLOSS_BLACK, grey=CREAM, light=CREAM), 4e-5),
+                (r"_2013Grille[1]A_", tones(mid=.07, high=.3, clear=98), 5e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2013(Coloured|InteriorA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2013Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.9), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"CalliperBadge|ZondaG_Light", None),
+            (r"Calliper|Zondaphong4", CALIPER),
+            (r"_2013Paint_", PAINT),
+            (r"_2013Carbon1M_", INTERIOR),
+            (r"_2013Window_", GLASS),
+            (r"Zondared_glass", TAIL),
+            (r"_2013LightA_", "lamp"),
+            (r"Zondared_Interior", RED_LENS),
+            (r"_2013InteriorA_", "trim"),
+            (r"_2013Coloured_", "auto"),
+            (r"Grille3A", AMBER),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "ford-gt-heritage": {
+        "src": "2019_ford_gt_heritage_edition.glb",
+        "front": "+z", "wheelbase": 2.71, "rim": 0.75, "budget": (330000, 34000),
+        "cut": [(r"_2017LightA_", lamp_glow, 5e-5),
+                (r"_2017BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, blue=BLUE, clear=98), 2.5e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 1e-5),
+                (r"Grille[12][AB]_", tones(mid=.09, high=.3), 5e-5),
+                (r"_Wheel1A_3D_3DWheel2", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2017(Coloured|InteriorB)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2017Window_", lambda P: (P[:, 2] < -1.3) | (P[:, 2] > 1.95), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel2", "wheel"),
+            (r"Calliper|SeatBelt", CALIPER),           # the source calls its orange callipers a seat belt
+            (r"_2017Paint_", PAINT),
+            (r"^ORANGE_PAINT", ORANGE),
+            (r"_2017Carbon1_", INTERIOR),
+            (r"_2017Window_", GLASS),
+            (r"^RED_GLASS", TAIL),
+            (r"^OREANGE_GLASS", AMBER),
+            (r"_2017LightA_", "lamp"),
+            (r"InteriorTilling", TRIM_BLACK),
+            (r"_2017InteriorB_", "trim"),
+            (r"_2017(Coloured|EngineA)_", "auto"),
+            (r"ManufacturerPlate", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "aston-db5": {
+        "src": "1964_aston_martin_db5_vantage.glb",
+        "front": "+z", "wheelbase": 2.489, "rim": 0.70, "budget": (330000, 60000), "lite_wheel": (900, 2200),
+        "cut": [(r"DB5MI_Light1", db5_lamps, 3e-5),
+                (r"DB5MI_Logo1", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 1.5e-5)],
+        "wheel_parts": r"_(Wheel_[FB]L|Disc_Scale_[FB]R)\d*_",
+        "hide": r"Engine",
+        "rules": [
+            (r"Classic_Tyre", TYRE),
+            (r"ChangeA_Rim", CHROME),
+            (r"_(Wheel_[FB]L|Disc_Scale_[FB]R)\d*_.*Change_Brake", DISC),
+            (r"Change_Brake", CALIPER),
+            (r"1330010001_004", PAINT),
+            (r"^glass_L", None),
+            (r"DB5MI_Glass1", GLASS),
+            (r"DB5MI_Light1", "lamp"),
+            (r"DB5MI_Mirror", CHROME),
+            (r"Cabin_Leather|Cabin_Carpet|Cabin_Belt", TRIM_BLACK),
+            (r"Cabin|Dashboard", "trim"),
+            (r".", "auto"),
+        ],
+    },
+    "aston-valkyrie-spider": {
+        "src": "2022_aston_martin_valkyrie_spider.glb",
+        "front": "+z", "wheelbase": 2.768, "rim": 0.74, "budget": (330000, 34000),
+        "cut": [(r"_2022LightA_", lamp_glow, 5e-5),
+                (r"_2022BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 1.5e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.66, blur=1), 1e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2022(Coloured|InteriorA|EngineA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2022Window_", lambda P: (P[:, 2] < -1.35) | (P[:, 2] > 1.9), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"CalliperBadge", None),
+            (r"Calliper", CALIPER),
+            (r"_2022Paint_", PAINT),
+            (r"_2022(Carbon1|TexturedA|Textured2A)_", INTERIOR),
+            (r"_2022Window_", GLASS),
+            (r"^red_glass", TAIL),
+            (r"_2022LightA_", "lamp"),
+            (r"InteriorTilling", TRIM_BLACK),
+            (r"_2022InteriorA_", "trim"),
+            (r"_2022(Coloured|EngineA)_", "auto"),
+            (r"ManufacturerPlate", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "aston-valhalla": {
+        "src": "2026_aston_martin_valhalla.glb",
+        "front": "+z", "wheelbase": 2.76, "rim": 0.76, "budget": (330000, 34000),
+        "cut": [(r"AMAT_Light1", lamp_glow, 5e-5),
+                (r"Details_EXT1", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=CHROME), 2.5e-5),
+                (r"Details_(Grid|Add_05)|AMAT_Alpha", tones(dark=MATTE_BLACK, mid=.13), 4e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "wheel_parts": r"AMAT_(Hub|Disk)",
+        "retag": [(r"Details_(MAT1|INT1)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"AMAT_Glass", lambda P: (P[:, 2] < -1.35) | (P[:, 2] > 1.95), DROP),
+                  (r"AMAT_Glass", lambda P: (np.abs(P[:, 0]) > .88) & (P[:, 1] > .8) & (np.abs(P[:, 2]) < .95), CHROME)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", TYRE),
+            (r"AMAT_Hub", METAL),
+            (r"AMAT_Disk", DISC),
+            (r"AMAT_Tire_Brake", CALIPER),
+            (r"Valhalla_032", PAINT),
+            (r"Valhalla_Carbon", INTERIOR),
+            (r"AMAT_Glass", GLASS),
+            (r"AMAT_Light1", "lamp"),
+            (r"^ALight_Trans|^Aglass_color", TAIL),
+            (r"Details_INT1", "trim"),
+            (r"Details_MAT1|Details_EXT1", "auto"),
+            (r"Car_Paint3", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "hennessey-venom-f5": {
+        "src": "2023_hennessey_venom_f5_revolution_coupe.glb",
+        "front": "+z", "wheelbase": 2.8, "rim": 0.74, "budget": (330000, 38000),
+        "cut": [(r"_2023Paint_", tones(dark=99, grey=99, light=99, cream=99, blue=BLUE, clear=99), 5e-5),
+                (r"_2023LightA_", lamp_glow, 5e-5),
+                (r"_2023BadgeA_|^UV2", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 2.5e-5),
+                (r"_2023Textured", tones(dark=GLOSS_BLACK, grey=CREAM, light=CREAM, blue=BLUE), 2.5e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 1e-5),
+                (r"_2023Grille", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, clear=98, mid=.12, high=.4), 5e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2023(Coloured|InteriorA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2023Window_", lambda P: (P[:, 2] < -1.4) | (P[:, 2] > 1.9), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"CalliperBadge|^glass_light", None),
+            (r"Calliper|Caliper", CALIPER),
+            (r"_2023Paint_", PAINT),
+            (r"^UV2", CHROME),
+            (r"_2023Carbon1", INTERIOR),
+            (r"_2023Window_", GLASS),
+            (r"^red_glass", TAIL),
+            (r"_2023LightA_", "lamp"),
+            (r"^INT_Color1", RED_LENS),
+            (r"^Int_Color_2", TRIM_BLACK),
+            (r"_2023InteriorA_", "trim"),
+            (r"_2023Coloured_", "auto"),
+            (r"ManufacturerPlate|_2023Textured", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "hennessey-exorcist": {
+        "src": "2018_hennessey_the_exorcist_camaro_zl1.glb", "rim_tag": GLOSS_BLACK,
+        "front": "+z", "wheelbase": 2.812, "rim": 0.74, "budget": (330000, 34000), "hide": r"Engine",
+        "cut": [(r"_2017Paint_", tones(dark=99, grey=99, light=99, cream=99, clear=99), 1.5e-5),
+                (r"_2017LightA_", lamp_glow, 5e-5),
+                (r"_2017BadgeB_", tones(dark=CHROME, grey=CHROME, light=CHROME, blue=BLUE, clear=98, blur=1), 6e-6),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 1e-5),
+                (r"_2017Grille[1-46]A", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, mid=.11, high=.3), 4e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.37, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2017(Coloured|InteriorA|EngineB)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2017Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"Calliper", CALIPER),
+            (r"_2017Paint_", PAINT),
+            (r"_2017Carbon1_", INTERIOR),
+            (r"_2017Window_", GLASS),
+            (r"^phong1", TAIL),
+            (r"^ORANGE_GLASS", AMBER),
+            (r"_2017LightA_", "lamp"),
+            (r"InteriorTilling", TRIM_BLACK),
+            (r"_2017InteriorA_", "trim"),
+            (r"_2017(Coloured|EngineB)_", "auto"),
+            (r"ManufacturerPlate", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "mustang-gt": {
+        "src": "2018_ford_mustang_gt.glb", "rim_tag": GLOSS_BLACK,
+        "front": "+z", "wheelbase": 2.72, "rim": 0.76, "budget": (330000, 34000), "hide": r"Engine",
+        "wheel_parts": r"^(material|RIM_B)\|",
+        "cut": [(r"_2018LightA_", lamp_glow, 5e-5),
+                (r"^RIM_B", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CHROME), 1.5e-5),
+                (r"_2018BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 1.5e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 1e-5),
+                (r"_2018Grille[1289]A", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.07, high=.4), 4e-5),
+                (r"_Wheel1A_3D_3DWheel2", wheel_sheet(.385, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2018(Coloured|InteriorA|EngineA|SeatBelt)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2018Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel2", "wheel"),
+            (r"^(material|RIM_B)\|", GLOSS_BLACK),
+            (r"Calliper", CALIPER),
+            (r"_2018PaintTNR_", PAINT),
+            (r"_2018Window_", GLASS),
+            (r"^RED_GLASS", TAIL),
+            (r"_2018LightA_", "lamp"),
+            (r"InteriorTilling|SeatBelt|TexturedA", TRIM_BLACK),
+            (r"_2018InteriorA_", "trim"),
+            (r"_2018Coloured_", GLOSS_BLACK),
+            (r"_2018EngineA_", "auto"),
+            (r"ManufacturerPlate", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "mustang-gtd": {
+        "src": "2025_ford_mustang_gtd.glb", "rim_tag": GLOSS_BLACK,
+        "front": "+z", "wheelbase": 2.72, "rim": 0.76, "budget": (330000, 38000),
+        "cut": [(r"_2025LightA_", lamp_glow, 5e-5),
+                (r"_2025BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 1.5e-5),
+                (r"_2025Textured2A_", tones(dark=GLOSS_BLACK, grey=TRIM_TAN, light=TRIM_TAN, mid=.25), 2e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 3e-6, None, 1.2e-4),
+                (r"GrilleNoAlpha[456]A", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, mid=.15, high=.4, clear=98), 4e-5),
+                (r"GrilleAlpha", tones(dark=MATTE_BLACK, clear=98), 5e-5),
+                (r"_Wheel1A_3D_3DWheel1", bronze_sheet(.39), 5e-5)],
+        "retag": [(r"_2025LightA_", lambda P: (np.abs(P[:, 0]) > .95) & (P[:, 1] < .52) & (P[:, 2] < -1.7) & (P[:, 2] > -1.85), AMBER),
+                  (r"_2025(Coloured|InteriorA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2025Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"CalliperBadge", None),
+            (r"Calliper", CALIPER),
+            (r"_2025Paint_", PAINT),
+            (r"_2025Carbon1", INTERIOR),
+            (r"_2025Window_", GLASS),
+            (r"^red_glass", TAIL),
+            (r"^orange_GLASS", AMBER),
+            (r"_2025LightA_", "lamp"),
+            (r"_2025InteriorA_", "trim"),
+            (r"_2025Coloured_", "auto"),
+            (r"Textured2A", TRIM_TAN),
+            (r"ManufacturerPlate|TexturedA", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "bmw-m4-gt3": {
+        "src": "2025_bmw_m4_gt3_evo_g82.glb",
+        "front": "+z", "wheelbase": 2.917, "rim": 0.72, "budget": (330000, 34000),
+        "wheel_parts": r"MAT_Tire_(Hub|Disk)",
+        "cut": [(r"MAT_Lights1", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=99, cream=99, red=TAIL, high=.3), 4e-5),
+                (r"MAT_Alpha_01", tones(dark=GLOSS_BLACK, grey=METAL, light=CREAM, blue=BLUE, clear=98, blur=1), 1e-5),
+                (r"MAT_Glass_004", tones(dark=GLOSS_BLACK, grey=GLASS, light=CREAM, blue=BLUE, mid=.07, high=.4), 1.5e-5),
+                (r"Details_EXT1", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=METAL, blue=BLUE, mid=.27), 2.5e-5),
+                (r"Details_Grid", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, mid=.1, high=.3), 4e-5),
+                (r"Details_Add_02", tones(dark=TRIM_GREY, grey=TRIM_GREY, light=METAL, high=.8), 4e-5),
+                (r"MAT_Tire_Brake", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=METAL, blue=99), 5e-5),
+                (r"MAT_Tire_Hub", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=METAL, mid=.25), 5e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "retag": [(r"Details_(MAT1|INT1)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"car_paint1\|", lambda P: (P[:, 1] > 1.08) & (P[:, 2] > 1.9), INTERIOR),  # carbon wing
+                  (r"MAT_Glass_002", lambda P: (P[:, 2] < -1.5) | (P[:, 2] > 1.9), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", TYRE),
+            (r"MAT_Tire_Hub", GLOSS_BLACK),
+            (r"MAT_Tire_Disk", DISC),
+            (r"MAT_Tire_Brake", CALIPER),
+            (r"car_paint1\|", PAINT),
+            (r"^carbon_1", INTERIOR),
+            (r"MAT_Glass|glassMAT", GLASS),
+            (r"MAT_Lights1", "lamp"),
+            (r"Details_Add_06", TRIM_TAN),
+            (r"Details_Add_02", TRIM_GREY),
+            (r"Details_INT1", "trim"),
+            (r"Details_(MAT1|EXT1)", "auto"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "bmw-m4-competition": {
+        "src": "2025_bmw_m4_competition.glb",
+        "front": "+z", "wheelbase": 2.857, "rim": 0.76, "budget": (330000, 24000),
+        "wheel_parts": r"^rimRim|BrakeDisc",
+        "cut": [(r"^rimRim", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=METAL, cream=METAL, blue=BLUE, high=.45, blur=1), 2e-5),
+                (r"m4car_glass", bmw_glass, 3e-5),
+                (r"m4car_(bodykit_)?plast", tones(dark=MATTE_BLACK, grey=GLOSS_BLACK, light=CHROME, cream=CHROME, red=TAIL, blue=BLUE, high=.5, blur=1), 2.5e-5),
+                (r"m4car_grill|^phong11", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, cream=CHROME, blue=BLUE, clear=98, blur=1), 1e-5),
+                (r"m4car_emissive", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, mid=.3), 4e-5)],
+        "retag": [(r"m4car_(bodykit_)?plast|m4car_glass", lambda P: P[:, 2] < 1.2, RED_LENS, (TAIL,)),
+                  (r"m4car_glass", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP, (GLASS,))],
+        "rules": [
+            (r"TireBlur", TYRE),
+            (r"BrakeDisc", DISC),
+            (r"^rimRim", GLOSS_BLACK),
+            (r"^red_caliper", CALIPER),
+            (r"m4car_(body1|bodykit1|hood1)", PAINT),
+            (r"m4car_glass", GLASS),
+            (r"m4car_emissive", "lamp"),
+            (r"m4car_interior", "trim"),
+            (r"m4car_spoiler", GLOSS_BLACK),
+            (r"^phong23", None),
             (r".", MATTE_BLACK),
         ],
     },
@@ -890,7 +1259,7 @@ def convert(name, cfg, outdir, lite=None):
     wtag = TAG.copy()
     split = wtag == -1
     wtag[split & (rho > cfg["rim"] * r_rear)] = TYRE
-    wtag[split & (rho <= cfg["rim"] * r_rear)] = RIM
+    wtag[split & (rho <= cfg["rim"] * r_rear)] = cfg.get("rim_tag", RIM)
     tri_b = body[T].all(1)
 
     k = 1e4 if np.abs(P).max() > 2.7 else 12e3
@@ -1032,6 +1401,13 @@ def convert(name, cfg, outdir, lite=None):
         T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
         tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
 
+    if cfg.get("hide"):  # detail under the bodywork that nobody can see
+        rx = re.compile(cfg["hide"]); mine = np.append([bool(rx.search(l)) for l in labels], False)
+        lab = np.concatenate([LAB, np.full(len(P) - len(LAB), len(labels))])
+        solid = np.where(tri_b & ~(TAG[T] == GLASS).all(1))[0]
+        seen = np.ones(len(T), bool); seen[solid] = outside(P, T[solid])
+        tri_b = tri_b & (seen | ~mine[lab[T[:, 0]]])
+
     # one finish to a triangle: where a border runs through one, give it vertices of its own
     for part, wheel in ((tri_b, False), (tri_w, True)):
         tag = wtag if wheel else TAG
@@ -1045,7 +1421,15 @@ def convert(name, cfg, outdir, lite=None):
 
     def build(budget_body, budget_wheel, nbins):
         b = reduce_to(P, N, T[tri_b], TAG, budget_body, nbins=nbins)
-        w = reduce_to(WP, N, T[tri_w], wtag, budget_wheel, nbins=nbins)
+        if lite and cfg.get("lite_wheel"):  # wire spokes must not use up the tyre's share
+            tw = T[tri_w]; tyre = (wtag[tw] == TYRE).all(1); a, c = cfg["lite_wheel"]
+            t = reduce_to(WP, N, tw[tyre], wtag, a, nbins=nbins)
+            r = reduce_to(WP, N, tw[~tyre], wtag, c, nbins=nbins)
+            size = np.hypot(WP[tw[tyre]][..., 1], WP[tw[tyre]][..., 2]).max()
+            t[0][:, 1:] *= size / np.hypot(t[0][:, 1], t[0][:, 2]).max()
+            w = (np.vstack([t[0], r[0]]), np.vstack([t[1], r[1]]), np.vstack([t[2], r[2] + len(t[0])]), np.concatenate([t[3], r[3]]))
+        else:
+            w = reduce_to(WP, N, T[tri_w], wtag, budget_wheel, nbins=nbins)
         return b, w
 
     os.makedirs(outdir, exist_ok=True)

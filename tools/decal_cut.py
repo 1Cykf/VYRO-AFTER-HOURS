@@ -13,10 +13,11 @@ def look(codes, uv):
     return codes[np.minimum((u[..., 1] * h).astype(int), h - 1), np.minimum((u[..., 0] * w).astype(int), w - 1)]
 
 
-def cut(p, codes, edge, where=None):
+def cut(p, codes, edge, where=None, coarse=None):
     """Triangle soup of a part, split at colour changes down to `edge` (in the
     part's own units). Returns the part and a code for every vertex; triangles
-    whose centre fails `where` stay whole and get 99."""
+    whose centre fails `where` stay whole and get 99. `coarse` is the largest
+    piece that may pass as one colour, for thin lettering on a big panel."""
     n = p["nrm"] if p["nrm"] is not None else np.zeros_like(p["pos"])
     V = np.concatenate([p["pos"], n, p["uv"]], 1).astype(float)[p["tri"]]
     done, tags = [], []
@@ -26,7 +27,7 @@ def cut(p, codes, edge, where=None):
     for _ in range(14):
         seen = look(codes, np.einsum("gk,tkc->tgc", GRID, V[:, :, 6:8]))
         side = np.linalg.norm(V[:, [1, 2, 0], :3] - V[:, [0, 1, 2], :3], axis=2)
-        leaf = (seen == seen[:, :1]).all(1) | (side.max(1) < edge)
+        leaf = ((seen == seen[:, :1]).all(1) & (side.max(1) < (coarse or np.inf))) | (side.max(1) < edge)
         s = np.sort(seen[leaf], 1)
         done.append(V[leaf])
         tags.append(np.array([np.bincount(r).argmax() for r in s], int) if len(s) else np.zeros(0, int))

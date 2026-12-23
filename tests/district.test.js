@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import handler from "./api/drive.js";
+import handler from "../api/drive.js";
 
 test("Porsche wheel bounds stay around the hub at both detail levels",()=>{
   for(const suffix of ["","-lite"]){
@@ -44,8 +44,8 @@ for(const mode of [0,1,4])test("rooms are always on the road, asked for mode "+m
   await call("close",0);
 });
 
-import {offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "./assets/branches.js";
-import {readings} from "./assets/condition.js";
+import {offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "../assets/branches.js";
+import {readings} from "../assets/condition.js";
 
 test("car diagram separates engine, body, brake fade and all four tyre readings",()=>{
   const car={engineDamage:.43,bodyWear:.14,tyreDamage:[0,.13,.25,0],
@@ -54,7 +54,7 @@ test("car diagram separates engine, body, brake fade and all four tyre readings"
   assert.deepEqual(readings({}).tyres,[100,100,100,100]);
 });
 
-import {stepOut,walk,insideCar} from "./assets/on-foot.js";
+import {stepOut,walk,insideCar} from "../assets/on-foot.js";
 
 const hull=[[-2.4,-1],[-2.4,1],[2.4,-1],[2.4,1],[0,1],[0,-1]];
 const straight=()=>0;
@@ -86,9 +86,9 @@ function runGame(checks){
   assert.equal(result.status,0,result.stderr.slice(-1000));
 }
 
-import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "./assets/branches.js";
-import {valley,setValley} from "./assets/valley.js";
-import {length as expresswayLength, mile, merges, width, expresswayTime} from "./assets/expressway.js";
+import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "../assets/branches.js";
+import {valley,setValley} from "../assets/valley.js";
+import {length as expresswayLength, mile, merges, width, expresswayTime} from "../assets/expressway.js";
 
 test("highway sky moves from day through dusk and night back to daylight",()=>{
   for(const [cityCycle,seconds] of [[1,360],[2,1200],[3,3600]]){
@@ -182,11 +182,12 @@ test("Bay Expressway drives all six districts without a gap, collision or unwant
   `);
 });
 
-test("the torii road is the only fork, and events keep it shut",()=>{
-  const open={run:{gates:true}},shut={run:{}};
-  assert.equal(gates.length,1);
-  const [cut]=gates,[a,b]=cut;
-  for(let d=0;d<24000;d+=20)if(d<a||d>b)assert.equal(offset(d),0);
+test("the torii road and the highway exit are the only forks, and events keep them shut",()=>{
+  const open={run:{gates:true,highway:true}},shut={run:{}};
+  assert.equal(gates.length,2);
+  for(let d=0;d<24000;d+=20)if(!gates.some(([a,b])=>d>=a&&d<=b))assert.equal(offset(d),0);
+  for(const cut of gates){
+  const [a,b]=cut;
   const at={d:(a+b)/2,l:offset((a+b)/2,cut)};
   assert.ok(forksOpen({...at,...open})&&!forksOpen({...at,...shut}));
   assert.equal(forkLane({...at,...open}),at.l);
@@ -207,6 +208,10 @@ test("the torii road is the only fork, and events keep it shut",()=>{
   const [start]=cut.islands[0];
   const hit=roadContact({d:start-2.3,l:offset(start,cut)/2,yaw:0},[[2.4,0]],straight,straight);
   assert.ok(hit&&hit.nx>.99);
+  }
+  // The two cars of a private drive share one road, so the exit stays shut.
+  const exit=gates[1],pair={d:exit[0]+100,l:offset(exit[0]+100,exit),run:{gates:true,highway:false}};
+  assert.ok(!forksOpen(pair)&&forkLane(pair)===0&&forkHint(pair)===null);
 });
 
 test("the torii road is built from adjacent rows and shown only while it is open",()=>{
@@ -227,7 +232,7 @@ test("the torii road is built from adjacent rows and shown only while it is open
   const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
     chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
   update({d:840,run:{gates:true}});
-  assert.ok(groups.length===1&&groups[0].visible&&game.u.openCuts.value===1);
+  assert.ok(groups.length===2&&groups[0].visible&&!groups[1].visible&&game.u.openCuts.value===1);
   update({d:840,run:{}});
   assert.ok(!groups[0].visible&&game.u.openCuts.value===0);
 });
@@ -239,7 +244,6 @@ test("the Drive modes are gone from the menus and cannot be started",()=>{
 });
 
 test("the torii road leaves the bridge for good and only its tunnel reaches Sakura Pass",()=>{
-  assert.equal(gates.length,1);
   const [cut]=gates;
   let last=0;
   for(let d=cut[0]+1;d<=cut[1];d++){
@@ -294,9 +298,24 @@ test("the map has no signal from the torii turn until the far side of the tunnel
   valley.road=false;
 });
 
+test("the highway tunnels have no signal either, from the turn to the far side",()=>{
+  const cut=gates[1],run={gates:true,highway:true},city={expressway:true,highway:true};
+  const at=(d,yaw=.46,r=run)=>noSignal({run:r,d,l:offset(d,cut),yaw});
+  for(let d=cut[0]-50;d<cut[1]+50;d+=5)assert.ok(!noSignal({run,d,l:1.9,yaw:0}),"main road at "+d);
+  for(let d=cut[0]+75;d<cut[1];d+=5)assert.ok(at(d)&&!at(d,.46,{gates:true}),"exit at "+d);
+  assert.ok(at(cut.portal+5,Math.PI+.46)&&!at(cut.portal-5,Math.PI+.46));
+  valley.city=true;
+  for(const [d,lost] of [[-320,1],[-201,1],[-199,0],[0,0],[40000,0],[83999,0],[84001,1],[84119,1]])
+    assert.equal(noSignal({run:city,d,l:0,yaw:0}),!!lost,"highway at "+d);
+  assert.ok(!noSignal({run:{expressway:true,highway:false},d:-250,l:0}));
+  valley.city=false;
+  // Coming home it returns at the mouth. Going round the valley alone never loses it.
+  assert.ok(noSignal({run,d:-200,l:0,offAir:true})&&!noSignal({run,d:-79,l:0,offAir:true})&&!noSignal({run,d:-200,l:0}));
+});
+
 test("a car drives through the torii tunnel and back without touching anything",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=10";
+    import {offset as bridgeOffset} from "./branches.js?v=11";
     for(const speed of [14,24,34])for(const back of [false,true]){
       const seen=[],car=new PR((name,x)=>{
         if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
@@ -422,8 +441,8 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
   `);
 });
 
-test("all forty vehicle meshes keep their wheels on the road at both detail levels",()=>{
-  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
+test("all fifty-two vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["hennessey-venom-f5","hennessey-exorcist","mustang-gt","mustang-gtd","bmw-m4-gt3","bmw-m4-competition","bugatti-bolide","pagani-zonda-revolucion","ford-gt-heritage","aston-db5","aston-valkyrie-spider","aston-valhalla","amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
     for(const suffix of ["","-lite"]){
       const file=readFileSync("models/"+name+suffix+".car");
       const scale=file.readUInt32LE()===827479124?10000:12000;
@@ -675,7 +694,7 @@ test("the other player sees when you are out of the car, and your lamps still re
   `);
 });
 test("street lighting stays off in daylight and limits dusk pools to nearby active roads",async()=>{
-  const {streetLighting}=await import("./assets/terraces.js");
+  const {streetLighting}=await import("../assets/terraces.js");
   const u={dusk:{value:0}},system=streetLighting(u),car={x:0,z:0};
   for(let x=11;x>=1;x--)system.lights.push({x,y:6.74,z:0});
   system.update(car);
@@ -824,7 +843,10 @@ test("every per-car table covers the whole garage",()=>{
     assert.equal(rP(48000)[37].spacing.length,12);
     assert.equal(ei[38].name,"Koenigsegg Jesko Sadair's Spear");
     assert.equal(ei[42].name,"Lamborghini Veneno Roadster");
-    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12]]){
+    assert.equal(ei[43].name,"Bugatti Bolide Concept");
+    assert.equal(ei[48].name,"Aston Martin Valhalla");
+    assert.equal(ei[54].name,"BMW M4 Competition");
+    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12],[43,16],[44,12],[45,6],[46,6],[47,12],[48,8],[49,8],[50,8],[51,8],[52,8],[53,6],[54,6]]){
       const sound=rP(48000)[id];
       for(const list of [sound.spacing,sound.gain,sound.mountArm])assert.equal(list.length,cylinders,ei[id].name);
       if(sound.bank)assert.equal(sound.bank.length,cylinders,ei[id].name);
@@ -958,4 +980,96 @@ test("the garage lists every drivable car and names its maker",()=>{
   const makers=body.match(/\[([^\[\]]*"Rolls-Royce"[^\[\]]*)\]\[t\.carId\]/)[1].split(",");
   for(const id of ids)assert.ok(makers[id],"maker of car "+id);
   runGame(`assert.equal(ei.length,${last+1})`);
+});
+
+test("the exit leads to the highway, back again, and round from its far end",()=>{
+  runGame(`
+    import {offset as sideOffset} from "./branches.js?v=11";
+    const exit=gates[1];
+    function trip(start,speed,{back=false,city=false,l=back?-1.9:1.9},done,steps=3000){
+      const seen=[],car=new PR((name,x)=>{if(["highway","arrived","finish","lap"].includes(name))seen.push([name,x]);if(name==="impact")seen.push(["impact",car.d])});
+      setValley(0);setExpressway(city);
+      car.trafficEnabled=false;car.reset(Math.max(0,start));
+      Object.assign(car,{d:start,run:{gates:!city,expressway:city,highway:true},vel:speed,started:true,l,yaw:back?Math.PI:0});
+      const way=back?-1:1,lane=way*1.9;
+      for(let i=0;i<steps&&!done(car);i++){
+        const side=d=>!cityDrive&&d>exit[0]&&car.d<exit[1]+10?sideOffset(Math.min(exit[1],d),exit)+Math.max(0,d-exit[1])*.5:0;
+        const reach=6+car.vel*.55,to=car.d+way*reach*.93;
+        const aim=Math.atan2(side(to)+lane-car.l,to-car.d)-car.yaw,off=Math.atan2(Math.sin(aim),Math.cos(aim));
+        car.tick({turn:N(2*Math.sin(off)/reach*car.vel**2/9+off*1.4,-1,1),throttle:car.vel<speed?.6:0,brake:0,hand:0},1/60);
+      }
+      return {seen,car};
+    }
+    for(const speed of [14,24,34]){
+      const on=trip(exit[0]-30,speed,{},c=>cityDrive&&c.d>120);
+      assert.deepEqual(on.seen,[["highway",1]],"on at "+speed);
+      assert.ok(cityDrive&&on.car.sector===0&&on.car.run.expressway&&!on.car.run.gates);
+      const home=trip(-100,speed,{back:true,city:true},c=>!cityDrive&&c.d<exit[0]-10);
+      assert.deepEqual(home.seen,[["highway",-1]],"back at "+speed);
+      assert.ok(!cityDrive&&Math.abs(home.car.l)<4&&home.car.run.gates);
+      const round=trip(cityLength-150,speed,{city:true},c=>!cityDrive&&c.d>5,4500);
+      assert.deepEqual(round.seen.map(e=>e[0]),["arrived","highway"],"round at "+speed);
+      assert.equal(round.seen[1][1],2);
+      assert.equal(round.car.offAir,false);
+      assert.ok(!cityDrive&&!round.car.finished&&round.car.sector===0&&Nt===24000);
+    }
+    // Staying on the bridge passes the exit by.
+    const straight=trip(exit[0]-30,24,{},()=>true).car;
+    straight.trafficEnabled=false;straight.toggleCruise();
+    for(let i=0;i<1200;i++)straight.tick(CR,1/60);
+    assert.ok(!cityDrive&&straight.d>exit[1]+100&&!straight.bodyWear);
+    // The autopilot goes round by itself, on to the right-hand side of the valley road.
+    setExpressway(true);
+    const pilot=new PR();pilot.reset(cityLength-1200);pilot.run={gates:false,expressway:true,highway:true};pilot.toggleCruise();
+    for(let i=0;i<60*90&&(cityDrive||pilot.d<60);i++)pilot.tick(CR,1/60);
+    assert.ok(!cityDrive&&pilot.autopilot&&!pilot.wrecked&&pilot.l>.5,"pilot at "+pilot.d+" "+pilot.l);
+    // A private drive stays on the highway to the finish.
+    setExpressway(true);
+    const pair=new PR();pair.reset(cityLength-40);pair.run={gates:false,expressway:true,highway:false};Object.assign(pair,{vel:30,started:true});
+    for(let i=0;i<200;i++)pair.tick(CR,1/60);
+    assert.ok(cityDrive&&pair.finished&&pair.d===cityLength);
+    setExpressway(false);
+  `);
+});
+
+test("the route map can be opened inside every tunnel",()=>{
+  runGame(`
+    const ctx=new Proxy({},{get:(_,k)=>k==="createLinearGradient"?()=>({addColorStop(){}}):()=>{},set:()=>true});
+    document.getElementById=()=>({getContext:()=>ctx});
+    for(const [city,stations] of [[false,[lapStart+1,0,Nt,Nt+lapEnd]],[true,[cityTube.arrive,0,cityLength,cityTube.leave]]]){
+      setExpressway(city);
+      for(const d of stations)EP({d},true,d);
+    }
+    setExpressway(false);
+  `);
+});
+
+test("expressway drivers flash, sound the horn and go round a slow player",()=>{
+  runGame(`
+    setExpressway(true);
+    const car=new PR();car.reset(20000);car.wetness=0;car.started=true;
+    const follower=T0(car.trafficRandom,car.d-60,1);
+    Object.assign(follower,{flow:1,outer:false,l:1.95,targetLane:1.95,speed:26,desired:28,changeAfter:0,signalUntil:0,signal:0,laneIntent:null});
+    car.traffic=[follower];car.l=1.95;
+    let flashed=false,honked=false,signalled=false,round=false;
+    for(let i=0;i<60*14;i++){
+      car.vel=6;car.l=1.95;car.yaw=0;car.tick(CR,1/60);
+      flashed||=follower.flashT>0;honked||=!!follower.honk;signalled||=follower.signal!==0;
+      round||=follower.outer;
+    }
+    assert.ok(flashed,"flash");
+    assert.ok(signalled&&round,"goes round with an indicator");
+    assert.ok(!follower.wrecked&&!car.bodyWear);
+    // With no room to pass, the driver waits behind, flashes and then honks.
+    const stuck=new PR();stuck.reset(20000);stuck.started=true;
+    const waiting=T0(stuck.trafficRandom,stuck.d-60,1);
+    Object.assign(waiting,{flow:-1,outer:true,l:-5.85,targetLane:-5.85,speed:26,desired:35,changeAfter:0,signalUntil:0,signal:0,laneIntent:null});
+    stuck.traffic=[waiting];
+    for(let i=0;i<60*12;i++){stuck.vel=6;stuck.l=-5.85;stuck.yaw=0;stuck.tick(CR,1/60);honked||=!!waiting.honk}
+    assert.ok(honked,"horn");
+    assert.ok(!waiting.wrecked&&!stuck.bodyWear&&waiting.d<stuck.d);
+    waiting.wrecked=true;stuck.time+=1;for(let i=0;i<20;i++)stuck.tick(CR,1/60);
+    assert.equal(waiting.hazard,true);
+    setExpressway(false);
+  `);
 });

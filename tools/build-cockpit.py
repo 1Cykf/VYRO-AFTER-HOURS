@@ -171,6 +171,76 @@ CARS = {
         "screens": [(DIALS, (-.361, .724, -.657), None), (MIRROR, (-.008, .95, -.481), None), (WING, (-1.025, .823, -.627), None)],
         "rules": [(r"_2014Paint", PAINT), (r"Carbon1", CARBON), (r"InteriorA", LEATHER), (r".", PLASTIC)],
     },
+    "bugatti-bolide": {
+        "eye": (-.4165, .8, .2), "wheel": (13, (-.4165, .575, -.325), .155),
+        "screens": [(DIALS, (-.379, .685, -.57), None), (MIRROR, (-.104, .884, -.398), None)],
+        "rules": [(r"_2024Paint", PAINT), (r"Carbon1M", CARBON), (r"InteriorA", LEATHER), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "pagani-zonda-revolucion": {
+        "eye": (-.2925, .93, 0), "wheel": (17, (-.2925, .678, -.576), .178), "pivot": ((-.2925, .678, -.576), -.3577, .178),
+        "screens": [(DIALS, (-.279, .727, -.747), None), (WING, (-.96, .9, -1.13), r"_2013Coloured"), (WING, (.96, .9, -1.13), r"_2013Coloured")],
+        "rules": [(r"_2013Paint", PAINT), (r"Carbon1M", CARBON), (r"InteriorA", LEATHER), (r"Zondared_Interior", LEATHER, lambda c: c * np.array([.62, .04, .05])), (r"Coloured", METAL), (r".", PLASTIC)],
+    },
+    "ford-gt-heritage": {
+        "eye": (-.2655, .93, .2), "wheel": (615, (-.2655, .66, -.385), .176),
+        "screens": [(DIALS, (-.304, .695, -.635), None), (MAP, (.066, .601, -.484), None), (MIRROR, (.04, .91, -.425), None), (WING, (-.982, .83, -.481), None), (WING, (.982, .83, -.481), None)],
+        "rules": [(r"_2017Paint", PAINT), (r"^ORANGE", GLOSS, (.93, .42, .06)), (r"Carbon1", CARBON), (r"InteriorB", LEATHER), (r"Tilling", FABRIC), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "aston-db5": {  # right-hand drive, like the real one
+        "extra": cabin_parts.db5, "eye": (.3365, 1.1, .41), "wheel": (1, (.3365, .865, -.245), .2125),
+        "screens": [(MIRROR, (.031, 1.185, -.31), None), (WING, (.764, .97, -.222), None)],
+        "rules": [(r"1330010001_004", PAINT), (r"wood", GLOSS), (r"Leather", LEATHER, gain(1.1, .02)), (r"Carpet|Belt", FABRIC, gain(1, .02)),
+                  (r"Exhaust|Mirror", METAL, gain(.9)), (r".", PLASTIC)],
+    },
+    "aston-valkyrie-spider": {
+        "eye": (-.2255, .82, 0), "wheel": (4, (-.2255, .655, -.525), .157),
+        "screens": [(DIALS, (-.207, .699, -.53), None), (MAP, (.089, .741, -.698), None), (MIRROR, (-.035, .903, -.628), None),
+                    (WING, (-.35, .759, -.737), None), (WING, (.346, .748, -.68), None)],
+        "rules": [(r"_2022Paint", PAINT), (r"Carbon1", CARBON), (r"InteriorA|Tilling|Textured", LEATHER), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "aston-valhalla": {
+        "eye": (-.3295, .95, .18), "wheel": (251, (-.3295, .7235, -.38), .176),
+        "screens": [(DIALS, (-.374, .755, -.536), None), (MAP, (-.043, .771, -.522), None), (MIRROR, (.039, .987, -.518), None),
+                    (WING, (-.972, .854, -.532), None), (WING, (.972, .854, -.532), None)],
+        "rules": [(r"Valhalla_032", PAINT), (r"Carbon1", CARBON), (r"INT1", LEATHER), (r"MAT1", GLOSS), (r".", PLASTIC)],
+    },
+    "hennessey-venom-f5": {
+        "eye": (-.278, .9, .2), "wheel": (24, (-.278, .695, -.33), .165),
+        "screens": [(DIALS, (-.278, .725, -.619), None), (MAP, (.085, .679, -.568), ((-.003, .68, -.59), (.125, .08, .06))), (WING, (-.909, .87, -.468), None), (WING, (.909, .87, -.468), None)],
+        "rules": [(r"_2023Paint", PAINT), (r"Carbon1", CARBON), (r"^INT_Color1", LEATHER, lambda c: c * np.array([.62, .035, .04])),
+                  (r"^Int_Color_2", LEATHER, lambda c: c * .13), (r"InteriorA", LEATHER), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "hennessey-exorcist": {
+        "eye": (-.371, 1.07, .33), "wheel": (1239, (-.371, .843, -.262), .178),
+        "screens": [(DIALS, (-.371, .853, -.504), (.3, .1, .08)), (MAP, (.035, .852, -.397), None), (MIRROR, (-.001, 1.153, -.207), None),
+                    (WING, (-.936, 1.003, -.333), None), (WING, (.936, 1.003, -.333), None)],
+        "rules": [(r"_2017Paint", PAINT), (r"Carbon1", CARBON), (r"InteriorA", LEATHER), (r"Tilling", FABRIC), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "mustang-gt": {
+        "eye": (-.3715, 1.1, .34), "wheel": (324, (-.3715, .882, -.265), .1885),
+        "screens": [(DIALS, (-.367, .873, -.54), (.285, .098, -.11)), (MAP, (.024, .783, -.472), None), (MIRROR, (-.011, 1.197, -.237), None),
+                    (WING, (-.977, 1.006, -.341), None), (WING, (.977, 1.006, -.341), None)],
+        "rules": [(r"_2018PaintTNR", PAINT), (r"InteriorA", LEATHER), (r"TexturedA", METAL, gain(.8)), (r"Tilling|SeatBelt", FABRIC), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "mustang-gtd": {
+        "eye": (-.3705, 1.09, .39), "wheel": (1094, (-.3705, .877, -.2), .1875),
+        "screens": [(DIALS, (-.321, .935, -.433), None), (MAP, (.035, .91, -.393), None), (MIRROR, (-.02, 1.194, -.154), None),
+                    (WING, (-.925, .965, -.274), ((-.925, .965, -.28), (.125, .09, .07))), (WING, (.925, .965, -.274), ((.925, .965, -.28), (.125, .09, .07)))],
+        "rules": [(r"_2025Paint", PAINT), (r"Carbon1", CARBON), (r"InteriorA", LEATHER), (r"BadgeA", METAL), (r"Coloured", GLOSS, gain(.85)), (r".", PLASTIC)],
+    },
+    "bmw-m4-gt3": {
+        "eye": (-.3115, 1., .5), "wheel": ("any", (-.3115, .745, -.04), .155),
+        "screens": [(DIALS, (-.312, .804, -.36), None), (MAP, (-.029, .861, -.4), None), (MIRROR, (.2, 1.05, -.112), (r"MAT1", .24)),
+                    (WING, (-.969, .922, -.372), ((-.935, .94, -.385), (.07, .055, .04))), (WING, (.972, .93, -.37), ((.935, .94, -.385), (.07, .055, .04)))],
+        "rules": [(r"car_paint1\|", PAINT), (r"^carbon_1", CARBON), (r"Add_02", FABRIC, gain(.62)), (r"Add_04", FABRIC), (r"Add_06", FABRIC, gain(.7)),
+                  (r"Details_MAT1", GLOSS), (r".", PLASTIC)],
+    },
+    "bmw-m4-competition": {
+        "eye": (-.3755, 1.1, .26), "wheel": (207, (-.3755, .89, -.35), .19), "pivot": ((-.3755, .88, -.342), -.36, .19),
+        "screens": [(DIALS, (-.392, .951, -.584), (r"m4car_interior", .2)), (MAP, (.042, .907, -.542), (r"m4car_interior", .16)), (MIRROR, (-.019, 1.19, -.357), None),
+                    (WING, (-.967, 1.028, -.466), None), (WING, (.967, 1.028, -.466), None)],
+        "rules": [(r"m4car_(body1|bodykit1|hood1)", PAINT), (r"m4car_interior", LEATHER, gain(1.15, .01)), (r"m4car_(bodykit_)?plast", GLOSS), (r".", PLASTIC)],
+    },
     "defender-130": {
         "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
         "screens": [(DIALS, (-.415, 1.21, -.914), None), (MAP, (.034, 1.196, -.784), None), (WING, (-.911, 1.364, -.714), None)],
@@ -421,17 +491,31 @@ def build(name, C):
             q = np.array([[c - x - v, c + x - v, c + x + v], [c - x - v, c + x + v, c - x + v]])
             cabin.add(q, np.broadcast_to(n, q.shape), [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]], surf)
             continue
-        ids, n = plane_patch(P, T, seen, np.array(seed), limit)
+        if limit and isinstance(limit[-1], (str, float)) or isinstance(limit, str):
+            # curved glass: every triangle of that material near the seed that faces the same way
+            rx, reach = limit if isinstance(limit, tuple) else (limit, .11)
+            q3 = P[T[seen]]; near = np.linalg.norm(q3.mean(1) - seed, axis=1) < reach
+            ids = seen[near & np.array([bool(re.search(rx, x)) for x in d["labels"]])[L[T[seen][:, 0]]]]
+            if isinstance(limit, tuple):
+                fn = facing(P, T[ids]); fn *= np.where(fn[:, 2:] < 0, -1, 1)
+                first = fn[np.argmin(np.linalg.norm(P[T[ids]].mean(1) - seed, axis=1))]
+                ids = ids[fn @ first > .9]
+                k = components(P, T[ids]); ids = ids[k == k[np.argmin(np.linalg.norm(P[T[ids]].mean(1) - seed, axis=1))]]
+            n = np.cross(P[T[ids][:, 1]] - P[T[ids][:, 0]], P[T[ids][:, 2]] - P[T[ids][:, 0]])
+            n = (n * np.where(n[:, 2:] < 0, -1, 1)).sum(0); n /= np.linalg.norm(n)
+        else:
+            ids, n = plane_patch(P, T, seen, np.array(seed), limit)
         Q = P[T[ids]]
         uv, size = plane_uv(Q, n)
         print(f"  surface {surf}: {len(ids)} triangles, {size[0]:.3f} x {size[1]:.3f} m, aspect {size[0] / size[1]:.2f}")
-        cabin.add(Q, np.broadcast_to(n, Q.shape), uv, surf); used[ids] = True
+        # a display in the middle of the steering wheel turns with it
+        (wheel if onset[ids].all() else cabin).add(Q, np.broadcast_to(n, Q.shape), uv, surf); used[ids] = True
 
     # Everything else, by material.
     atlas = Atlas(); pending = []; shared = {}
     rules = [(re.compile(r[0]), r[1], r[2] if len(r) > 2 else None) for r in cfg["rules"]]
     lum = np.array([.3, .59, .11])
-    rest = np.concatenate([seen[~used[seen] & ~onset[seen]], on])
+    rest = np.concatenate([seen[~used[seen] & ~onset[seen]], on[~used[on]]])
     lab = L[T[rest][:, 0]]
     for l in np.unique(lab):
         ids = rest[lab == l]
@@ -556,7 +640,8 @@ def write(name, C, cfg, cabin, wheel, panes, c0, phi, grip, sheet):
         C.occlude(fp(Bf), ip(tri), len(B) // 3, fp(vf), fp(nf), len(first), ctypes.c_float(.28), ctypes.c_float(.03), 56, fp(out))
         occ.append(np.clip(.2 + .95 * out[inv.ravel()], 0, 1))
     occ.append(np.full(len(parts[2][0]) * 3, .94))
-    live = np.isin(np.repeat(parts[0][3], 3), (DIALS, MAP, MIRROR, WING)); occ[0][live] = 1
+    for k in (0, 1):
+        occ[k][np.isin(np.repeat(parts[k][3], 3), (DIALS, MAP, MIRROR, WING))] = 1
     # Wheel in its own frame: centre at the pivot, z along the column.
     Rx = np.array([[1, 0, 0], [0, np.cos(phi), np.sin(phi)], [0, -np.sin(phi), np.cos(phi)]])
     q, n, uv, m = parts[1]

@@ -212,3 +212,35 @@
   }
   #hud .quick .mobileReset:active{color:var(--gold);background:#151d22}
 }
+
+/* Road choice ahead of a junction, on autopilot */
+#roadChoice{position:fixed;z-index:12;left:50%;top:max(15vh,calc(96px + env(safe-area-inset-top,0px)));transform:translateX(-50%);width:min(720px,calc(100vw - 32px));text-align:center;color:#f8f8f6;animation:rcIn .24s cubic-bezier(.23,1,.32,1)}
+#roadChoice[hidden]{display:none}
+#roadChoice .rcTitle,#roadChoice .rcHint{width:fit-content;margin:0 auto 12px;padding:8px 16px;border-radius:999px;background:rgba(10,15,21,.82);font-size:16px;font-weight:600;line-height:1.25}
+#roadChoice .rcRow{display:grid;grid-template-columns:1fr 72px 1fr;gap:12px;align-items:center}
+#roadChoice .rcRoad{display:flex;align-items:center;gap:12px;min-height:76px;padding:12px 16px;border:2px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(10,15,21,.82);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .16s ease-out,border-color .16s ease-out,opacity .2s ease-out,transform .16s ease-out}
+#roadChoice .rcRoad:last-child{flex-direction:row-reverse;text-align:right}
+#roadChoice .rcRoad span{flex:1;min-width:0}
+#roadChoice .rcRoad b{display:block;font-size:20px;font-weight:650;line-height:1.2}
+#roadChoice .rcRoad small{display:block;margin-top:4px;font-size:14px;color:#c3ccd4}
+#roadChoice .rcRoad svg{flex:none;width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+#roadChoice .rcRoad:hover:not(:disabled){border-color:rgba(255,255,255,.42)}
+#roadChoice .rcRoad:active:not(:disabled){transform:scale(.98)}
+#roadChoice .rcRoad:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#roadChoice .rcRoad[aria-pressed=true]{border-color:#ffbf31;background:#ffbf31;color:#131618}
+#roadChoice .rcRoad[aria-pressed=true] small{color:#3b2f0c}
+#roadChoice.locked .rcRoad{cursor:default}
+#roadChoice.locked .rcRoad[aria-pressed=false]{opacity:.28}
+#roadChoice .rcCount{position:relative;width:72px;height:72px;border-radius:50%;background:rgba(10,15,21,.82)}
+#roadChoice .rcCount svg{width:100%;height:100%;transform:rotate(-90deg)}
+#roadChoice circle{fill:none;stroke:rgba(255,255,255,.16);stroke-width:5}
+#roadChoice .rcLeft{stroke:#ffbf31;stroke-dasharray:1}
+#roadChoice.locked .rcLeft{stroke-dashoffset:0!important}
+#roadChoice strong{position:absolute;inset:0;display:grid;place-items:center;font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+#roadChoice .rcHint{margin:12px auto 0;font-size:14px;font-weight:400;color:#e5eaee}
+#roadChoice .rcHint kbd{display:inline-block;min-width:24px;margin:0 4px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);font:inherit}
+#roadChoice.locked .rcHint{visibility:hidden}
+@media(pointer:coarse){#roadChoice .rcHint{display:none}}
+@media(max-width:620px){#roadChoice .rcRow{grid-template-columns:1fr 56px 1fr;gap:8px}#roadChoice .rcRoad,#roadChoice .rcRoad:last-child{flex-direction:column;gap:4px;padding:10px 8px;text-align:center}#roadChoice .rcRoad b{font-size:16px}#roadChoice .rcRoad svg{width:28px;height:28px}#roadChoice .rcCount{width:56px;height:56px}#roadChoice strong{font-size:24px}}
+@keyframes rcIn{from{opacity:0;transform:translate(-50%,-10px)}}
+@media(prefers-reduced-motion:reduce){#roadChoice{animation:none}}

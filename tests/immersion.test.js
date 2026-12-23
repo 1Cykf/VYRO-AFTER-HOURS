@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {drivetrain} from './assets/immersion.js';
-import {wiper,sunlight} from './assets/tour.js';
-import {padValue} from './assets/driver.js';
-import {fitBlades} from './assets/blades.js';
-import {distantWheel} from './assets/distant-wheels.js';
+import {drivetrain} from '../assets/immersion.js';
+import {wiper,sunlight} from '../assets/tour.js';
+import {padValue} from '../assets/driver.js';
+import {fitBlades} from '../assets/blades.js';
+import {distantWheel} from '../assets/distant-wheels.js';
 test('traffic shares indexed low-detail tyres with valid bounds',()=>{
   class Geometry{setIndex(i){this.index=i}setAttribute(k,v){this[k]=v}}
   class Attribute{constructor(array,n){this.array=array;this.count=array.length/n}}

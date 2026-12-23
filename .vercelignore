@@ -2,3 +2,4 @@ porsche-911-gt3-rs-weissach.zip
 __pycache__/
 server.py
 *.pyc
+tests/

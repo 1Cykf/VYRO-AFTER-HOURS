@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {planTraffic} from "./assets/traffic-ai.js";
+import {planTraffic} from "../assets/traffic-ai.js";
 
 // A straight, open road: no bends and no village speed limit.
 const road={curve:()=>0,slowZone:()=>false,follow:(gap,speed,lead)=>Math.max(0,lead+(gap-10)*.6)};
@@ -87,7 +87,7 @@ test("wider passing lane and shoulder leave room for a pickup",()=>{
   assert.ok(f.targetLane>5.8&&f.targetLane+1.25<4.31+2.915);
 });
 
-import {signalUniforms,signalLamps} from "./assets/traffic-signals.js";
+import {signalUniforms,signalLamps} from "../assets/traffic-signals.js";
 
 test("indicators light the correct side of every model and clear on reuse",()=>{
   class Vec{constructor(x,y,z,w){Object.assign(this,{x,y,z,w})}}

@@ -17,7 +17,7 @@ export const actions=[
   ['camera','Camera','KeyC','b3'],['lookLeft','Look left','Comma','a2-'],
   ['lookRight','Look right','Period','a2+'],['back','Look back','KeyB','a3+'],
   ['recover','Recover / repair','KeyP','b2'],['onFoot','Walk / enter car','KeyG',''],
-  ['hud','Show / hide HUD','KeyH',''],['photo','Photo mode','KeyR',''],
+  ['hud','Show / hide HUD','KeyH',''],
   ['full','Fullscreen','KeyF',''],['pause','Pause','Escape','b9'],
   ['driver','Driver settings','F2','']
 ];
@@ -62,7 +62,7 @@ export function readConfig(){
     // Saves from before Q / E became the indicators: swap them over once,
     // unless the player had already chosen their own keys.
     const k=settings.key;
-    if(!saved.recoveryKeys && k.recover==='KeyR' && k.photo==='KeyP')bind(k,'recover','KeyP');
+    if(!saved.recoveryKeys && k.recover==='KeyR' && saved.key?.photo==='KeyP')bind(k,'recover','KeyP');
     if(!saved.signalKeys&&k.lookLeft==='KeyQ'&&k.lookRight==='KeyE'&&k.leftSignal==='Comma'&&k.rightSignal==='Period'){
       bind(k,'leftSignal','KeyQ');bind(k,'rightSignal','KeyE');
     }

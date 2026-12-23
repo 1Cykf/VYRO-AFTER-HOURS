@@ -1,5 +1,5 @@
 import {valley} from "./valley.js";
-import {gates as roads,offset,beside,toriiYaw,torii} from "./branches.js?v=10";
+import {gates as roads,offset,beside,toriiYaw,torii} from "./branches.js?v=11";
 // Each gateway is a single mesh, built in the local frame of the road.
 export const stations=["Sakura Pass","Cedar Hollow","Hana Village","Cloud Valley","Snowcrest","Dawn Coast","Cape Akari"];
 
@@ -264,7 +264,7 @@ export function sakuraScene(T,scene,uniforms,point,heading,clear){
   }
   // The first gate on Sakura Pass itself stands just outside the tunnel.
   gateway(torii.mouth+46);
-  for(const cut of roads)entrance(cut);
+  entrance(roads[0]);
   return function update(d,open){
     const japan=valley.bloom>.5;
     let near=0;

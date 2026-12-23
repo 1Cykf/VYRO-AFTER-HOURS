@@ -74,7 +74,7 @@ def sanitize_setup(raw):
         "hour": raw["hour"] if type(raw.get("hour")) is int and 0 <= raw["hour"] < 24 else 16,
         "weather": max(0, min(3, int(raw.get("weather", 0) or 0))),
         "sky": max(0, min(2, int(raw.get("sky", 0) or 0))),
-        "car": max(0, min(42, int(raw.get("car", 0) or 0))),
+        "car": max(0, min(54, int(raw.get("car", 0) or 0))),
         "motion": 2,
     }
 

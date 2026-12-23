@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupRows,nextTile} from './assets/pause-menu.js';
+import {groupRows,nextTile} from '../assets/pause-menu.js';
 const row=a=>`<button class="row" data-action="${a}"><span>${a}</span></button>`;
 const order=h=>[...h.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]);
 

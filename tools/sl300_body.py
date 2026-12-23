@@ -16,7 +16,7 @@ NOSE, TAIL = -2.15, 2.40
 AXLE_F, AXLE_R, HUB_Y = -1.200, 1.200, 0.345
 ARCH_Z, ARCH_Y = 0.398, 0.372
 
-GRILLE = (0.470, 0.415, 0.138)          # centre y, half width, half height
+GRILLE = (0.482, 0.392, 0.124)          # centre y, half width, half height
 LAMP = (0.655, 0.628, 0.094, 0.152)      # x, y, half width, half height
 TAIL_LAMP = (0.590, 0.625, 0.118, 0.050)
 CABIN_Z, CABIN_L, CABIN_W = -0.030, 0.640, 0.640
@@ -83,13 +83,23 @@ def relief(P):
         out += .005 * np.exp(-((r - 1) / .09) ** 2) * smoothstep(.6, .75, x) * smoothstep(.22, .36, y)
     # Twin power bulges running the length of the bonnet.
     top = smoothstep(.60, .70, y)
-    run = smoothstep(-2.0, -1.55, z) * (1 - smoothstep(-.92, -.70, z))
-    out += .027 * top * run * np.exp(-((x - .235) / .078) ** 2)
+    run = smoothstep(-2.0, -1.25, z) * (1 - smoothstep(-1.05, -.70, z))
+    out += .022 * top * run * np.exp(-((x - .235) / .085) ** 2)
     # Cooling vent pressed into the wing.
     z0, z1, y0, y1 = VENT
     mask = smoothstep(z0, z0 + .016, z) * (1 - smoothstep(z1 - .11, z1, z)) * smoothstep(y0, y0 + .014, y) * (1 - smoothstep(y1 - .014, y1, y))
     out -= .032 * mask * (x > .7)
     return out
+
+
+def mould(P):
+    """Bring the middle of the nose forward. The loft alone ends in a flat
+    face whose centre sits behind its corners; the real car's grille leads."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    P = P.copy()
+    along = 1 - smoothstep(-2.12, -1.45, z)
+    P[..., 2] -= .105 * np.cos(np.clip(x / .74, 0, 1) * np.pi / 2) ** 2 * along * (.55 + .45 * smoothstep(.22, .42, y))
+    return P
 
 
 def stations(n):
@@ -108,7 +118,7 @@ def stations(n):
 
 def build(lite=False):
     nz, nv, over = (84, 40, 3) if lite else (250, 100, 3)
-    return skin(stations((nz - 1) * over + 1), section_params((nv - 1) * over + 1), guides, relief, over)
+    return skin(stations((nz - 1) * over + 1), section_params((nv - 1) * over + 1), guides, relief, over, mould)
 
 
 # ------------------------------------------------- openings and shut lines
@@ -167,10 +177,10 @@ def screen_grid(probe, nu=41, nv=10):
     a = np.linspace(-1, 1, nu) * 1.32
     u = np.sin(a) / np.sin(1.32)
     bend = (1 - np.cos(a)) / (1 - np.cos(1.32))
-    xb, zb = .708 * u, -.745 + .335 * bend
+    xb, zb = .700 * u, -.745 + .200 * bend
     base, _ = probe.on_top(xb, zb)
     base[:, 1] += .004
-    xt, zt = .655 * u, -.540 + .215 * bend
+    xt, zt = .640 * u, -.560 + .140 * bend
     top = np.stack([xt, 1.165 - .028 * u ** 2, zt], 1)
     v = np.linspace(0, 1, nv)[:, None, None]
     g = base * (1 - v) + top * v

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {installPerfGuard} from './assets/perf-guard.js';
-import {carPicker} from './assets/car-picker.js';
+import {installPerfGuard} from '../assets/perf-guard.js';
+import {carPicker} from '../assets/car-picker.js';
 
 function runGame(checks){
   const body=readFileSync('assets/index-CobbB2bV.js','utf8');
