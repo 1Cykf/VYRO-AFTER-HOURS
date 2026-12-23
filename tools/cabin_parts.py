@@ -128,7 +128,7 @@ def sign(text, w, h, fg=(235, 235, 230), bg=(18, 19, 21), size=.62, draw=None):
     return np.asarray(im, float) / 255
 
 
-def mirror(add, at, w=.235, h=.062, yaw=.3, pitch=.07, stem=.07):
+def mirror(add, at, w=.235, h=.062, yaw=-.3, pitch=.07, stem=.07):
     """Inside mirror: shell, live glass and stalk."""
     add(turn(box(w + .016, h + .014, .03, .012), at, pitch, yaw), (.055, .057, .06), PLASTIC)
     q, n, uv = plate(w, h, (0, 0, .0158)); uv = np.stack([uv[..., 0], 1 - uv[..., 1]], -1)
@@ -253,7 +253,7 @@ def wrangler(add):
 
 
 def defender(add):
-    mirror(add, (.02, 1.615, -.735), yaw=.3, stem=.085)
+    mirror(add, (.02, 1.615, -.735), stem=.085)
 
 
 def db5(add, aspect=2.4):
@@ -271,5 +271,104 @@ def db5(add, aspect=2.4):
 
 
 def jesko(add):
-    """The rear-view mirror that the source leaves out."""
-    mirror(add, (-.0, .985, -.40), w=.2, h=.05, yaw=.3, pitch=.1, stem=.05)
+    """What the source leaves blank: the rear-view mirror, vent vanes, the dash
+    clock, the wheel's badge, touch pads and stitching, seams and the console."""
+    ink, dark, silver, tan, thread = (.05, .052, .055), (.02, .021, .023), (.62, .63, .65), (.42, .27, .12), (.78, .52, .25)
+    mirror(add, (-.0, .985, -.40), w=.2, h=.05, yaw=-.3, pitch=.1, stem=.05)
+    tris = lambda wheel: np.concatenate([q[tw == wheel] for _, q, _, _, _, tw in add.pending if (tw == wheel).any()])
+    cabin, helm = tris(False), (tris(True) - add.c0) @ add.R
+
+    def cast(z, o, d):
+        """First hit of a ray: the point and the normal facing back along it."""
+        o, d = np.array(o, float), np.array(d, float); d /= np.linalg.norm(d)
+        a, b = z[:, 1] - z[:, 0], z[:, 2] - z[:, 0]; h = np.cross(d, b); k = (a * h).sum(1); k = np.where(np.abs(k) < 1e-13, np.nan, k)
+        s = o - z[:, 0]; u = (s * h).sum(1) / k; c = np.cross(s, a); v = (c @ d) / k; t = (b * c).sum(1) / k
+        ok = np.where((u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-4))[0]
+        if not len(ok): return None
+        i = ok[t[ok].argmin()]; n = np.cross(a[i], b[i]); n /= np.linalg.norm(n)
+        return o + d * t[i], n * -np.sign(n @ d)
+
+    def seam(z, starts, d, colour=thread, **kw):
+        """Thread laid on whatever the rays meet; it breaks where the surface steps."""
+        last = None
+        for o in starts:
+            hit = cast(z, o, d)
+            if hit and last and np.linalg.norm(hit[0] - last[0]) < 2.2 * np.linalg.norm(np.array(o) - was):
+                n = hit[1] + last[1]; add(stitches([last[0], hit[0]], n / np.linalg.norm(n), gap=.0065), colour, PLASTIC, **kw)
+            last, was = hit, np.array(o, float)
+
+    # Dash: a double seam along its brow, vanes in the vents, the clock on top
+    for z in (-.712, -.718): seam(cabin, [(x, .9, z) for x in np.arange(-.64, .641, .02)], (0, -1, 0))
+    for x in (-.079, .072):
+        for k in range(5): add(turn(box(.092, .0026, .016, .001, 2), (x, .669 + k * .0085, -.6835), -.3), (.12, .122, .128), PLASTIC)
+        add(turn(box(.004, .04, .01, .0015, 2), (x, .686, -.679), -.3), silver, METAL)
+    for s, y in ((-1, .07), (1, -.07)):
+        at = np.array([s * .612, .677, -.7125]); put = lambda m, c, k: add(turn(m, at, -.36, y), c, k)
+        put(box(.092, .046, .012, .005), dark, PLASTIC)
+        for k in range(-2, 3): put(turn(box(.086, .0026, .012, .001, 2), (0, k * .0088, .005), -.35), (.12, .122, .128), PLASTIC)
+        put(turn(box(.012, .012, .008, .002, 3), (0, 0, .011)), silver, METAL)
+    def clock(d, w, h):
+        for k in range(60):
+            a = np.pi * 2 * k / 60; r0 = .37 if k % 5 else .32; f = (235, 235, 230) if k % 5 == 0 else (120, 122, 126)
+            d.line([(w * (.5 + r0 * np.sin(a)), h * (.5 - r0 * np.cos(a))), (w * (.5 + .42 * np.sin(a)), h * (.5 - .42 * np.cos(a)))], fill=f, width=3 if k % 5 == 0 else 1)
+        for a, r, f, t in ((5.28, .2, (240, 240, 236), 7), (1.05, .3, (240, 240, 236), 5), (3.4, .33, (226, 96, 30), 2)):
+            d.line([(w / 2, h / 2), (w * (.5 + r * np.sin(a)), h * (.5 - r * np.cos(a)))], fill=f, width=t)
+        d.ellipse([w * .47, h * .47, w * .53, h * .53], fill=(226, 96, 30))
+    add(turn(lathe([(.0245, -.004), (.0245, .002), (.0225, .003), (.0215, 0), (0, 0)], 48), (-.004, .7725, -.7325)), silver, METAL)
+    add(turn(lathe([(.0212, .0006), (0, .0006)], 48), (-.004, .7725, -.7325)), dark, GLOSS)
+    add.photo(plate(.0292, .0292, (-.004, .7725, -.7314)), sign("", 256, 256, bg=(9, 9, 10), draw=clock), GLOSS)
+
+    # Doors: seams on the pads and a speaker behind a metal ring
+    for s in (-1, 1):
+        for y in (.655, .56): seam(cabin, [(s * .5, y, z) for z in np.arange(-.36, .16, .02)], (s, 0, 0))
+        hit = cast(cabin, (s * .5, .46, -.52), (s, 0, 0))
+        if hit:
+            p, n = hit; put = lambda m, c, k: add(turn(m, p + n * .002, 0, s * -np.pi / 2), c, k)
+            put(lathe([(.062, 0), (.062, .005), (.055, .008), (.053, .003), (0, .006)], 48), silver, METAL)
+            put(lathe([(.0525, .0036), (0, .0076)], 40), dark, FABRIC)
+    # Roof lining: two seams running back from the screen
+    for x in (-.2, .2):
+        for e in (0, .006): seam(cabin, [(x + e, .9, z) for z in np.arange(-.34, .3, .025)], (0, 1, 0), (.34, .33, .32))
+
+    # Console: selector pad, start button and the switches under the screen
+    top = lambda x, z: (cast(cabin, (x, .5, z), (0, -1, 0)) or [np.array([x, .3, z])])[0]
+    c = top(0, -.44); add(turn(box(.108, .012, .2, .005), c + [0, .003, 0]), silver, METAL); add(turn(box(.1, .012, .192, .004), c + [0, .0045, 0]), dark, GLOSS)
+    for k, t in enumerate("RND"): add.photo(plate(.024, .024, c + [-.03 + k * .03, .0112, .055], x=-np.pi / 2), sign(t, 96, 96, bg=(24, 25, 27)), GLOSS)
+    add(turn(lathe([(.024, 0), (.024, .007), (.0215, .009), (.0205, .006), (0, .006)], 48), c + [0, .0105, -.03], -np.pi / 2), silver, METAL)
+    add(turn(lathe([(.02, .0066), (.0, .0075)], 40), c + [0, .0105, -.03], -np.pi / 2), (.5, .05, .03), GLOSS)
+    add.photo(plate(.026, .013, c + [0, .0186, -.03], x=-np.pi / 2), sign("START", 128, 64, bg=(128, 14, 9), size=.4), GLOSS)
+
+    # Steering wheel: thread round the rim, badge, and the two touch pads on the spokes
+    w = dict(wheel=True)
+    a = np.linspace(0, 2 * np.pi, 121)
+    for lo, hi in ((.42, 2.72), (3.62, 4.42), (5.0, 5.82)):
+        last = None
+        for b in np.arange(lo, hi, .05):
+            d = np.array([np.cos(b), np.sin(b), 0]); hit = cast(helm, d * .148 + [0, 0, .004], d)
+            if hit and np.linalg.norm(hit[0][:2]) < .186:
+                n = hit[1]
+                if last is not None: add(stitches([last, hit[0]], n, gap=.0056), thread, PLASTIC, **w)
+                last = hit[0]
+            else: last = None
+    z = (cast(helm, (.002, .001, .2), (0, 0, -1)) or [[0, 0, .02]])[0][2]
+    def badge(d, W, H):
+        d.polygon([(W * .2, H * .1), (W * .8, H * .1), (W * .8, H * .52), (W * .5, H * .93), (W * .2, H * .52)], fill=(212, 168, 74))
+        q = [(W * .25, H * .15), (W * .75, H * .15), (W * .75, H * .5), (W * .5, H * .85), (W * .25, H * .5)]; d.polygon(q, fill=(188, 38, 22))
+        for k in range(4):
+            x = W * (.31 + k * .125)
+            if k % 2 == 0: d.polygon([(x - W * .06, H * .32), (x, H * .17), (x + W * .065, H * .32), (x, H * .47)], fill=(236, 184, 52))
+        d.polygon([(W * .435, H * .6), (W * .5, H * .45), (W * .565, H * .6), (W * .5, H * .76)], fill=(236, 184, 52))
+    add(turn(lathe([(.031, -.004), (.031, .002), (.029, .0035), (.0275, .001), (0, .001)], 56), (0, 0, z + .001)), silver, METAL, **w)
+    add(turn(lathe([(.027, .0016), (0, .0016)], 48), (0, 0, z + .001)), dark, GLOSS, **w)
+    add.photo(plate(.037, .037, (0, 0, z + .0032)), sign("", 256, 256, bg=(9, 9, 10), draw=badge), GLOSS, **w)
+    for s, rows in ((-1, ("TEL", "VOL", "MODE")), (1, ("ABS", "ESP", "LAUNCH"))):
+        hit = cast(helm, (s * .108, .012, .2), (0, 0, -1))
+        if not hit: continue
+        p, n = hit; tilt = dict(x=-np.arctan2(n[1], n[2]), y=np.arctan2(n[0], n[2]))
+        def pad(d, W, H, rows=rows):
+            from PIL import ImageFont as F
+            f = next((F.truetype(x, int(H * .23)) for x in FONT if __import__("os").path.exists(x)), None)
+            for k, t in enumerate(rows):
+                y = H * (.2 + k * .3); d.text((W * .1, y), t, fill=(232, 233, 235), font=f, anchor="lm"); d.rounded_rectangle([W * .68, y - H * .07, W * .92, y + H * .07], H * .07, fill=(226, 120, 36) if k == 0 else (70, 74, 82))
+        add(turn(box(.05, .032, .006, .003), p + n * .001, **tilt), silver, METAL, **w)
+        add.photo(plate(.046, .028, p + n * .0045, **tilt), sign("", 256, 156, bg=(10, 12, 15), draw=pad), GLOSS, **w)

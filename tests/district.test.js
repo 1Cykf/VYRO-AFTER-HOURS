@@ -338,6 +338,25 @@ test("a car drives through the torii tunnel and back without touching anything",
   `);
 });
 
+test("a car keeps its heading and its way through a joint on a bend",()=>{
+  runGame(`
+    import {offset as bridgeOffset} from "./branches.js?v=12";
+    for(const stretch of [.9,1,1.2]){
+      setValley(0);selectDriftRoad(false);
+      const cut=gates[0],was=cut.stretch;cut.stretch=stretch;
+      const car=new PR(()=>{});car.trafficEnabled=false;car.reset(900);
+      Object.assign(car,{run:{gates:true},started:true,d:cut.leave+.5});
+      car.l=bridgeOffset(car.d,cut);
+      const slope=torii.slope/stretch,yaw=car.yaw=Math.atan(slope),view=car.camYaw=yaw;
+      assert.equal(passTorii(car),1,"stretch "+stretch);
+      assert.ok(Math.abs(car.yaw)<1e-9&&Math.abs(car.camYaw)<1e-9,"points along the new road");
+      const gone=.5*stretch*Math.hypot(1,slope);
+      assert.ok(Math.abs(car.d-torii.arrive-gone)<.02,car.d+" "+gone);
+      cut.stretch=was;setValley(0);selectDriftRoad(false);
+    }
+  `);
+});
+
 test("Sakura Pass has bends of its own, leaves the pass as it was",()=>{
   runGame(`
     const original=roadTables.map(row=>row.slice());

@@ -5,7 +5,8 @@ build-zip-cockpits.py picks the wheel out of a car by the names of its parts, so
 hub plates, buttons, paddles and badges could stay behind on the dashboard. This
 moves every part that sits on the wheel to the wheel, sets the tilt and centre
 where the first fit was off, and stores the rim at the size it was modelled.
-Cars listed in cabin_trim.py also get real materials in place of flat grey, and all get clear glass to the edge of every window.
+Cars listed in cabin_trim.py also get real materials in place of flat grey, and all get clear glass to the edge of every window
+and the live map on their own centre screen.
 It starts from the cockpits in this repository's history (after fit-mirrors.py),
 so it can be run again at any time:  python3 tools/fit-wheels.py [car ...]
 
@@ -35,6 +36,7 @@ V = np.dtype([("p", "<i2", 3), ("n", "i1", 3), ("m", "u1"), ("uv", "<i2", 2), ("
 # reach: how far from the centre parts may lie, when the first fit missed some rim.
 # mark: fill the gap at 12 o'clock with red leather (radius, thickness, half width).
 # cut: hub and column are one piece; split it this far behind the rim.
+# centre: slide the seat, wheel and dash this far right, to the middle of the car.
 # stay, drop: a point on a part that belongs to the car, or is a torn duplicate.
 CARS = {
     "charger-f9": {}, "delorean-bttf": {}, "supra-bomex": {}, "skyline-r33-lm": {},
@@ -42,7 +44,7 @@ CARS = {
     "mazda-rx7-tcp": {}, "ktm-xbow-gtx": {},
     "amg-g63": {"cut": -.115, "drop": [(0, .165)], "mark": (.165, .0165, .0045)},
     "ford-bronco": {}, "apollo-evo": {}, "bentley-batur": {}, "trans-am": {},
-    "aston-valour": {"phi": -.25, "reach": .235}, "peugeot-9x8": {}, "land-cruiser-300": {},
+    "aston-valour": {"phi": -.25, "reach": .235}, "peugeot-9x8": {"centre": .1531}, "land-cruiser-300": {},
     "aston-valiant": {"phi": -.255, "reach": .225}, "pagani-huayra-r-evo": {"move": (-.0095, 0)},
     "chevelle-recoil": {}, "rolls-royce-ghost": {"phi": -.245},
 }
@@ -121,6 +123,10 @@ def main(names):
             sheet = Image.open(io.BytesIO(subprocess.check_output(["git", "-C", ROOT, "show", f"{REV}:{path}"]))).convert("RGB")
             cabin, wheel, sheet = cabin_trim.dress(name, cabin, wheel, grip, sheet)
             Image.fromarray(sheet).save(os.path.join(ROOT, path), quality=94, method=6)
+        if name in cabin_trim.SCREENS: cabin = cabin_trim.seat_map(name, *cabin)
+        by = CARS[name].get("centre")
+        if by:
+            cabin = cabin_trim.centre(*cabin, by); head = (head[0] + by, *head[1:])
         out = raw[:4] + struct.pack("<4f", *head)
         for v, T in (cabin, wheel, glass): out += struct.pack("<2I", len(v), T.size) + v.tobytes() + T.astype("<u4").tobytes()
         with open(os.path.join(ROOT, f"models/{name}-cockpit.bin"), "wb") as f: f.write(gzip.compress(out, 9, mtime=0))

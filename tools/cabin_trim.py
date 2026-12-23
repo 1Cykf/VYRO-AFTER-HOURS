@@ -2,7 +2,11 @@
 
 Each rule recolours the triangles of one printed colour inside a box of the
 cabin and gives them the right finish. Used by fit-wheels.py."""
+import os
+
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 HIDE, PLASTIC, GLOSS, METAL, CLOTH = 90, 91, 92, 93, 94
 MAP = 21
@@ -18,7 +22,17 @@ def box(x=ANY, y=ANY, z=ANY, wide=False):
     return test
 
 
-# (printed colour, how close, where, new colour, new finish); later rules win.
+def console(P, T):
+    """Whole parts that belong to the columns either side of the centre stack."""
+    w = np.unique(np.round(P * 4000).astype(int), axis=0, return_inverse=True)[1].reshape(-1)[T]
+    g = coo_matrix((np.ones(2 * len(w)), (np.r_[w[:, 0], w[:, 1]], np.r_[w[:, 1], w[:, 2]])), (w.max() + 1,) * 2)
+    k = connected_components(g, False)[1][w[:, 0]]; q = P[T]; n = k.max() + 1; lo, hi = np.full((n, 3), 9.), np.full((n, 3), -9.)
+    for a in range(3): np.minimum.at(lo[:, a], k, q[..., a].min(1)); np.maximum.at(hi[:, a], k, q[..., a].max(1))
+    ok = (lo[:, 0] > -.235) & (hi[:, 0] < .235) & (lo[:, 1] > .72) & (hi[:, 1] < 1.27) & (hi[:, 2] < .45) & (np.abs(lo + hi)[:, 0] > .28)
+    return ok[k]
+
+
+# (printed colour, how close, where, new colour, new finish[, old finish]); later rules win.
 RED, BLACK = (178, 26, 22), (30, 30, 32)
 CARS = {
     "amg-g63": {
@@ -52,6 +66,34 @@ CARS = {
     },
 }
 RAY = (255, 46, 30)
+TAN = (126, 76, 48)
+CARS["land-cruiser-300"] = {
+    # Light grey leather becomes saddle tan in the picture itself, so its grain and
+    # perforation stay. The flat beige and the painted columns get their own colours.
+    "tint": ((178, 200), TAN),
+    "cabin": [
+        ((186, 160, 124), 16, box(), (150, 143, 133), CLOTH),
+        ((186, 160, 124), 16, box(y=(0, 1.12)), (34, 32, 31), CLOTH),
+        ((65, 57, 39), 14, box(), (38, 36, 35), PLASTIC, PLASTIC),
+        ((190, 190, 190), 12, console, (176, 178, 181), METAL),
+    ],
+    "wheel": [],
+}
+# Where the live map goes: the flat face of the car's own centre screen inside a box
+# (x, y, z), cut to `clip` (x, y) where the face is larger than the display. None: the car
+# has no such screen, and the slab the converter had hung over its dash just goes.
+SCREENS = {
+    "aston-valour": {"at": ((-.12, .12), (.84, .99), (-.26, -.19))},
+    "aston-valiant": {"at": ((-.12, .12), (.86, 1.02), (-.27, -.19))},
+    "rolls-royce-ghost": {"at": ((-.15, .22), (.955, 1.06), (-.86, -.70)), "size": (.205, .080), "bezel": .005, "wipe": ((.25, .57), (.94, 1.09), (-.865, -.78))},
+    "bentley-continental-gt": {"at": ((-.14, .14), (.73, .95), (-.60, -.46)), "clip": ((-.108, .108), (.750, .884)), "bezel": .004, "level": True},
+    "challenger-hellcat": {"at": ((-.11, .11), (.76, .90), (-.52, -.41))},
+    "amg-g63": {"at": ((-.56, .15), (1.26, 1.40), (-.67, -.61)), "clip": ((-.150, .112), (1.272, 1.384))},
+    "ford-bronco": {"at": ((-.21, .21), (1.19, 1.44), (-.49, -.44)), "clip": ((-.134, .134), (1.200, 1.366))},
+    "land-cruiser-300": {"at": ((-.17, .17), (1.26, 1.41), (-.66, -.62)), "clip": ((-.158, .158), (1.284, 1.402))},
+    "bentley-batur": {"at": ((-.19, .17), (.82, .96), (-.56, -.47)), "clip": ((-.160, .160), (.832, .944))},
+    "apollo-evo": None, "skyline-r33-lm": None, "chevelle-recoil": None, "mazda-rx7-tcp": None, "supra-bomex": None,
+}
 
 
 def colours(v, T, sheet):
@@ -72,8 +114,10 @@ def swatches(sheet, wanted):
 def paint(v, T, P, sheet, rules, at):
     """Give whole triangles a swatch. Corners are split where the trim changes."""
     c = colours(v, T, sheet); mid = P[T].mean(1); m = v["m"][T[:, 0]]; q = v[T]; tally = []
-    for want, near, where, new, finish in rules:
-        s = (np.abs(c - want).max(1) <= near) & (m >= HIDE) & (m <= CLOTH) & where(mid); tally.append(int(s.sum()))
+    for want, near, where, new, finish, *was in rules:
+        s = (np.abs(c - want).max(1) <= near) & (m >= HIDE) & (m <= CLOTH) & (where(P, T) if where is console else where(mid))
+        if was: s &= m == was[0]
+        tally.append(int(s.sum()))
         q["uv"][s] = at[new]; q["m"][s] = finish
     u, i = np.unique(q.reshape(-1).view(np.dtype((np.void, v.dtype.itemsize))), return_inverse=True)
     return u.view(v.dtype), i.reshape(-1, 3), tally
@@ -113,11 +157,76 @@ def screen(v, T, P, where):
     return np.concatenate([v, g]), np.r_[T, len(v) + np.array([[0, 1, 2], [0, 2, 3]])]
 
 
+def seat_map(name, v, T):
+    """Move the live map from the converter's tilted slab on to the car's own screen."""
+    P = v["p"] / 12000.; m = v["m"][T[:, 0]]; q = P[T]; slab = q[m == MAP].reshape(-1, 3)
+    if len(slab):
+        lo, hi = slab.min(0) - .025, slab.max(0) + .025
+        T = T[~((m == MAP) | (m == 5) & ((q > lo) & (q < hi)).all((1, 2)))]
+    spec = SCREENS[name]
+    if not spec: return v, T
+    if "wipe" in spec:  # white scraps of the printed gauges, behind and under the live ones
+        from PIL import Image
+        sheet = np.asarray(Image.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", f"{name}-cockpit.webp")).convert("RGB"))
+        T = T[~(box(*spec["wipe"])(P[T].mean(1)) & (v["m"][T[:, 0]] == PLASTIC) & (np.max([colours(v, T[:, [i] * 3], sheet).min(1) for i in range(3)] + [colours(v, T, sheet).min(1)], 0) > 120))]
+    q = P[T]; mid = q.mean(1); n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); area = np.linalg.norm(n, axis=1)
+    s = box(*spec["at"])(mid) & (area > 1e-9) & (np.abs(n[:, 2]) > .6 * area); f = np.where(s)[0]; k = f[area[f].argmax()]
+    d = n[k] / area[k]; d *= np.sign(d[2])
+    par = f[(np.abs((n[f] / area[f][:, None]) @ d) > .99) & (area[f] > .15 * area[k])]; k = par[(mid[par] @ d).argmax()]  # the glass, not what lies behind it
+    if spec.get("level"): d[0] = 0; d /= np.linalg.norm(d)
+    r = np.cross([0, 1, 0], d); r /= np.linalg.norm(r); u = np.cross(d, r)
+    face = f[(np.abs((n[f] / area[f][:, None]) @ d) > .99) & (np.abs((mid[f] - mid[k]) @ d) < .006)]; p = q[face].reshape(-1, 3)
+    lo, hi = np.maximum(p.min(0), [a for a, _ in spec["at"]]), np.minimum(p.max(0), [b for _, b in spec["at"]])
+    (x0, x1), (y0, y1) = spec.get("clip", ((lo[0] + .004, hi[0] - .004), (lo[1] + .004, hi[1] - .004)))
+    if "size" in spec:
+        cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, *spec["size"]; x0, x1, y0, y1 = cx - w / 2 * r[0], cx + w / 2 * r[0], cy - h / 2 * u[1], cy + h / 2 * u[1]
+    o = np.array([(x0 + x1) / 2, (y0 + y1) / 2, 0.]); o[2] = mid[k][2] - ((o - mid[k])[:2] @ d[:2]) / d[2]
+    w, h = (x1 - x0) / r[0], (y1 - y0) / u[1]
+    near = np.abs((p - o) @ d).max() if len(p) else 0; out = o + d * (near + .0012)
+    def pane(w, h, lift, m):
+        g = np.zeros(4, v.dtype); g["p"] = np.round(np.array([out + d * lift + r * a * w / 2 + u * b * h / 2 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]) * 12000)
+        g["n"] = np.round(d * 127); g["m"] = m; g["o"] = 255; g["uv"] = np.array([(0, 0), (1, 0), (1, 1), (0, 1)]) * (8192 if m == MAP else 0); return g
+    two = np.array([[0, 1, 2], [0, 2, 3]]); e = spec.get("bezel", 0)
+    if e: T = np.r_[T, len(v) + two]; v = np.concatenate([v, pane(w + 2 * e, h + 2 * e, 0, 5)])
+    print(f"  map {w:.3f} x {h:.3f}, shape {w / h:.2f}, facing {d.round(2)}")
+    return np.concatenate([v, pane(w, h, .0008 if e else 0, MAP)]), np.r_[T, len(v) + two]
+
+
+def tint(sheet, light, colour):
+    """Dye the plain light grey tiles; small print and shaded metal keep their colour."""
+    from scipy.ndimage import binary_closing, binary_dilation, binary_opening
+    f = sheet.astype(float); s = (f.mean(2) > light[0]) & (f.mean(2) < light[1]) & (np.ptp(f, 2) < 9)
+    s = binary_opening(binary_closing(np.pad(s, 9, mode="edge"), np.ones((7, 7))), np.ones((15, 15)))[9:-9, 9:-9]
+    s = binary_dilation(s, np.ones((3, 3))) & (f.mean(2) > 60)
+    f[s] = f[s] / np.mean(light) * colour; return np.clip(f, 0, 255).astype(np.uint8)
+
+
+def centre(v, T, by):
+    """Move a seat, wheel and dash that sit to the left to the middle of the tub.
+
+    The parts between the tub's walls below the driver's eyes go right by `by`; the walls,
+    pillars, roof and mirror stay. The bolster on the right is copied to fill the gap
+    that opens on the left. Every triangle has corners of its own, so none is stretched
+    between a part that moves and one that does not."""
+    q = v["p"][T] / 12000.; lo, hi = q.min(1), q.max(1)
+    s = (lo[:, 0] > -.362) & (hi[:, 0] < .42) & (hi[:, 1] < .815) & (lo[:, 2] > -1.1) & (hi[:, 2] < .75)
+    s &= ~((q[..., 0].mean(1) < -.325) & (lo[:, 2] > -.25))  # the left bolster stays
+    old = T[s]; new = v[old].reshape(-1); x = q[s].reshape(-1, 3)[:, 0]
+    x = x + by * np.interp(x, [-.355, -.30, .20, .40], [0, 1, 1, 0]); new["p"][:, 0] = np.round(x * 12000)
+    pad = s & (lo[:, 0] > -.004) & (hi[:, 0] < .19) & (lo[:, 2] > -.20) & (hi[:, 1] < .80)
+    twin = new.reshape(-1, 3)[pad[s]][:, ::-1].reshape(-1).copy(); twin["p"][:, 0] *= -1; twin["n"][:, 0] *= -1
+    k = len(v); n = len(new); print("  moved", s.sum(), "copied", pad.sum())
+    T = np.r_[T[~s], k + np.arange(n).reshape(-1, 3), k + n + np.arange(len(twin)).reshape(-1, 3)]; v = np.concatenate([v, new, twin])
+    used, T = np.unique(T, return_inverse=True); return v[used], T.reshape(-1, 3)
+
+
 def dress(name, cabin, wheel, wheel_scale, sheet):
     spec = CARS[name]; sheet = np.array(sheet)
+    plain = sheet.copy()
+    if "tint" in spec: sheet = tint(sheet, *spec["tint"])
     at = swatches(sheet, sorted({r[3] for r in spec["cabin"] + spec["wheel"]} | {RAY})); out = []
     for (v, T), rules, k in ((cabin, spec["cabin"], 1.), (wheel, spec["wheel"], wheel_scale)):
-        v, T, tally = paint(v, T, v["p"] / 12000. * k, sheet, rules, at); print("  ", tally); out.append([v, T])
+        v, T, tally = paint(v, T, v["p"] / 12000. * k, plain, rules, at); print("  ", tally); out.append([v, T])
     v, T = out[0]; P = v["p"] / 12000.
     if spec.get("glow"):
         metal = (v["m"][T[:, 0]] == METAL) & (np.abs(v["uv"][T[:, 0]] - at[(205, 207, 210)]).max(1) < 9); mid = P[T].mean(1)
