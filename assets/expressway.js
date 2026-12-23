@@ -26,6 +26,34 @@ function lane(t,station){
   const space=Math.max(0,Math.min(3.9,width(station)-4.7));
   return t.flow*(1.95+space);
 }
+// Flash, then sound the horn at a player who holds up the lane, and warn with
+// hazard lights when stopping short.
+function highwayManners(car,cars){
+  const dt=Math.min(.25,Math.max(0,car.time-(car.mannersTime??car.time)));
+  car.mannersTime=car.time;
+  for(const t of cars){
+    t.flashT=Math.max(0,(t.flashT||0)-dt);
+    t.flashCool=(t.flashCool||0)-dt;t.honkCool=(t.honkCool||0)-dt;
+    t.hazard=!!t.wrecked;
+    if(t.wrecked){t.signal=0;continue}
+    let gap=Infinity,pace=0,player=false,still=false;
+    const see=(d,l,speed,own,stopped)=>{
+      const ahead=d-t.d;
+      if(ahead>0&&ahead<gap&&ahead<110&&Math.abs(l-t.l)<2.4){gap=ahead;pace=speed;player=own;still=stopped}
+    };
+    see(car.d,car.l,Math.max(0,car.vel),true,car.vel<2.2);
+    for(const o of cars)if(o!==t)see(o.d,o.l,o.speed,false,o.wrecked||o.speed<2.2);
+    const closing=t.speed-pace;
+    if(player&&gap<16+t.speed*1.1&&t.desired>pace+4){
+      t.held=(t.held||0)+dt;
+      if(t.held>.8&&t.flashCool<=0){t.flashT=1.3;t.flashCool=6}
+      if(t.held>2.4&&gap<34&&t.honkCool<=0){t.honk=true;t.honkCool=7}
+    }else t.held=0;
+    // A hard stop on a fast road: warn the traffic behind.
+    if(closing>9&&gap<closing*2.6||t.speed<4&&gap<30)t.hazard=true;
+    if(t.hazard)t.signal=0;
+  }
+}
 export function highwayTraffic(car,spawn){
   const cars=car.traffic,rand=car.trafficRandom;
   for(let j=cars.length-1;j>=0;j--){
@@ -52,7 +80,7 @@ export function highwayTraffic(car,spawn){
       cars.push(t);
     }
     while(front<Math.min(length,car.d+690) && cars.length<52){
-      front+=flow<0?54+rand()*32:21+rand()*14;
+      front+=flow<0?42+rand()*28:19+rand()*13;
       outer=flow<0||!outer;
       add(front,outer);
     }
@@ -68,7 +96,8 @@ export function highwayTraffic(car,spawn){
     const clear=(gap,speed)=>gap>0?gap>16+Math.max(0,t.speed-speed)*3:
       -gap>17+Math.max(0,speed-t.speed)*3;
     if(Math.abs(car.l-destination)<3 && !clear(car.d-t.d,car.vel))continue;
-    let blocked=false,room=true;
+    const toPlayer=car.d-t.d;
+    let blocked=toPlayer>0&&toPlayer<75&&Math.abs(car.l-t.l)<2.4&&car.vel<t.desired-3,room=true;
     for(const other of cars){
       if(other===t || other.flow<0)continue;
       const gap=other.d-t.d;
@@ -89,6 +118,7 @@ export function highwayTraffic(car,spawn){
       t.signalUntil=car.time+.75+rand()*.55;
     }
   }
+  highwayManners(car,cars);
   for(const t of cars){
     if(t.signal && t.laneIntent==null && car.time>t.signalUntil){
       t.signal=0;t.signalUntil=0;
@@ -152,7 +182,7 @@ export function expressway(T,game,shown=true){
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(P-cameraPosition),1.);
       }`,
     fragmentShader:T.light+T.air+T.roadRainRings+`
-      uniform sampler2D citySigns,chip,slate,mirrorMap,treeline,weather;
+      uniform sampler2D citySigns,chip,slate,mirrorMap,weather;
       uniform mat4 mirrorVP;
       uniform float damp,rain,lampsOn,brakePower,cityNight;
       uniform vec4 cars[6];
@@ -185,21 +215,15 @@ export function expressway(T,game,shown=true){
         float daylight=max(0.,dot(N,sun));
         float dist=length(relativePoint);
         float sh=1.;
-        if(dist<130.)sh=mix(surfaceLight(P,N),1.,smoothstep(55.,125.,dist));
+        // Lift the wide, flat deck clear of its own shadow under the low sun.
+        float lift=tag<.5?.17:.035;
+        if(dist<130.)sh=mix(surfaceLight(P+(N+sun)*lift,N),1.,smoothstep(55.,125.,dist));
         vec3 lit=ambientLight(N,P)+keyLight*daylight*sh;
         float lampOn=smoothstep(.42,.92,dusk);
         float station=mod(d+10.,40.)-20.;
         float poolDistance=abs(station);
         vec3 warm=vec3(1.,.856,.659);
-        if(tag>8.5){
-          vec4 tree=texture2D(treeline,st,-.3);
-          if(tree.a<.41)discard;
-          float plant=hash21(floor(P.xz*.05));
-          base=tree.rgb*mix(vec3(.47,.58,.36),vec3(.6,.6,.33),plant);
-          base*=.42+.58*smoothstep(-9.,4.,P.y);
-          float through=pow(sat(dot(ray,sun)),4.);
-          lit=bounce*.73+keyLight*sh*(.36+.34*daylight+.5*through);
-        }else if(tag>5.5){
+        if(tag>5.5){
           if(tag<6.5){
             float spec=pow(sat(dot(reflect(ray,N),normalize(vec3(-sign(x)*.48,.72,station*.11)))),16.);
             lit+=warm*lampOn*exp(-poolDistance*.102)*(.64+spec);
@@ -234,33 +258,26 @@ export function expressway(T,game,shown=true){
           float line=max(stripe(x,.09),stripe(ax-3.9,.09)*smoothstep(5.3,8.35,edge))*dash;
           float joint=stripe(mod(d,100.)-50.,.035);
           float paving=texture2D(chip,vec2(x*.026,d*.008)).b;
-          base=vec3(.262,.264,.262)*(.39+.36*fine+.28*grain+.18*stone.r+.15*tracks+.21*paving+.26*grit+.14*worn-.28*joint);
-          // Let aggregate resolve nearby and fade before it shimmers at speed.
+          // The same asphalt mix as the mountain roads, seen in the same light.
+          vec4 rock=texture2D(chip,P.xz*.359);
+          vec4 coarse=texture2D(chip,P.xz*vec2(.129,.166)+.418);
+          vec4 top=texture2D(weather,P.xz*vec2(.087,.071));
+          vec4 shape=texture2D(fields,P.xz*vec2(.044,.018));
+          float near=1.-smoothstep(35.,95.,dist);
+          float speck=(rock.b-.5)*.8+(coarse.b-.5)*.58;
+          float large=(top.r-.5)*.55+(shape.z-.5)*.45;
+          float gritMask=smoothstep(.26,.76,rock.r*.62+coarse.g*.38);
+          float resurface=smoothstep(.51,.57,shape.z*.7+top.r*.3);
+          float wheel=(1.-smoothstep(.09,.48,abs(abs(abs(mod(x,3.9)-1.95)+.18*(shape.x-.5))-.71)+.13*large));
+          float fw=max(.002,fwidth(x));
+          float tarSeam=(1.-smoothstep(.009,.024+fw,abs(abs(mod(x,3.9)-1.95)-1.84-.057*large-.018*speck)))*near*(1.-smoothstep(.035,.33,fw));
+          tarSeam*=smoothstep(.37,.57,top.g);
+          base=vec3(.237,.246,.263)+large*.104+speck*.185+(gritMask-.5)*.054*near;
+          base*=1.-.085*resurface-.33*tarSeam-.155*wheel-.28*joint;
+          base-=top.a*.086;
+          lit+=keyLight*((.32+.41*daylight)*sh*sh-daylight*sh);
           float detail=(1.-smoothstep(9.,48.,dist))*(1.-.54*damp);
-          float aggregate=clamp(.62*(fine-.5)+.47*(grit-.5)+.32*(stone.g-.5),-.28,.28);
-          float rubber=(1.-tracks)*(.045+.065*worn);
-          base*=1.+detail*aggregate-rubber+.09*(paving-.5);
-          base+=vec3(.014,.012,.009)*detail*smoothstep(.66,.88,grit+.21*(fine-.5));
-          base*=(1.-.3*cityNight)*(1.-.17*stripe(lane-1.87,.032));
-          float tar=stripe(x-1.74+stone.g*.13+.08*sin(d*.47),.012)*smoothstep(.45,.77,paving);
-          base*=1.-.44*tar;
-          // Lanes were resurfaced at different times, in long rectangular strips.
-          float laneId=floor((x+7.8)/3.9);
-          float strip=floor(d/67.+hash21(vec2(laneId,5.))*3.);
-          float age=hash21(vec2(laneId,strip));
-          base*=mix(1.,.82+.32*age,.62);
-          float seam=stripe(abs(mod(x,3.9)-1.95)-1.95,.02);
-          base*=1.-.3*seam;
-          float patchCell=floor(d/23.),patchSeed=hash21(vec2(laneId,patchCell+31.));
-          if(patchSeed>.93){
-            vec2 q=abs(vec2(mod(x,3.9)-1.95,mod(d,23.)-11.5))-vec2(.6+.6*fract(patchSeed*37.),1.2+3.*fract(patchSeed*91.));
-            float e=max(q.x,q.y);
-            base*=1.-.15*(1.-smoothstep(-.02,.02,e))-.22*(1.-smoothstep(.0,.045,abs(e)));
-          }
-          // Oil dropped down the middle of each lane, and fine sealed cracks.
-          base*=1.-.17*exp(-pow((lane)*2.3,2.))*smoothstep(.25,.75,scuff);
-          float web=abs(texture2D(fields,P.xz*vec2(.061,.047)).r-.5)*18.;
-          base*=1.-.3*detail*(1.-smoothstep(.0,.16,web))*smoothstep(.5,.72,paving);
+          base*=1.-.3*cityNight;
           float border=edge-ax;
           float hatch=step(4.25,ax)*step(ax,edge-.66)*step(edge,8.45)*stripe(mod(d-ax*2.,5.)-2.5,.36);
           base=mix(base,vec3(.8,.81,.764)*(.74+grit*.35),max(line,hatch*.76));
@@ -268,7 +285,7 @@ export function expressway(T,game,shown=true){
           float flecks=1.-smoothstep(.18,.42,fine*.6+grit*.4);
           base*=1.-.23*detail*flecks*max(line,stripe(border-.62,.11));
           if(abs(d-${length})<1.2)base=mix(vec3(.04),vec3(.94),mod(floor(x/.6)+floor(d/.6),2.));
-          base*=smoothstep(-.68,1.27,border)*(.78+.4*fine);
+          base*=smoothstep(-.68,1.27,border);
           // Drainage follows the road crown. Tyres clear the film first after rain.
           float shoulder=1.-smoothstep(.45,1.9,border);
           float film=damp*(1.-(1.-rain)*(.31*(1.-tracks)+.08));
@@ -508,16 +525,15 @@ export function expressway(T,game,shown=true){
   function light(d,sky){
     const u=game.u,night=sky?.night??0;
     if(sky){
-      // A shallow arc behind the driver lights the faces of the city that are in view.
+      // The low sun of the mountain roads, crossing slowly over the road ahead.
       const phase=(sky.hour-6)*Math.PI/12;
-      const elevation=Math.max(-.26,.94*Math.sin(phase)+.065);
-      const azimuth=.6*Math.cos(phase)-.14;
-      u.sun.value.set(Math.sin(azimuth)*Math.cos(elevation),Math.sin(elevation),Math.cos(azimuth)*Math.cos(elevation));
-      const clear=sky.day*(1-u.rainCloud.value);
-      u.keyLight.value.lerp({x:1.13,y:1.02,z:.86},clear*.9);
-      u.bounce.value.lerp({x:.395,y:.44,z:.505},clear);
+      const elevation=Math.max(-.26,.4*Math.sin(phase)+.04);
+      const azimuth=.24*Math.cos(phase)-.03;
+      u.sun.value.set(Math.sin(azimuth)*Math.cos(elevation),Math.sin(elevation),-Math.cos(azimuth)*Math.cos(elevation));
     }
-    u.forest.value=0;
+    u.forest.value=.5*(1-u.rainCloud.value)*(1-night);
+    // Warm air over the city, as in the valley.
+    if(sky)u.mist.value.lerp({x:.87,y:.77,z:.635},.62*sky.day*(1-u.rainCloud.value));
     if(night>0){
       u.mist.value.lerp({x:.056,y:.074,z:.121},night);
       u.keyLight.value.multiplyScalar(1-.91*night);
@@ -654,9 +670,12 @@ export function expressway(T,game,shown=true){
       // Trees on the embankment and in the gaps between parcels.
       if(!bay&&zone!==4){
         for(let j=0;j<14;j++){
-          const h=15+4*Math.sin(j*13.1+id*7.6+s);
+          const h=18.5+4*Math.sin(j*13.1+id*7.6+s);
           if(span&&Math.abs(j-7)<2)continue;
-          trees.push([s*(15.9+1.1*Math.sin(j*2.3)),start+9+j*14,h,(j+Math.abs(id))%12]);
+          // Mixed stands of maple, oak, birch and fir, as on the mountain roads.
+          const pick=random();
+          trees.push([s*(20+2.2*Math.sin(j*2.3+id)),start+9+j*14+3*(random()-.5),h,
+            pick<.34?1:pick<.6?0:pick<.85?2:pick<.95?3:4,random(),.82+.24*random()]);
         }
       }
       // Keep a clear street between parcels. Detail the nearest elevations
@@ -800,24 +819,58 @@ export function expressway(T,game,shown=true){
     g.setIndex(indices);
     const mesh=new Mesh(g,mat);mesh.name="Bay Expressway "+id;
     mesh.add(lampHalos(bulbs));
-    if(trees.length){
-      // Alpha cutouts stay out of the solid shadow-depth pass.
-      const startIndex=indices.length,first=pos.length/3;
-      for(const [x,d,h,k] of trees){
-        const u=k%4*.25,v=.8-.2*Math.floor(k/4);
-        for(const angle of [.46,2.03]){
-          const a=Math.sin(angle)*h*.44,b=Math.cos(angle)*h*.44;
-          quad([x-a,-10,d-b],[x+a,-10,d+b],[x+a,h-10,d+b],[x-a,h-10,d-b],
-            [1,1,1,9],[u,v,u+.25,v,u+.25,v+.2,u,v+.2]);
-        }
-      }
-      const canopy=new Geometry();
-      for(const [name,values,n] of [["position",pos,3],["panel",uv,2],["finishData",data,4]])
-        canopy.setAttribute(name,new Attribute(new Float32Array(values.slice(first*n)),n));
-      canopy.setIndex(indices.slice(startIndex).map(i=>i-first));
-      const foliage=new Mesh(canopy,mat);foliage.layers.set(4);mesh.add(foliage);
-    }mesh.visible=shown;game.scene.add(mesh);blocks.set(id,mesh);
+    mesh.userData.trees=trees;
+    mesh.visible=shown;game.scene.add(mesh);blocks.set(id,mesh);
     return mesh;
+  }
+  // Plant the forest's own trees beside the highway. Each has a near model, a lighter
+  // one further off and a sprite in the distance, blended by the shared shader.
+  let grove=null,groveAt=NaN,groveBlocks="";
+  function plant(d){
+    const nature=game.nature;
+    if(!nature?.sets)return;
+    if(!grove){
+      const Instanced=nature.sets[0].constructor,Buffer=nature.sets[0].instanceMatrix.constructor;
+      grove=[0,1,2,3,4,18,19,20,21,22,17].map(index=>{
+        const source=nature.sets[index],size=index===17?420:64;
+        const m=new Instanced(source.geometry,source.material,size);
+        m.instanceColor=new Buffer(new Float32Array(size*3),3);
+        m.count=0;m.frustumCulled=false;m.layers.mask=source.layers.mask;m.renderOrder=source.renderOrder;
+        m.name="Expressway trees "+source.name;m.userData.source=index;
+        source.geometry.boundingBox||source.geometry.computeBoundingBox();
+        game.scene.add(m);return m;
+      });
+    }
+    const ids=[...blocks.keys()].join();
+    if(Math.abs(d-groveAt)<5&&ids===groveBlocks)return;
+    groveAt=d;groveBlocks=ids;
+    const view=nature.view,uniforms=nature.mat.uniforms;
+    uniforms.woodAnchor.value.set(0,-d);uniforms.woodScale.value=view.density;
+    uniforms.woodRange.value.set(view.limbs,view.crown*.59,view.crown,view.forest);
+    uniforms.woodRear.value=148;
+    for(const m of grove)m.count=0;
+    const put=(m,row,tint)=>{
+      if(m.count>=m.instanceMatrix.count)return;
+      m.instanceMatrix.array.set(row,m.count*16);
+      m.instanceColor.array.set(tint,m.count*3);m.count++;
+    };
+    for(const block of blocks.values())for(const [x,station,h,species,seed,shade] of block.userData.trees){
+      const along=station-d,range=Math.hypot(x,along);
+      if(along<-150)continue;
+      const box=nature.sets[species].geometry.boundingBox;
+      const sy=h/box.max.y,sx=sy*(species>2?1:1.08),turn=seed*6.283,c=Math.cos(turn)*sx,n=Math.sin(turn)*sx;
+      const phase=(seed*7.31%1-.5)*7,ground=-12.6,tint=[shade,shade*(.95+.08*seed),shade*.96];
+      const near=range<view.limbs+9;
+      const model=kind=>[c,0,n,phase,0,sy,0,kind,-n,0,c,0,x,ground,-station,1];
+      if(near)put(grove[species],model(2),tint);
+      if(range<view.crown+13)put(grove[5+species],model(near?1:0),tint);
+      const wide=(box.max.x-box.min.x)*sx*1.06;
+      put(grove[10],[wide,0,0,phase,0,h,0,species*4+Math.floor(seed*4)%4,0,0,wide*.05,0,x,ground,-station,station],tint);
+    }
+    for(const m of grove){
+      m.visible=m.count>0;
+      m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+    }
   }
   return {
     light,
@@ -831,8 +884,12 @@ export function expressway(T,game,shown=true){
       const i=Math.floor(d/size);
       for(const [k,m] of blocks)if(k<i-1||k>i+2){release(m);blocks.delete(k)}
       for(let k=i-1;k<=i+2;k++)if(!blocks.has(k))build(k);
+      plant(d);
     },
     dispose(){
+      // The tree models belong to the forest. Free only the copies' placement.
+      for(const m of grove??[]){m.removeFromParent();m.dispose()}
+      grove=null;
       for(const m of blocks.values())release(m);
       glow.dispose();
       mat.dispose();atlas.dispose();blocks.clear();

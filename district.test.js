@@ -441,8 +441,8 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
   `);
 });
 
-test("all forty vehicle meshes keep their wheels on the road at both detail levels",()=>{
-  for(const name of ["amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
+test("all fifty-two vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["hennessey-venom-f5","hennessey-exorcist","mustang-gt","mustang-gtd","bmw-m4-gt3","bmw-m4-competition","bugatti-bolide","pagani-zonda-revolucion","ford-gt-heritage","aston-db5","aston-valkyrie-spider","aston-valhalla","amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
     for(const suffix of ["","-lite"]){
       const file=readFileSync("models/"+name+suffix+".car");
       const scale=file.readUInt32LE()===827479124?10000:12000;
@@ -843,7 +843,10 @@ test("every per-car table covers the whole garage",()=>{
     assert.equal(rP(48000)[37].spacing.length,12);
     assert.equal(ei[38].name,"Koenigsegg Jesko Sadair's Spear");
     assert.equal(ei[42].name,"Lamborghini Veneno Roadster");
-    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12]]){
+    assert.equal(ei[43].name,"Bugatti Bolide Concept");
+    assert.equal(ei[48].name,"Aston Martin Valhalla");
+    assert.equal(ei[54].name,"BMW M4 Competition");
+    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12],[43,16],[44,12],[45,6],[46,6],[47,12],[48,8],[49,8],[50,8],[51,8],[52,8],[53,6],[54,6]]){
       const sound=rP(48000)[id];
       for(const list of [sound.spacing,sound.gain,sound.mountArm])assert.equal(list.length,cylinders,ei[id].name);
       if(sound.bank)assert.equal(sound.bank.length,cylinders,ei[id].name);
@@ -1037,6 +1040,36 @@ test("the route map can be opened inside every tunnel",()=>{
       setExpressway(city);
       for(const d of stations)EP({d},true,d);
     }
+    setExpressway(false);
+  `);
+});
+
+test("expressway drivers flash, sound the horn and go round a slow player",()=>{
+  runGame(`
+    setExpressway(true);
+    const car=new PR();car.reset(20000);car.wetness=0;car.started=true;
+    const follower=T0(car.trafficRandom,car.d-60,1);
+    Object.assign(follower,{flow:1,outer:false,l:1.95,targetLane:1.95,speed:26,desired:28,changeAfter:0,signalUntil:0,signal:0,laneIntent:null});
+    car.traffic=[follower];car.l=1.95;
+    let flashed=false,honked=false,signalled=false,round=false;
+    for(let i=0;i<60*14;i++){
+      car.vel=6;car.l=1.95;car.yaw=0;car.tick(CR,1/60);
+      flashed||=follower.flashT>0;honked||=!!follower.honk;signalled||=follower.signal!==0;
+      round||=follower.outer;
+    }
+    assert.ok(flashed,"flash");
+    assert.ok(signalled&&round,"goes round with an indicator");
+    assert.ok(!follower.wrecked&&!car.bodyWear);
+    // With no room to pass, the driver waits behind, flashes and then honks.
+    const stuck=new PR();stuck.reset(20000);stuck.started=true;
+    const waiting=T0(stuck.trafficRandom,stuck.d-60,1);
+    Object.assign(waiting,{flow:-1,outer:true,l:-5.85,targetLane:-5.85,speed:26,desired:35,changeAfter:0,signalUntil:0,signal:0,laneIntent:null});
+    stuck.traffic=[waiting];
+    for(let i=0;i<60*12;i++){stuck.vel=6;stuck.l=-5.85;stuck.yaw=0;stuck.tick(CR,1/60);honked||=!!waiting.honk}
+    assert.ok(honked,"horn");
+    assert.ok(!waiting.wrecked&&!stuck.bodyWear&&waiting.d<stuck.d);
+    waiting.wrecked=true;stuck.time+=1;for(let i=0;i<20;i++)stuck.tick(CR,1/60);
+    assert.equal(waiting.hazard,true);
     setExpressway(false);
   `);
 });

@@ -452,7 +452,8 @@ def build_side_trim(mb: MeshBuilder):
 def plan_outline(height, front, reach):
     """Outline of the body seen from above at one height, right end to left."""
     P = PROBE.s.P
-    near = (np.abs(P[:, 1] - height) < .030) & (P[:, 2] < -1.45 if front else P[:, 2] > 1.45) & (P[:, 0] > 0)
+    # The bumper stands clear of everything from the sill to the grille.
+    near = (P[:, 1] > height - .05) & (P[:, 1] < height + .15) & (P[:, 2] < -1.45 if front else P[:, 2] > 1.45) & (P[:, 0] > 0)
     P = P[near]
     c = -1.45 if front else 1.45
     a = np.arctan2(P[:, 0], np.abs(P[:, 2] - c))
@@ -461,6 +462,16 @@ def plan_outline(height, front, reach):
     rr = np.array([r[np.abs(a - b) < .05].max() if (np.abs(a - b) < .05).any() else np.nan for b in bins])
     ok = ~np.isnan(rr)
     rr = np.interp(bins, bins[ok], rr[ok])
+    # Pull tight like a strap: a pressed bumper never bends inwards.
+    pts = np.stack([rr * np.sin(bins), rr * np.cos(bins)], 1)
+    pts = np.concatenate([pts[:0:-1] * [-1, 1], pts])
+    keep = []
+    for q in pts:
+        while len(keep) > 1 and np.cross(keep[-1] - keep[-2], q - keep[-1]) >= 0: keep.pop()
+        keep.append(q)
+    keep = np.array(keep); ka = np.arctan2(keep[:, 0], keep[:, 1])
+    fine = np.concatenate([np.stack([np.linspace(a[k], b[k], 40) for k in (0, 1)], 1) for a, b in zip(keep[:-1], keep[1:])])
+    rr = np.interp(bins, np.arctan2(fine[:, 0], fine[:, 1]), np.hypot(fine[:, 0], fine[:, 1]))
     for _ in range(6):
         rr[1:-1] = (rr[:-2] + 2 * rr[1:-1] + rr[2:]) / 4
         rr[0] = rr[1]
@@ -469,7 +480,7 @@ def plan_outline(height, front, reach):
 
 
 def build_bumpers(mb: MeshBuilder):
-    for front, y, reach, ox in ((True, .318, 1.22, .40), (False, .392, 1.16, .47)):
+    for front, y, reach, ox in ((True, .312, 1.22, .40), (False, .392, 1.16, .47)):
         line = plan_outline(y, front, reach)
         t = np.gradient(line, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
         out = np.cross(t, [0, 1, 0]); out *= np.sign((out[len(out) // 2, 2])) * (-1 if front else 1)
@@ -771,7 +782,7 @@ def build_cockpit_files(outdir):
 
     # Under-dash woven footwell bulkhead + leather center transmission tunnel + slender shifter
     cabin.add_quad((-0.68, 0.25, -0.64), (0.68, 0.25, -0.64), (0.68, 0.615, -0.60), (-0.68, 0.615, -0.60),
-                   CK_FABRIC, uv_box=ATLAS_UV["carpet"])
+                   CK_FABRIC, uv_box=ATLAS_UV["leather_tan"])
     tun_z = np.linspace(-0.62, 0.45, 14)
     tun_u = np.linspace(-1.0, 1.0, 11)
     tun_g = np.zeros((len(tun_z), len(tun_u), 3), dtype=np.float64)
@@ -814,8 +825,13 @@ def build_cockpit_files(outdir):
         rim_m=34, spoke_m=CK_CHROME, hub_m=CK_CHROME,
         rim_uv=ATLAS_UV["ivory"], spoke_uv=ATLAS_UV["brushed_alu"],
         spoke_angles=(-6.0, 186.0), spoke_w=(0.028, 0.020),
-        wire_spokes=False, horn_ring=True, emblem_m=34,
+        wire_spokes=False, horn_ring=False, emblem_m=34,
     )
+    # Horn ring inside the reach of the driver's thumbs.
+    a = np.linspace(0, 2 * np.pi, 49)
+    wheel.add_tube(np.stack([.098 * np.cos(a), .098 * np.sin(a), 0 * a + .016], 1), .0034, CK_CHROME, segs=8)
+    for t in (np.radians(35), np.radians(145), np.radians(270)):
+        wheel.add_tube([(.028 * np.cos(t), .028 * np.sin(t), .018), (.098 * np.cos(t), .098 * np.sin(t), .016)], .0028, CK_CHROME, segs=8)
 
     c0 = WHEEL_CENTER
     out = struct.pack(">I", 0x434B5034) + struct.pack("<4f", *c0, WHEEL_PHI)

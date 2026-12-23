@@ -256,6 +256,20 @@ def defender(add):
     mirror(add, (.02, 1.615, -.735), yaw=.3, stem=.085)
 
 
+def db5(add, aspect=2.4):
+    """Live speedometer and rev counter in the two big chrome bezels. The
+    game draws both on one sheet, so each face is a disc cut from it."""
+    W = 384 * aspect; r = min(158, W * .2); at = max(r + 34, W / 2 - 390)
+    a = np.linspace(0, 2 * np.pi, 49); n = np.array([0, -.055, 1.]) / np.hypot(1, .055)
+    for cx, u in ((.2473, at / W), (.425, 1 - at / W)):
+        ring = np.stack([np.cos(a), np.sin(a), np.zeros(49)], 1)
+        p = np.array([cx, .8772, -.4862]) + .0455 * ring + np.outer(.0455 * ring[:, 1] * .055, [0, 0, 1])
+        c = np.broadcast_to([cx, .8772, -.4862], (48, 3))
+        uv = np.stack([u + np.cos(a) * r * 1.03 / W, 1 - 196 / 384 + np.sin(a) * r * 1.03 / 384], 1)
+        q = np.stack([c, p[:-1], p[1:]], 1)
+        add.live(q, np.broadcast_to(n, q.shape), np.stack([np.broadcast_to([u, 1 - 196 / 384], (48, 2)), uv[:-1], uv[1:]], 1), DIALS)
+
+
 def jesko(add):
     """The rear-view mirror that the source leaves out."""
     mirror(add, (-.0, .985, -.40), w=.2, h=.05, yaw=.3, pitch=.1, stem=.05)
