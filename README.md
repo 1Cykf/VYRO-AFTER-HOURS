@@ -70,6 +70,11 @@ Stop and press G or choose Exit car in the pause menu on the alpine road. Walk w
 
 A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car. In a private drive the other player's car has a racer too, whose hands follow their steering. The middle of the GT3 RS steering wheel is built in `assets/porsche-wheel.js`; its rim and paddles come from the car's scan. The Koenigsegg One:1's wheel, vents, instrument hood and centre stack are built in `assets/koenigsegg-cabin.js`.
 
+The cabins in `models/*-cockpit.bin` come from the cars' scans. After building one, run the tools that finish it, in this order:
+
+- Cars from zip files: `tools/fit-mirrors.py`, then `tools/fit-wheels.py`, which seats the steering wheel and the map screen and trims the G63, Trans Am and Land Cruiser with `tools/cabin_trim.py`.
+- Cars from GLB files: `tools/fit-glb-mirrors.py`, which makes both door mirrors live and turns the inside mirror to the driver.
+
 Inside the car you can look up to 45 degrees to each side. Outside, the camera still goes all the way round.
 
 The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press P or tap Repair after damage.

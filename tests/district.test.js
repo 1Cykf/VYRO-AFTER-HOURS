@@ -315,7 +315,7 @@ test("the highway tunnels have no signal either, from the turn to the far side",
 
 test("a car drives through the torii tunnel and back without touching anything",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=11";
+    import {offset as bridgeOffset} from "./branches.js?v=12";
     for(const speed of [14,24,34])for(const back of [false,true]){
       const seen=[],car=new PR((name,x)=>{
         if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
@@ -334,6 +334,25 @@ test("a car drives through the torii tunnel and back without touching anything",
       assert.deepEqual(seen,[way],speed+" "+back);
       assert.equal(valley.road,!back);
       setValley(0);selectDriftRoad(false);
+    }
+  `);
+});
+
+test("a car keeps its heading and its way through a joint on a bend",()=>{
+  runGame(`
+    import {offset as bridgeOffset} from "./branches.js?v=12";
+    for(const stretch of [.9,1,1.2]){
+      setValley(0);selectDriftRoad(false);
+      const cut=gates[0],was=cut.stretch;cut.stretch=stretch;
+      const car=new PR(()=>{});car.trafficEnabled=false;car.reset(900);
+      Object.assign(car,{run:{gates:true},started:true,d:cut.leave+.5});
+      car.l=bridgeOffset(car.d,cut);
+      const slope=torii.slope/stretch,yaw=car.yaw=Math.atan(slope),view=car.camYaw=yaw;
+      assert.equal(passTorii(car),1,"stretch "+stretch);
+      assert.ok(Math.abs(car.yaw)<1e-9&&Math.abs(car.camYaw)<1e-9,"points along the new road");
+      const gone=.5*stretch*Math.hypot(1,slope);
+      assert.ok(Math.abs(car.d-torii.arrive-gone)<.02,car.d+" "+gone);
+      cut.stretch=was;setValley(0);selectDriftRoad(false);
     }
   `);
 });
@@ -984,7 +1003,7 @@ test("the garage lists every drivable car and names its maker",()=>{
 
 test("the exit leads to the highway, back again, and round from its far end",()=>{
   runGame(`
-    import {offset as sideOffset} from "./branches.js?v=11";
+    import {offset as sideOffset} from "./branches.js?v=12";
     const exit=gates[1];
     function trip(start,speed,{back=false,city=false,l=back?-1.9:1.9},done,steps=3000){
       const seen=[],car=new PR((name,x)=>{if(["highway","arrived","finish","lap"].includes(name))seen.push([name,x]);if(name==="impact")seen.push(["impact",car.d])});

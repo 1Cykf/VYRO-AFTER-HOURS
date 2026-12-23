@@ -71,6 +71,7 @@ def jesko_trim(c, n, lo, hi):
     shell = size[:, 0] > 1.5
     out[shell] = "carbon"
     out[shell & ((c[:, 1] > .8) | (c[:, 2] < -.8) & (c[:, 1] > .6))] = "suede"
+    out[shell & (c[:, 1] > .8)] = "lining"
     out[shell & (c[:, 1] < .2)] = "carpet"
     out[(size[:, 0] > .6) & (hi[:, 1] < .56)] = "carpet"
     out[is_(0, .705, -.96, .06) & (size[:, 0] > 1.4)] = "suede"                    # dashboard top
@@ -81,7 +82,7 @@ def jesko_trim(c, n, lo, hi):
     out[seat & (n[:, 2] > .35)] = "carbon"                                          # the shell behind
     out[is_(.705, .615, -.3)] = "accent"                                            # door pads
     out[is_(.69, .585, -.615)] = "carbon"
-    out[(size[:, 1] < .13) & (lo[:, 1] > .5) & (hi[:, 1] < .64) & (hi[:, 2] < -.65) & (size[:, 0] > .1)] = "carbon"   # dash face
+    out[(size[:, 1] < .13) & (lo[:, 1] > .5) & (hi[:, 1] < .64) & (hi[:, 2] < -.65) & (size[:, 0] > .1)] = "accent"   # dash face
     out[(size[:, 1] < .045) & (lo[:, 1] > .6) & (hi[:, 2] < -.65)] = "metal"        # its bright line
     out[(size[:, 1] > .3) & (size[:, 0] < .07) & (hi[:, 2] < -.6)] = "metal"        # console rails
     out[is_(0, .5, -.66)] = "gloss"
@@ -145,7 +146,7 @@ CARS = {
         # three blank dials make way for the live display, the blank centre panel for the map
         "drop": lambda c, l: (np.abs(c[:, 0] + .349) < .13) & (np.abs(c[:, 1] - .733) < .068) & (c[:, 2] < -.638) & (c[:, 2] > -.735) & (c[:, 1] > .69) & (l >= 0) & (c[:, 2] < -.64),
         "screens": [(DIALS, (-.349, .735, -.665), (.23, .092, .21)), (MAP, (-.004, .505, -.6455), (.186, .17, .24)), (WING, (-1.007, .882, -.346), None)],
-        "rules": [(r"^cabin suede", FABRIC, (.075, .075, .08)), (r"^cabin carpet", FABRIC, (.045, .045, .05)), (r"^cabin carbon", CARBON),
+        "rules": [(r"^cabin suede", FABRIC, (.1, .1, .106)), (r"^cabin lining", FABRIC, (.2, .195, .19)), (r"^cabin carpet", FABRIC, (.045, .045, .05)), (r"^cabin carbon", CARBON),
                   (r"^cabin accent", LEATHER, (.42, .27, .12)), (r"^cabin leather", LEATHER, (.085, .083, .085)),
                   (r"^cabin metal", METAL, (.62, .62, .64)), (r"^cabin gloss", GLOSS, (.03, .03, .034)),
                   (r"^body|^Golden", PAINT), (r"Carbon|pearl|white", CARBON), (r"silver|Brushed", METAL, (.6, .6, .62)), (r".", PLASTIC, (.05, .05, .055))],

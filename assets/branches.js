@@ -67,15 +67,17 @@ export function passHighway(car){
   car.d+=lapStart-leave;
   return 2;
 }
-// `along` and `across` are metres from the joint, square to the side road.
+// `along` and `across` are metres from the joint, square to the side road. Out there
+// the main road's bend makes one station `cut.stretch` metres long, which the game
+// fills in, so that the car points the same way on both sides of the joint.
 function joint(cut){
-  const v=torii.slope;
-  return {leave:cut.leave,x:sideLine(cut.leave,cut),v,k:Math.hypot(1,v),turn:Math.atan(v)};
+  const c=cut.stretch??1,v=torii.slope/c;
+  return {leave:cut.leave,x:sideLine(cut.leave,cut),v,c,k:Math.hypot(1,v),turn:Math.atan(v)};
 }
 function enter(car,cut,arrive){
-  const {leave,x,v,k,turn}=joint(cut);
+  const {leave,x,v,c,k,turn}=joint(cut);
   if(car.d>=leave-8&&car.d<=cut[1]+4&&laneCenter(car.d,car.l)){
-    const s=car.d-leave,l=car.l-x,along=(s+v*l)/k;
+    const s=(car.d-leave)*c,l=car.l-x,along=(s+v*l)/k;
     if(along<0)return 0;
     car.d=arrive+along;car.l=(l-v*s)/k;car.yaw-=turn;car.camYaw-=turn;
     return 1;
@@ -83,8 +85,8 @@ function enter(car,cut,arrive){
   return 0;
 }
 function comeBack(car,cut,arrive){
-  const {leave,x,v,k,turn}=joint(cut),along=car.d-arrive,across=car.l;
-  car.d=leave+(along-across*v)/k;car.l=x+(along*v+across)/k;car.yaw+=turn;car.camYaw+=turn;
+  const {leave,x,v,c,k,turn}=joint(cut),along=car.d-arrive,across=car.l;
+  car.d=leave+(along-across*v)/k/c;car.l=x+(along*v+across)/k;car.yaw+=turn;car.camYaw+=turn;
   return -1;
 }
 // How far the suspension bridge moves its right side out to clear a fork. Only the
@@ -189,7 +191,7 @@ export const forkLane=car=>forksOpen(car)?laneCenter(car.d,car.l):0;
 export function gateYaw(car){
   if(car.l<=0||!forksOpen(car))return 0;
   const x=offset(car.d);
-  return x>0?Math.atan(offset(car.d+.5)-offset(car.d-.5))*Math.min(1,car.l/x):0;
+  return x>0?Math.atan((offset(car.d+.5)-offset(car.d-.5))/(torii.stretch?.(car.d,x)??1))*Math.min(1,1.25*car.l/x):0;
 }
 // Slope of the side road under the car: metres to the right per metre along the
 // main road. 0 anywhere else.

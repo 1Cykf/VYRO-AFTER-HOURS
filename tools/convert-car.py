@@ -332,7 +332,10 @@ CARS = {
                 (r"Grille[12]A", ferrari_mesh, 4.5e-5, lambda c: c[:, 2] > .018), (r"_Wheel1A_3D", ferrari_wheel, 3e-5)],
         # clear covers over the lamps and the second skin of the windows
         "retag": [(r"Window_Material", lambda P: (P[:, 2] < -1.2) | (P[:, 1] < .72), DROP),
-                  (r"WindowInside", lambda P: P[:, 2] < 9, DROP)],
+                  (r"WindowInside", lambda P: P[:, 2] < 9, DROP),
+                  # tail lamp rings round the boot's two vents; the odd lamp out beside the left diffuser lamp stays dark
+                  (r"Coloured_Material", lambda P: (P[:, 2] > 1.9) & (np.abs(np.hypot(np.abs(P[:, 0]) - .683, P[:, 1] - .800) - .070) < .0125), TAIL),
+                  (r"LightA_Material", lambda P: (P[:, 2] > 1.9) & (np.abs(P[:, 0]) < .53), GLOSS_BLACK)],
         "rules": [
             (r"_Wheel1A_3D", "wheel"),
             (r"Calliper", CALIPER),

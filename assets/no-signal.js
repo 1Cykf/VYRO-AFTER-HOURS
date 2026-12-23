@@ -1,6 +1,6 @@
 // The map while the car has no reception: on the way into the Sakura tunnel and
 // inside it. `noSignal` in branches.js decides where that is.
-import {noSignal} from "./branches.js?v=11";
+import {noSignal} from "./branches.js?v=12";
 const TAU=Math.PI*2,FADE=420;
 const calm=typeof matchMedia==="function"?matchMedia("(prefers-reduced-motion:reduce)"):{matches:false};
 

@@ -1,4 +1,4 @@
-import {gates,torii,highwayExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=11";
+import {gates,torii,highwayExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=12";
 import {valley} from "./valley.js";
 import {extraWidth} from "./road-width.js";
 import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade,cityTube} from "./tubes.js";
@@ -52,12 +52,30 @@ export function loopRoad(T,game,length){
     const a=Math.PI*i/18;
     oval.push([6.9*Math.cos(a),3.1+3.85*Math.sin(a),-Math.cos(a)/6.9,-Math.sin(a)/3.85]);
   }
+  // Daylight at the end of a tunnel. Deep inside, every way out is a bright mouth
+  // and no more, so both sides of a joint look alike; it clears as the car nears it.
+  const glow=game.u.glowLow={value:[0,0,0]},sky=game.u.glowTop={value:[0,0,0]},CLEAR=26,FULL=58;
+  const haze=(at,far)=>{const t=Math.max(0,Math.min(1,(far-CLEAR)/(FULL-CLEAR)));return at?t*t*(3-2*t):0};
+  const curtain=()=>new Material({side:DoubleSide,transparent:true,depthWrite:false,uniforms:{glowLow:glow,glowTop:sky,haze:{value:0}},
+    vertexShader:"attribute float high;varying float y;void main(){y=high;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(position-cameraPosition),1.);}",
+    fragmentShader:"uniform vec3 glowLow,glowTop;uniform float haze;varying float y;void main(){gl_FragColor=vec4(mix(glowLow,glowTop,smoothstep(-.5,4.5,y)),haze);}"});
+  let lit=false;
+  // The colour follows the sky outside, gently when that changes at a joint.
+  function daylight(inside){
+    const read=v=>v?.isColor?[v.r,v.g,v.b]:v?.isVector3?[v.x,v.y,v.z]:v,mist=read(game.u.mist.value),bounce=read(game.u.bounce.value);
+    const k=inside&&lit?.03:1;lit=true;
+    for(let i=0;i<3;i++){
+      glow.value[i]+=(bounce[i]*[.3,.29,.27][i]-glow.value[i])*k;
+      sky.value[i]+=(mist[i]*.55-sky.value[i])*k;
+    }
+  }
+  const joints={};
   const lining=new Material({side:DoubleSide,uniforms:game.u,
     vertexShader:`attribute vec4 local;attribute vec3 facing;
       varying vec3 P,N;varying vec4 at;varying vec3 face;
       void main(){P=position;N=normal;at=local;face=facing;
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(P-cameraPosition),1.);}`,
-    fragmentShader:T.light+`uniform sampler2D chip;uniform float brakePower,odometer;
+    fragmentShader:T.light+`uniform sampler2D chip;uniform float brakePower,odometer;uniform vec3 glowLow,glowTop;
       varying vec3 P,N;varying vec4 at;varying vec3 face;
       float line(float x,float w){float a=fwidth(x);return 1.-smoothstep(w,w+a+.002,abs(x));}
       void main(){
@@ -66,7 +84,7 @@ export function loopRoad(T,game,length){
         if(kind==2.)c=lamp*2.3;
         else if(kind==3.){
           // Daylight at the far end, where the tunnel leads out of sight.
-          c=mix(bounce*vec3(.3,.29,.27),mist*.55,smoothstep(-.5,4.5,y));
+          c=mix(glowLow,glowTop,smoothstep(-.5,4.5,y));
         }else if(kind==1.){
           vec4 grit=texture2D(chip,vec2(P.x+P.z,P.y)*.31);
           vec3 n=normalize(N);if(dot(n,cameraPosition-P)<0.)n=-n;
@@ -179,7 +197,7 @@ export function loopRoad(T,game,length){
         quad([at(a,...p),at(a,...q),at(b,...q),at(b,...p)],add(add(V(0,0,0),a.r,nx),a.u,ny),[[...p,a.s],[...q,a.s],[...q,b.s],[...p,b.s]],[0,0],1);
     }
     const back=mouth<0?rings[n]:rings[0];
-    quad([[-9,-2],[9,-2],[9,9],[-9,9]].map(([x,y])=>at(back,x,y,-mouth*2)),add(V(0,0,0),back.f,mouth),
+    quad([[-9,-2],[9,-2],[9,9],[-9,9]].map(([x,y])=>at(back,x,y,-mouth*.3)),add(V(0,0,0),back.f,mouth),
       [[-9,-2],[9,-2],[9,9],[-9,9]].map(q=>[...q,back.s]),[0,0],3);
 
     // The road surface carries on under the lamps, in the game's own asphalt. Its
@@ -213,6 +231,14 @@ export function loopRoad(T,game,length){
       group.add(half);
       return half;
     });
+    const film=curtain(),veil=new Geometry(),spots=[],high=[];
+    const hoop=[[-6.9,-.8],[6.9,-.8],...oval.map(([x,y])=>[x,y])];
+    for(let i=2;i<hoop.length;i++)for(const [x,y] of [hoop[0],hoop[i-1],hoop[i]]){
+      const p=at(front,x,y,out*.3);spots.push(p.x,p.y,p.z);high.push(y);
+    }
+    veil.setAttribute("position",float(spots,3));veil.setAttribute("high",float(high,1));
+    const mesh=new Mesh(veil,film);mesh.renderOrder=40;mesh.frustumCulled=false;
+    halves[0].add(mesh);
     group.name="Tunnel / "+name;
     group.visible=false;
     game.scene.add(group);
@@ -232,12 +258,16 @@ export function loopRoad(T,game,length){
     const look=eye=>{
       const v=add(V(eye.x,eye.y,eye.z),front.p,-1);
       halves[1].visible=dot(v,front.f)*out<0||Math.abs(dot(v,front.r))<13&&dot(v,front.u)<8.6;
+      const within=inTunnel&&dot(v,front.f)*out<0,k=haze(within,Math.hypot(v.x,v.y,v.z));
+      film.uniforms.haze.value=k;mesh.visible=k>0;
+      return k;
     };
     return {group,boxes,face:front,at,look};
   }
   // `a` leads up to the joint and `b` away from it; each tunnel gets both.
   function pair(names,a,b,first,second){
     const ja=a[a.length-1],jb=b[0];
+    joints[names[0]]=[ja,jb];
     return [build(names[0],[...a,...carry(b,jb,ja).slice(1)],-1,-1,first),
       names[1]&&build(names[1],[...carry(a,ja,jb),...b.slice(1)],1,1,second)];
   }
@@ -328,12 +358,32 @@ export function loopRoad(T,game,length){
   // Metres past the portal of the side road that a car is on.
   live.inside=(d,l)=>{const cut=branchAt(d);return cut&&laneCenter(d,l)?d-cut.portal:-1/0};
   const bore=openBores(game);
+  // The rigid move that takes the place after a joint back to the one before it, as
+  // a column-major 4x4: everything seen there looks the same from here.
+  const frame=({r,u,f,p})=>[r,u,f,p];
+  function joint(kind,way){
+    const pairOf=joints[kind==="torii"?"torii":kind==="lap"?"lighthouse":way===2?"highway end":"highway exit"];
+    if(!pairOf)return null;
+    const [a,b]=(way<0?pairOf.slice().reverse():pairOf).map(frame);
+    const m=[];
+    for(const e of ["x","y","z"])m.push([...["x","y","z"].map(k=>a[0][e]*b[0][k]+a[1][e]*b[1][k]+a[2][e]*b[2][k])]);
+    const move=["x","y","z"].map((e,i)=>a[3][e]-m[i][0]*b[3].x-m[i][1]*b[3].y-m[i][2]*b[3].z);
+    return [0,1,2].flatMap(k=>[m[0][k],m[1][k],m[2][k],0]).concat(move,1);
+  }
+  let inTunnel=false;
   return {
+    joint,
+    // True while the way out is still a bright mouth that hides what lies beyond.
+    hidden:false,
     // Runs once the camera has its place for this frame, or a swap shows a gap.
     look(){
-      for(const t of [entry,exit,under,out,ramp,arrival,last])if(t.group.visible)t.look(game.camera.position);
+      let most=0;
+      for(const t of [entry,exit,under,out,ramp,arrival,last])if(t.group.visible)most=Math.max(most,t.look(game.camera.position));
+      this.hidden=most>=1;
     },
     update(car){
+      inTunnel=tubeShade(car.d,car.l)>.6;
+      daylight(inTunnel);
       const open=loops(car),free=!!car.run?.gates,d=car.d,on=valley.city,[fork]=gates;
       arrival.group.visible=on&&d<900;
       last.group.visible=on&&d>cityTube.end-1300;

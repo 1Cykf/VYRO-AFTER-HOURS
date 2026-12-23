@@ -1,7 +1,7 @@
 // On autopilot the player still picks the road. Ahead of each side road time slows
 // down, both roads are offered with one already picked, and 3-2-1 later the choice
 // is locked and the autopilot takes it.
-import {gates,offset,nearestOpen,forksOpen,torii} from "./branches.js?v=11";
+import {gates,offset,nearestOpen,forksOpen,torii} from "./branches.js?v=12";
 import {valley} from "./valley.js";
 
 const COUNT=3,BEAT=1.05,LOCKED=1.3,SLOW=.16;
