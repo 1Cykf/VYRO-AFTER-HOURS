@@ -947,3 +947,15 @@ test("the One:1's whole steering wheel turns and its dash parts are in place",()
     assert.deepEqual([...roles].sort(),[0,1,2]);
   `);
 });
+
+test("the garage lists every drivable car and names its maker",()=>{
+  const body=readFileSync("assets/index-CobbB2bV.js","utf8");
+  const order=readFileSync("assets/car-picker.js","utf8").match(/carOrder=\[([\d,]+)\]/)[1];
+  const lists=[...body.matchAll(/\[(3,4,5,9,0,1,2,10,[\d,]+)\]/g)].map(m=>m[1]);
+  assert.ok(lists.length>=2);
+  for(const list of lists)assert.equal(list,order);
+  const ids=order.split(",").map(Number),last=Math.max(...ids);
+  const makers=body.match(/\[([^\[\]]*"Rolls-Royce"[^\[\]]*)\]\[t\.carId\]/)[1].split(",");
+  for(const id of ids)assert.ok(makers[id],"maker of car "+id);
+  runGame(`assert.equal(ei.length,${last+1})`);
+});
