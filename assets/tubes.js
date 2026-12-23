@@ -4,20 +4,25 @@ import {valley} from "./valley.js";
 
 // The lighthouse tunnel starts at the end of the road and comes out short of the start.
 export const lapEnd=80,lapStart=-224,lapMouth=-80;
+// Tunnels at either end of the Bay Expressway, in its own stations. The first comes
+// from the exit off the valley road, the second leads to the start of that road.
+const cityEnd=52*1609.344;
+export const cityTube={arrive:-320,mouth:-200,exit:84000,leave:84120,end:cityEnd};
 
 // One entry per tunnel structure: {sakura, boxes:[{x,y,z,u,v,half,rise}], x,z,r}.
 // A box runs along (u,v); `half` is half its length and `rise` its gradient.
 export const structures=[];
-export const live={open:false,free:false,l:0,length:24000,portal:0,mouth:0,torii:()=>false};
+export const live={open:false,free:false,l:0,length:24000,mouth:0,inside:()=>-1/0};
 
 const ramp=x=>{x=Math.max(0,Math.min(1,(x+7)/16));return x*x*(3-2*x)};
 // How far into the tunnel's own light a station is, from 0 to 1.
 export function tubeShade(d,l=live.l){
+  if(valley.city)return Math.max(ramp(cityTube.mouth-d),ramp(d-cityTube.exit));
   if(live.open&&d>live.length-9)return ramp(d-live.length);
   if(live.open&&d<lapMouth+9)return ramp(lapMouth-d);
   if(!live.free)return 0;
   if(valley.road)return d<live.mouth+9?ramp(live.mouth-d):0;
-  return d>live.portal-9&&live.torii(d,l)?ramp((d-live.portal)*1.118):0;
+  return ramp(live.inside(d,l)*1.118);
 }
 
 // True for scenery that would stand in a tunnel or hang across its mouth.

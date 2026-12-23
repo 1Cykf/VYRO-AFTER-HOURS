@@ -2,9 +2,9 @@
 
 ## Bay Expressway
 
-Choose **Pause → Route map → Bay Expressway** in a solo drive. The straight 52-mile route runs from Harbour East to Skyline Bay. Traffic travels in the same direction. At the orange merge signs, move into either centre lane before the outer lanes taper away.
+In a solo drive, follow the green **E 52** signs: the exit leaves the bridge 1.8 miles from the start of Autumn Valley, on the right, and a tunnel leads to the highway. You can also choose **Pause → Route map → Bay Expressway**. The straight 52-mile route runs from Harbour East to Skyline Bay. Traffic travels in the same direction. At the orange merge signs, move into either centre lane before the outer lanes taper away.
 
-Open **Route map** again to start from any of the six districts or return to Autumn Valley or Sakura Pass. The expressway ends at a chequered finish line. Choose **Restart** to drive it again.
+Open **Route map** again to start from any of the six districts or return to Autumn Valley or Sakura Pass. The mini-map shows **No signal** from the turn-off until you leave the tunnel, and again in the tunnel at the far end. After the chequered finish line, the road carries on through a tunnel to the start of Autumn Valley. Choose **Restart** to drive the highway again. In a private drive the exit is closed and the highway stops at the finish line.
 
 In **Pause → Private drive**, the host can choose **Bay Expressway** under **Route** and pick a starting district. Both drivers use the host’s sky settings and room clock. Private drives keep the road clear of AI traffic.
 

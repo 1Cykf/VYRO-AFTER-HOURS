@@ -182,11 +182,12 @@ test("Bay Expressway drives all six districts without a gap, collision or unwant
   `);
 });
 
-test("the torii road is the only fork, and events keep it shut",()=>{
-  const open={run:{gates:true}},shut={run:{}};
-  assert.equal(gates.length,1);
-  const [cut]=gates,[a,b]=cut;
-  for(let d=0;d<24000;d+=20)if(d<a||d>b)assert.equal(offset(d),0);
+test("the torii road and the highway exit are the only forks, and events keep them shut",()=>{
+  const open={run:{gates:true,highway:true}},shut={run:{}};
+  assert.equal(gates.length,2);
+  for(let d=0;d<24000;d+=20)if(!gates.some(([a,b])=>d>=a&&d<=b))assert.equal(offset(d),0);
+  for(const cut of gates){
+  const [a,b]=cut;
   const at={d:(a+b)/2,l:offset((a+b)/2,cut)};
   assert.ok(forksOpen({...at,...open})&&!forksOpen({...at,...shut}));
   assert.equal(forkLane({...at,...open}),at.l);
@@ -207,6 +208,10 @@ test("the torii road is the only fork, and events keep it shut",()=>{
   const [start]=cut.islands[0];
   const hit=roadContact({d:start-2.3,l:offset(start,cut)/2,yaw:0},[[2.4,0]],straight,straight);
   assert.ok(hit&&hit.nx>.99);
+  }
+  // The two cars of a private drive share one road, so the exit stays shut.
+  const exit=gates[1],pair={d:exit[0]+100,l:offset(exit[0]+100,exit),run:{gates:true,highway:false}};
+  assert.ok(!forksOpen(pair)&&forkLane(pair)===0&&forkHint(pair)===null);
 });
 
 test("the torii road is built from adjacent rows and shown only while it is open",()=>{
@@ -227,7 +232,7 @@ test("the torii road is built from adjacent rows and shown only while it is open
   const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
     chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
   update({d:840,run:{gates:true}});
-  assert.ok(groups.length===1&&groups[0].visible&&game.u.openCuts.value===1);
+  assert.ok(groups.length===2&&groups[0].visible&&!groups[1].visible&&game.u.openCuts.value===1);
   update({d:840,run:{}});
   assert.ok(!groups[0].visible&&game.u.openCuts.value===0);
 });
@@ -239,7 +244,6 @@ test("the Drive modes are gone from the menus and cannot be started",()=>{
 });
 
 test("the torii road leaves the bridge for good and only its tunnel reaches Sakura Pass",()=>{
-  assert.equal(gates.length,1);
   const [cut]=gates;
   let last=0;
   for(let d=cut[0]+1;d<=cut[1];d++){
@@ -294,9 +298,24 @@ test("the map has no signal from the torii turn until the far side of the tunnel
   valley.road=false;
 });
 
+test("the highway tunnels have no signal either, from the turn to the far side",()=>{
+  const cut=gates[1],run={gates:true,highway:true},city={expressway:true,highway:true};
+  const at=(d,yaw=.46,r=run)=>noSignal({run:r,d,l:offset(d,cut),yaw});
+  for(let d=cut[0]-50;d<cut[1]+50;d+=5)assert.ok(!noSignal({run,d,l:1.9,yaw:0}),"main road at "+d);
+  for(let d=cut[0]+75;d<cut[1];d+=5)assert.ok(at(d)&&!at(d,.46,{gates:true}),"exit at "+d);
+  assert.ok(at(cut.portal+5,Math.PI+.46)&&!at(cut.portal-5,Math.PI+.46));
+  valley.city=true;
+  for(const [d,lost] of [[-320,1],[-201,1],[-199,0],[0,0],[40000,0],[83999,0],[84001,1],[84119,1]])
+    assert.equal(noSignal({run:city,d,l:0,yaw:0}),!!lost,"highway at "+d);
+  assert.ok(!noSignal({run:{expressway:true,highway:false},d:-250,l:0}));
+  valley.city=false;
+  // Coming home it returns at the mouth. Going round the valley alone never loses it.
+  assert.ok(noSignal({run,d:-200,l:0,offAir:true})&&!noSignal({run,d:-79,l:0,offAir:true})&&!noSignal({run,d:-200,l:0}));
+});
+
 test("a car drives through the torii tunnel and back without touching anything",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=10";
+    import {offset as bridgeOffset} from "./branches.js?v=11";
     for(const speed of [14,24,34])for(const back of [false,true]){
       const seen=[],car=new PR((name,x)=>{
         if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
@@ -958,4 +977,66 @@ test("the garage lists every drivable car and names its maker",()=>{
   const makers=body.match(/\[([^\[\]]*"Rolls-Royce"[^\[\]]*)\]\[t\.carId\]/)[1].split(",");
   for(const id of ids)assert.ok(makers[id],"maker of car "+id);
   runGame(`assert.equal(ei.length,${last+1})`);
+});
+
+test("the exit leads to the highway, back again, and round from its far end",()=>{
+  runGame(`
+    import {offset as sideOffset} from "./branches.js?v=11";
+    const exit=gates[1];
+    function trip(start,speed,{back=false,city=false,l=back?-1.9:1.9},done,steps=3000){
+      const seen=[],car=new PR((name,x)=>{if(["highway","arrived","finish","lap"].includes(name))seen.push([name,x]);if(name==="impact")seen.push(["impact",car.d])});
+      setValley(0);setExpressway(city);
+      car.trafficEnabled=false;car.reset(Math.max(0,start));
+      Object.assign(car,{d:start,run:{gates:!city,expressway:city,highway:true},vel:speed,started:true,l,yaw:back?Math.PI:0});
+      const way=back?-1:1,lane=way*1.9;
+      for(let i=0;i<steps&&!done(car);i++){
+        const side=d=>!cityDrive&&d>exit[0]&&car.d<exit[1]+10?sideOffset(Math.min(exit[1],d),exit)+Math.max(0,d-exit[1])*.5:0;
+        const reach=6+car.vel*.55,to=car.d+way*reach*.93;
+        const aim=Math.atan2(side(to)+lane-car.l,to-car.d)-car.yaw,off=Math.atan2(Math.sin(aim),Math.cos(aim));
+        car.tick({turn:N(2*Math.sin(off)/reach*car.vel**2/9+off*1.4,-1,1),throttle:car.vel<speed?.6:0,brake:0,hand:0},1/60);
+      }
+      return {seen,car};
+    }
+    for(const speed of [14,24,34]){
+      const on=trip(exit[0]-30,speed,{},c=>cityDrive&&c.d>120);
+      assert.deepEqual(on.seen,[["highway",1]],"on at "+speed);
+      assert.ok(cityDrive&&on.car.sector===0&&on.car.run.expressway&&!on.car.run.gates);
+      const home=trip(-100,speed,{back:true,city:true},c=>!cityDrive&&c.d<exit[0]-10);
+      assert.deepEqual(home.seen,[["highway",-1]],"back at "+speed);
+      assert.ok(!cityDrive&&Math.abs(home.car.l)<4&&home.car.run.gates);
+      const round=trip(cityLength-150,speed,{city:true},c=>!cityDrive&&c.d>5,4500);
+      assert.deepEqual(round.seen.map(e=>e[0]),["arrived","highway"],"round at "+speed);
+      assert.equal(round.seen[1][1],2);
+      assert.equal(round.car.offAir,false);
+      assert.ok(!cityDrive&&!round.car.finished&&round.car.sector===0&&Nt===24000);
+    }
+    // Staying on the bridge passes the exit by.
+    const straight=trip(exit[0]-30,24,{},()=>true).car;
+    straight.trafficEnabled=false;straight.toggleCruise();
+    for(let i=0;i<1200;i++)straight.tick(CR,1/60);
+    assert.ok(!cityDrive&&straight.d>exit[1]+100&&!straight.bodyWear);
+    // The autopilot goes round by itself, on to the right-hand side of the valley road.
+    setExpressway(true);
+    const pilot=new PR();pilot.reset(cityLength-1200);pilot.run={gates:false,expressway:true,highway:true};pilot.toggleCruise();
+    for(let i=0;i<60*90&&(cityDrive||pilot.d<60);i++)pilot.tick(CR,1/60);
+    assert.ok(!cityDrive&&pilot.autopilot&&!pilot.wrecked&&pilot.l>.5,"pilot at "+pilot.d+" "+pilot.l);
+    // A private drive stays on the highway to the finish.
+    setExpressway(true);
+    const pair=new PR();pair.reset(cityLength-40);pair.run={gates:false,expressway:true,highway:false};Object.assign(pair,{vel:30,started:true});
+    for(let i=0;i<200;i++)pair.tick(CR,1/60);
+    assert.ok(cityDrive&&pair.finished&&pair.d===cityLength);
+    setExpressway(false);
+  `);
+});
+
+test("the route map can be opened inside every tunnel",()=>{
+  runGame(`
+    const ctx=new Proxy({},{get:(_,k)=>k==="createLinearGradient"?()=>({addColorStop(){}}):()=>{},set:()=>true});
+    document.getElementById=()=>({getContext:()=>ctx});
+    for(const [city,stations] of [[false,[lapStart+1,0,Nt,Nt+lapEnd]],[true,[cityTube.arrive,0,cityLength,cityTube.leave]]]){
+      setExpressway(city);
+      for(const d of stations)EP({d},true,d);
+    }
+    setExpressway(false);
+  `);
 });

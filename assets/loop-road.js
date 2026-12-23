@@ -1,8 +1,10 @@
-import {gates,torii,offset,laneCenter,crown} from "./branches.js?v=10";
+import {gates,torii,highwayExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=11";
 import {valley} from "./valley.js";
-import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade} from "./tubes.js";
-// Two pairs of tunnels join places that are far apart: the torii road to Sakura
-// Pass, and the end of the road back to its start. The car changes place at a
+import {extraWidth} from "./road-width.js";
+import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade,cityTube} from "./tubes.js";
+// Pairs of tunnels join places that are far apart: the torii road to Sakura Pass,
+// the end of the road back to its start, the exit to the Bay Expressway, and the end
+// of that highway to the start of the valley road. The car changes place at a
 // joint deep inside. Each tunnel of a pair is built with the far half of its
 // partner attached, so what the driver sees is the same on both sides of the joint.
 export function loopRoad(T,game,length){
@@ -14,16 +16,20 @@ export function loopRoad(T,game,length){
   const cross=(a,b)=>V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
   const plain=(d,l,y=0)=>{const p=point(d,l,y);return V(p.x,p.y,p.z)};
   // The same cambered surface as the torii viaduct.
-  const [fork]=gates,side=(d,l)=>plain(d,l,-crown(d,l));
+  const side=(d,l)=>plain(d,l,-crown(d,l));
+  // The highway is straight, and lies in a space of its own.
+  const city=(d,l)=>V(l,-.00117*l*l,-d);
 
   // Cross-sections of the road from station `from` to `to`, `s` metres along.
-  function survey(from,to,torii){
+  // `road` is one of the forks, or the highway.
+  function survey(from,to,road){
+    const forked=gates.includes(road);
     const rings=[],n=Math.ceil(Math.abs(to-from)/2),step=(to-from)/n;
-    const mid=d=>torii?side(d,offset(d,fork)):plain(d,0);
+    const mid=d=>forked?side(d,offset(d,road)):(road??plain)(d,0);
     for(let i=0;i<=n;i++){
       const d=from+i*step,p=mid(d),f=unit(add(mid(d+.5),mid(d-.5),-1));
-      const w=torii?torii.slope:0,k=Math.hypot(1,w);
-      const at=x=>torii?side(d-x*w/k,offset(d,fork)+x/k):plain(d,x);
+      const w=forked?torii.slope:0,k=Math.hypot(1,w);
+      const at=x=>forked?side(d-x*w/k,offset(d,road)+x/k):(road??plain)(d,x);
       let r=add(at(1),at(-1),-1);
       r=unit(add(r,f,-dot(r,f)));
       const last=rings[i-1];
@@ -100,7 +106,7 @@ export function loopRoad(T,game,length){
 
   // `rings` run into the hill in the direction of travel. The real mouth is at the
   // first ring (`mouth` -1) or the last (1); the other end is only ever seen from afar.
-  function build(name,rings,mouth,own,{pad=0,foot=-14,sakura=null}){
+  function build(name,rings,mouth,own,{pad=0,foot=-14,sakura=null,inCity=false}){
     // The far half belongs to the partner's side of the hill and is kept apart.
     const parts=[0,1].map(()=>({pos:[],norm:[],local:[],facing:[],road:new T.Builder()})),n=rings.length-1;
     const partOf=s=>parts[s*own>.01?0:1];
@@ -221,7 +227,7 @@ export function loopRoad(T,game,length){
         half:(flat-lo-hi)/2,rise:(c.p.y-a.p.y)/flat,end:a===front||c===front});
     }
     const c=rings[n>>1].p,r=rings.reduce((r,q)=>Math.max(r,Math.hypot(q.p.x-c.x,q.p.z-c.z)),0)+30;
-    structures.push({sakura,boxes,x:c.x,z:c.z,r});
+    if(!inCity)structures.push({sakura,boxes,x:c.x,z:c.z,r});
     // The far half shows through the mouth, never over the roof or round the side.
     const look=eye=>{
       const v=add(V(eye.x,eye.y,eye.z),front.p,-1);
@@ -233,25 +239,32 @@ export function loopRoad(T,game,length){
   function pair(names,a,b,first,second){
     const ja=a[a.length-1],jb=b[0];
     return [build(names[0],[...a,...carry(b,jb,ja).slice(1)],-1,-1,first),
-      build(names[1],[...carry(a,ja,jb),...b.slice(1)],1,1,second)];
+      names[1]&&build(names[1],[...carry(a,ja,jb),...b.slice(1)],1,1,second)];
   }
-  const [under,out]=pair(["torii","sakura"],survey(torii.leave,torii.portal,torii),survey(torii.arrive,torii.mouth),
-    {pad:fork.pad,foot:-46,sakura:false},{pad:fork.pad,sakura:true});
+  const [under,out]=pair(["torii","sakura"],survey(torii.leave,torii.portal,gates[0]),survey(torii.arrive,torii.mouth),
+    {pad:gates[0].pad,foot:-46,sakura:false},{pad:gates[0].pad,sakura:true});
   const [entry,exit]=pair(["lighthouse","start"],survey(length+lapEnd,length),survey(lapStart,lapMouth),{},{});
+  const [ramp,arrival]=pair(["highway exit","highway start"],survey(highwayExit.leave,highwayExit.portal,highwayExit),
+    survey(cityTube.arrive,cityTube.mouth,city),
+    {pad:highwayExit.pad,foot:-46,sakura:false},{pad:highwayExit.pad,inCity:true});
+  const [last]=pair(["highway end"],survey(cityTube.leave,cityTube.exit,city),survey(lapStart,lapMouth),{inCity:true});
 
-  function board(){
+  function board(entry,text,colour){
     const c=document.createElement("canvas"),x=c.getContext("2d");
     c.width=1024;c.height=160;
-    x.fillStyle="#17456b";x.fillRect(0,0,1024,160);
+    x.fillStyle=colour;x.fillRect(0,0,1024,160);
     x.strokeStyle="#eef2f2";x.lineWidth=8;x.strokeRect(10,10,1004,140);
     x.fillStyle="#eef2f2";x.textAlign="center";x.textBaseline="middle";
-    x.font="600 78px system-ui,sans-serif";x.fillText("↻  Lago di Sera  ·  Start",512,84);
+    x.font="600 78px system-ui,sans-serif";x.fillText(text,512,84);
     const map=new Texture(c);map.anisotropy=8;
     const g=new Geometry(),pos=[],uv=[];
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
       const p=entry.at(entry.face,(u-.5)*7.4,8.1+v*1.16,-1.1);
       pos.push(p.x,p.y,p.z);uv.push(u,v);
     }
+    entry.group.add(plate(g,pos,uv,map));
+  }
+  function plate(g,pos,uv,map){
     g.setAttribute("position",new Attribute(new Float32Array(pos),3));
     g.setAttribute("uv",new Attribute(new Float32Array(uv),2));
     const m=new Mesh(g,new Material({side:DoubleSide,uniforms:{...game.u,board:{value:map}},
@@ -260,25 +273,78 @@ export function loopRoad(T,game,length){
       fragmentShader:T.light+`uniform sampler2D board;varying vec3 P;varying vec2 at;
         void main(){vec3 c=texture2D(board,at).rgb;gl_FragColor=vec4(aerial(c*c*(bounce+keyLight*.4+.3*dusk+.12),P),1.);}`}));
     m.layers.set(7);
-    entry.group.add(m);
+    return m;
   }
-  board();
-  live.length=length;live.portal=torii.portal;live.mouth=torii.mouth;
-  live.torii=(d,l)=>d<=fork[1]&&!!laneCenter(d,l);
+  board(entry,"↻  Lago di Sera  ·  Start","#17456b");
+  board(ramp,"E 52  ·  Bay Expressway","#045450");
+  board(last,"Autumn Valley  ·  Lago di Sera","#17456b");
+
+  // Green signs lead up to the exit: two beside the road and one over the ramp.
+  const signs=new T.Group();
+  signs.name="Highway exit / signs";signs.visible=false;
+  game.scene.add(signs);
+  function sign(at,w,h,low,legs,draw){
+    const c=document.createElement("canvas"),x=c.getContext("2d"),pos=[],uv=[];
+    c.width=1024;c.height=512;
+    x.fillStyle="#045450";x.fillRect(0,0,1024,512);
+    x.strokeStyle="#edf6e9";x.lineWidth=12;x.strokeRect(20,20,984,472);
+    x.fillStyle="#faf8ed";x.textAlign="center";x.textBaseline="middle";
+    draw(x);
+    // The bottom row of pixels is bare metal, for the posts.
+    x.fillStyle="#747e83";x.fillRect(0,500,1024,12);
+    const map=new Texture(c);map.anisotropy=8;
+    const face=(q,t)=>{for(const i of [0,1,2,0,2,3]){const p=at(...q[i]);pos.push(p.x,p.y,p.z);uv.push(...t[i])}};
+    const metal=[[.4,.006],[.6,.006],[.6,.01],[.4,.01]];
+    face([[-w/2,low,0],[w/2,low,0],[w/2,low+h,0],[-w/2,low+h,0]],[[0,.026],[1,.026],[1,1],[0,1]]);
+    face([[w/2,low,.07],[-w/2,low,.07],[-w/2,low+h,.07],[w/2,low+h,.07]],metal);
+    for(const [l,foot] of legs)for(const [a,b,c1,c2] of [[-.08,.08,.08,.08],[.08,-.08,.24,.24],[-.08,-.08,.24,.08],[.08,.08,.08,.24]])
+      face([[l+a,foot,c1],[l+b,foot,c2],[l+b,low+h,c2],[l+a,low+h,c1]],metal);
+    signs.add(plate(new Geometry(),pos,uv,map));
+  }
+  const arrow=(x,cx,cy,r)=>{
+    x.save();x.translate(cx,cy);x.rotate(Math.PI/4);x.beginPath();
+    for(const [u,v] of [[-.16,1],[-.16,-.2],[-.55,-.2],[0,-1],[.55,-.2],[.16,-.2],[.16,1]])x.lineTo(u*r,v*r);
+    x.fill();x.restore();
+  };
+  const [turn]=highwayExit;
+  for(const [d,far] of [[turn-300,"300 m"],[turn-8,""]]){
+    const yaw=T.heading(d)+.1,c=Math.cos(yaw),s=Math.sin(yaw),p=point(d,(far?9:7.7)+extraWidth(d),0),root=V(p.x,p.y,p.z);
+    sign((x,y,z)=>V(root.x+c*x+s*z,root.y+y,root.z+s*x-c*z),far?4.6:3.9,far?2.3:1.95,2.1,[[-1.4,-3],[1.4,-3]],x=>{
+      x.font="600 78px system-ui,sans-serif";x.fillText("E 52",190,110);
+      x.font="700 98px system-ui,sans-serif";x.fillText("Bay Expressway",512,245);
+      x.font="600 92px system-ui,sans-serif";x.fillText(far||"EXIT",430,390);arrow(x,720,385,74);
+    });
+  }
+  {
+    const d=highwayExit.islands[0][0]+5,yaw=toriiYaw(T,d),c=Math.cos(yaw),s=Math.sin(yaw);
+    sign((x,y,z)=>{const p=beside(T,d,x);return V(p.x+s*z,p.y+y,p.z-c*z)},8.4,2.7,5.7,[[-6.3,-.6],[6.3,-.6]],x=>{
+      x.font="600 78px system-ui,sans-serif";x.fillText("E 52",512,100);
+      x.font="700 106px system-ui,sans-serif";x.fillText("Bay Expressway",512,235);
+      x.font="700 110px system-ui,sans-serif";x.fillText("↑         ↑",512,390);
+    });
+  }
+  signs.updateMatrixWorld(true);
+  live.length=length;live.mouth=torii.mouth;
+  // Metres past the portal of the side road that a car is on.
+  live.inside=(d,l)=>{const cut=branchAt(d);return cut&&laneCenter(d,l)?d-cut.portal:-1/0};
   const bore=openBores(game);
   return {
     // Runs once the camera has its place for this frame, or a swap shows a gap.
     look(){
-      for(const t of [entry,exit,under,out])if(t.group.visible)t.look(game.camera.position);
+      for(const t of [entry,exit,under,out,ramp,arrival,last])if(t.group.visible)t.look(game.camera.position);
     },
     update(car){
-      const open=loops(car),free=!!car.run?.gates,d=car.d;
+      const open=loops(car),free=!!car.run?.gates,d=car.d,on=valley.city,[fork]=gates;
+      arrival.group.visible=on&&d<900;
+      last.group.visible=on&&d>cityTube.end-1300;
+      const [a,b]=highwayExit,leaving=!on&&d>a-900&&d<b+620&&nearestOpen(car);
+      ramp.group.visible=leaving;signs.visible=leaving;
       live.open=open;live.free=free;live.l=car.l;
       entry.group.visible=open&&d>length-1300;
       exit.group.visible=open&&d<640;
       under.group.visible=free&&!valley.road&&d>fork[0]-900&&d<fork[1]+620;
       out.group.visible=free&&valley.road&&d<torii.mouth+900;
-      const near=entry.group.visible?entry:exit.group.visible&&d<330?exit:under.group.visible?under:out.group.visible?out:null;
+      const near=entry.group.visible?entry:exit.group.visible&&d<330?exit:under.group.visible?under:out.group.visible?out:leaving?ramp:null;
       bore(near?.boxes);
       if(tubeShade(d,car.l)>0)game.u.tunnelHue.value.set(.98,.9,.76);
     }
