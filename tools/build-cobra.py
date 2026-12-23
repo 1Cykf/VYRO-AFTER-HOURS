@@ -41,6 +41,9 @@ PROBE = Probe(body.build())
 SCREEN = body.screen_grid(PROBE)
 SCOOP = body.scoop_grid(PROBE)
 
+from classic_tub import disc as circle, mirror, slab, tub  # noqa: E402
+
+
 def build_exterior(mb, lite=False):
     parts = []
     sheet = body.build(lite)
@@ -470,17 +473,10 @@ def build_cobra_cockpit(outdir):
     cabin.add_box((0.36, 0.692, -0.584), (0.145, 0.042, 0.005), CK_PLASTIC, uv_box=ATLAS_UV["vinyl_black"])
     cabin.add_ellipsoid((0.235, 0.708, -0.578), (0.009, 0.009, 0.006), CK_CHROME)
 
-    # Under-dash carpet bulkhead + transmission tunnel + forward-bent classic shifter
-    cabin.add_quad((-0.66, 0.24, -0.60), (0.66, 0.24, -0.60), (0.66, 0.595, -0.58), (-0.66, 0.595, -0.58),
-                   CK_FABRIC, uv_box=ATLAS_UV["carpet"])
-    tun_z = np.linspace(-0.62, 0.44, 14)
-    tun_u = np.linspace(-1.0, 1.0, 10)
-    tun_g = np.zeros((len(tun_z), len(tun_u), 3), dtype=np.float64)
-    for i, z in enumerate(tun_z):
-        tun_g[i, :, 0] = tun_u * 0.132
-        tun_g[i, :, 1] = 0.24 + 0.20 * np.cos(tun_u * np.pi / 2) ** 0.75
-        tun_g[i, :, 2] = z
-    cabin.add_grid(tun_g, CK_FABRIC, uv_box=ATLAS_UV["carpet"], flip=True)
+    # Carpeted floor, footwells, tunnel, pedals and black buckets
+    cabin.hide = ATLAS_UV["vinyl_black"]
+    tub(cabin, lambda z: .600, .30, .24, -1.10, .46, (.592, -.584), ATLAS_UV["carpet"], ATLAS_UV["vinyl_black"],
+        [(-.350, .475, .31, .43), (.350, .475, .31, .43)], tunnel=.132, crown=.20, nose=.50)
     cabin.add_ellipsoid((0.0, 0.44, -0.34), (0.048, 0.030, 0.054), CK_PLASTIC, uv_box=ATLAS_UV["vinyl_black"])
     cabin.add_tube([(0.0, 0.44, -0.34), (0.0, 0.595, -0.40)], 0.0058, CK_CHROME, segs=10)
     cabin.add_ellipsoid((0.0, 0.608, -0.406), (0.019, 0.019, 0.019), 34)
@@ -497,19 +493,13 @@ def build_cobra_cockpit(outdir):
         cabin.add_tube([q0, q1, q2, q3, q0], 0.004, CK_CHROME, segs=8)
         glass.add_quad(q0, q3, q2, q1, CK_SIDE, flip=(sgn < 0))
 
-    # Dash-stalk chrome rearview mirror & driver fender wing mirror
-    cabin.add_tube([(0.0, 0.808, -0.62), (0.0, 0.910, -0.595)], 0.0055, CK_CHROME, segs=10)
-    cabin.add_box((0.0, 0.922, -0.592), (0.070, 0.020, 0.007), CK_CHROME)
-    cabin.add_quad((-0.066, 0.906, -0.583), (0.066, 0.906, -0.583),
-                   (0.066, 0.938, -0.583), (-0.066, 0.938, -0.583), CK_MIRROR, uv_box=(0.05, 0.05, 0.95, 0.95))
-
+    # Inside mirror on the dash stalk, and the round mirror on the door
+    back = mirror(cabin, (0.0, 0.922, -0.592), slab(.146, .044, .015), yaw=-.18, pitch=.03, surf=CK_MIRROR, depth=.013)
+    cabin.add_tube([(0.0, 0.808, -0.632), (0.0, 0.890, -0.622), back], 0.0050, CK_CHROME, segs=10)
     (foot,), _ = PROBE.on_top(-.700, -.60)
     head = foot + [-.035, .095, 0]
-    cabin.add_tube([foot, foot + [-.010, .055, 0], head], .0065, CK_CHROME, segs=10)
-    cabin.add_ellipsoid(head, (.050, .050, .030), CK_CHROME)
-    r = .033
-    cabin.add_quad(head + [-r, -r, .033], head + [r, -r, .033], head + [r, r, .033], head + [-r, r, .033],
-                   CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
+    back = mirror(cabin, head, circle(.050), yaw=.33, pitch=.04, surf=CK_WING, depth=.030, lip=.0040)
+    cabin.add_tube([foot, foot + [-.010, .045, -.010], head + (back - head) * .75 + [0, -.022, 0]], .0065, CK_CHROME, segs=10)
 
     # Authentic 1965 AC Cobra 3-spoke mahogany-rim slotted-aluminum steering wheel
     wheel.add_classic_wheel(

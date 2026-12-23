@@ -62,7 +62,7 @@ There is one fork. On the first suspension bridge, keep right under the torii ga
 
 For two players, open Private drive, choose a car and a start before creating an invitation, then share the code. Use Regroup in the pause menu to return to your partner. Both players should refresh after updating the game.
 
-Run the tests with `node --test district.test.js`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.
+Run the tests with `node --test`; they live in `tests/`. To exercise the Python server, start it with `python server.py --port 8220` and set `TEST_LOCAL=1` before running the tests.
 
 ## Walking and vehicle condition
 
@@ -78,7 +78,7 @@ The car diagram above the speedometer faces forward. Each wheel shows remaining 
 
 Traffic slows for bends ahead and keeps a safe gap. When a car or crash blocks its lane, the driver stops, indicates and goes round once the oncoming lane is clear. If you drive at a car in its lane, it flashes its headlights, sounds the horn, pulls to the edge and brakes. Crashed or emergency-stopped cars show hazard lights. Traffic holds its speed while you overtake and moves over for faster cars behind.
 
-The driving decisions live in `assets/traffic-ai.js`. Run its tests with `node --test traffic-ai.test.js`.
+The driving decisions live in `assets/traffic-ai.js`. Run its tests with `node --test tests/traffic-ai.test.js`.
 
 ## Pickups and off-roaders
 
@@ -126,11 +126,12 @@ Press **F2** while driving or select **Driver settings** in the pause menu. Keyb
 | Radio | O | View / Share |
 | Previous built-in track / next song | I / N | Assign in Controller |
 | Camera / cruise / repair | C / V / P | Y / L3 / X |
-| Photo mode | R | — |
 | Pause | Esc | Menu / Options |
 
 Driving includes traction intervention, ABS, a throttle limiter in km/h, horn volume, indicator speed, auto-cancel, indicator sound and a status overlay. The limiter cuts engine power and does not brake downhill. Feedback includes a rumble test, vibration intensity, stick dead zone, response curve, steering sensitivity and camera sensitivity. Rumble requires a controller and browser with dual-rumble support.
 
 ### Traffic assets
 
-Run `node --test` to check the simulation, controls and meshes. The lightweight meshes are checked in. To regenerate the eight simplified garage variants from the full models, install meshoptimizer 1.3.0 as a build tool and run `node tools/rebuild-traffic.mjs`. Run `python tools/build-svj.py <svj.glb> <svj.zip>` for both Aventador variants after any legacy conversions. The other three traffic vehicles remain in the original compressed bundle.
+On autopilot, time slows before each junction and a prompt offers both roads with straight on already picked. Choose with left and right, lock early with Enter, or wait for 3-2-1. The logic is in `assets/road-choice.js`.
+
+Run `node --test` to check the simulation, controls and meshes. All tests live in `tests/`; run them from the project root. The lightweight meshes are checked in. To regenerate the eight simplified garage variants from the full models, install meshoptimizer 1.3.0 as a build tool and run `node tools/rebuild-traffic.mjs`. Run `python tools/build-svj.py <svj.glb> <svj.zip>` for both Aventador variants after any legacy conversions. The other three traffic vehicles remain in the original compressed bundle.

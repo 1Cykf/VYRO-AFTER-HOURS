@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import handler from "./api/drive.js";
+import handler from "../api/drive.js";
 
 test("Porsche wheel bounds stay around the hub at both detail levels",()=>{
   for(const suffix of ["","-lite"]){
@@ -44,8 +44,8 @@ for(const mode of [0,1,4])test("rooms are always on the road, asked for mode "+m
   await call("close",0);
 });
 
-import {offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "./assets/branches.js";
-import {readings} from "./assets/condition.js";
+import {offset,boundary,localLane,forkHint,offRoad,roadContact,buildCuts} from "../assets/branches.js";
+import {readings} from "../assets/condition.js";
 
 test("car diagram separates engine, body, brake fade and all four tyre readings",()=>{
   const car={engineDamage:.43,bodyWear:.14,tyreDamage:[0,.13,.25,0],
@@ -54,7 +54,7 @@ test("car diagram separates engine, body, brake fade and all four tyre readings"
   assert.deepEqual(readings({}).tyres,[100,100,100,100]);
 });
 
-import {stepOut,walk,insideCar} from "./assets/on-foot.js";
+import {stepOut,walk,insideCar} from "../assets/on-foot.js";
 
 const hull=[[-2.4,-1],[-2.4,1],[2.4,-1],[2.4,1],[0,1],[0,-1]];
 const straight=()=>0;
@@ -86,9 +86,9 @@ function runGame(checks){
   assert.equal(result.status,0,result.stderr.slice(-1000));
 }
 
-import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "./assets/branches.js";
-import {valley,setValley} from "./assets/valley.js";
-import {length as expresswayLength, mile, merges, width, expresswayTime} from "./assets/expressway.js";
+import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "../assets/branches.js";
+import {valley,setValley} from "../assets/valley.js";
+import {length as expresswayLength, mile, merges, width, expresswayTime} from "../assets/expressway.js";
 
 test("highway sky moves from day through dusk and night back to daylight",()=>{
   for(const [cityCycle,seconds] of [[1,360],[2,1200],[3,3600]]){
@@ -694,7 +694,7 @@ test("the other player sees when you are out of the car, and your lamps still re
   `);
 });
 test("street lighting stays off in daylight and limits dusk pools to nearby active roads",async()=>{
-  const {streetLighting}=await import("./assets/terraces.js");
+  const {streetLighting}=await import("../assets/terraces.js");
   const u={dusk:{value:0}},system=streetLighting(u),car={x:0,z:0};
   for(let x=11;x>=1;x--)system.lights.push({x,y:6.74,z:0});
   system.update(car);

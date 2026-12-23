@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {actions,defaultMap,axis,bind,padValue,readConfig} from './assets/driver.js';
+import {actions,defaultMap,axis,bind,padValue,readConfig} from '../assets/driver.js';
 
 test('keyboard and gamepad defaults are unique and swaps preserve both actions',()=>{
   for(const device of ['key','pad']){
@@ -18,20 +18,21 @@ test('keyboard and gamepad defaults are unique and swaps preserve both actions',
   }
 });
 
-test('P recovers and R opens photo mode, migrating only the old defaults',()=>{
+test('P recovers, photo mode is gone, and only the old defaults migrate',()=>{
   const keys=defaultMap('key');
   assert.equal(keys.recover,'KeyP');
-  assert.equal(keys.photo,'KeyR');
+  assert.equal('photo' in keys,false);
   const saved={key:{...keys,recover:'KeyR',photo:'KeyP'}};
+  const played=({photo,...rest})=>rest;
   const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   try{
     Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>JSON.stringify(saved)}});
     assert.deepEqual(readConfig().key,keys);
     saved.recoveryKeys=1;
-    assert.deepEqual(readConfig().key,saved.key);
+    assert.deepEqual(readConfig().key,played(saved.key));
     delete saved.recoveryKeys;
     saved.key.recover='F8';
-    assert.deepEqual(readConfig().key,saved.key);
+    assert.deepEqual(readConfig().key,played(saved.key));
   }finally{
     if(original)Object.defineProperty(globalThis,'localStorage',original);
     else delete globalThis.localStorage;

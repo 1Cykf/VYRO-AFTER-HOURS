@@ -41,6 +41,9 @@ PROBE = Probe(body.build())
 SCREEN = body.screen_grid(PROBE)
 
 
+from classic_tub import disc as circle, mirror, slab, tub  # noqa: E402
+
+
 def build_exterior(mb, lite=False):
     parts = []
     sheet = body.build(lite)
@@ -424,9 +427,10 @@ def build_770k_cockpit(outdir):
     cabin.add_tube([(0.24, 1.030, -0.606), (0.26, 1.030, -0.560), (0.52, 1.030, -0.560), (0.54, 1.030, -0.606)],
                    0.007, CK_CHROME, segs=10)
 
-    # Under-dash dark wool carpet bulkhead & transmission tunnel
-    cabin.add_quad((-0.64, 0.42, -0.66), (0.64, 0.42, -0.66), (0.64, 0.930, -0.602), (-0.64, 0.930, -0.602),
-                   CK_FABRIC, uv_box=ATLAS_UV["carpet"])
+    # Carpeted floor, footwells, pedals and the front seats
+    cabin.hide = ATLAS_UV["leather_tan"]
+    tub(cabin, lambda z: float(body.WIDTH(z)) - .112, .50, .42, -1.24, .52, (.925, -.602), ATLAS_UV["carpet"], ATLAS_UV["vinyl_black"],
+        [(-.355, .790, .34, .60), (.355, .790, .34, .60)], tunnel=.11, crown=.10, pedals=-.37)
 
     # Two flat panes in a chrome frame, as on the outside
     ws = SCREEN
@@ -439,16 +443,12 @@ def build_770k_cockpit(outdir):
     for wx in (-0.30, 0.30):
         cabin.add_ellipsoid((wx, 1.552, -0.585), (0.024, 0.015, 0.018), CK_CHROME)
 
-    # Tall center mirror stalk & beveled chrome mirror
-    cabin.add_box((0.0, 1.482, -0.606), (0.080, 0.023, 0.007), CK_CHROME)
-    cabin.add_quad((-0.074, 1.464, -0.598), (0.074, 1.464, -0.598), (0.074, 1.500, -0.598), (-0.074, 1.500, -0.598),
-                   CK_MIRROR, uv_box=(0.05, 0.05, 0.95, 0.95))
-
-    # Wing mirror
-    cabin.add_tube([(-.835, 1.070, -.900), (-.838, 1.150, -.890), (-.840, 1.205, -.880)], 0.0075, CK_CHROME, segs=10)
-    cabin.add_ellipsoid((-.840, 1.240, -.880), (.058, .058, .024), CK_CHROME)
-    cabin.add_quad((-.879, 1.201, -.853), (-.801, 1.201, -.853), (-.801, 1.279, -.853), (-.879, 1.279, -.853),
-                   CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
+    # Inside mirror on the screen pillar, and the round mirror on the spare wheel
+    back = mirror(cabin, (0.0, 1.482, -0.594), slab(.166, .050, .012), yaw=-.18, pitch=.05, surf=CK_MIRROR, depth=.013)
+    cabin.add_tube([(0.0, 1.482, -0.625), back], 0.0060, CK_CHROME, segs=10)
+    head = np.array([-.840, 1.240, -.866])
+    back = mirror(cabin, head, circle(.056), yaw=.30, pitch=.04, surf=CK_WING, depth=.030, lip=.0042)
+    cabin.add_tube([(-.835, 1.070, -.900), (-.838, 1.150, -.895), head + (back - head) * .75 + [0, -.026, 0]], 0.0075, CK_CHROME, segs=10)
 
     # Authentic 1936 770K pre-war 4-spoke triple-wire banjo steering wheel (ivory rim + chrome wires)
     wheel.add_classic_wheel(

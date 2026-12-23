@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {bend,grip,visor} from "./assets/racer.js";
+import {bend,grip,visor} from "../assets/racer.js";
 
 const length=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 
@@ -32,7 +32,7 @@ test("the visor looks ahead",()=>{
   assert.ok(visor([0,1,0])<0);
 });
 test("getting out of the car leaves the doors shut",()=>{
-  for(const file of ["assets/tour.js","assets/on-foot.js"]){
+  for(const file of ["../assets/tour.js","../assets/on-foot.js"]){
     const source=readFileSync(new URL(file,import.meta.url),"utf8");
     assert.doesNotMatch(source,/open=(walking|true)/,file);
   }

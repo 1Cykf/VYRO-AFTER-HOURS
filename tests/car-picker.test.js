@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carPicker} from './assets/car-picker.js';
+import {carPicker} from '../assets/car-picker.js';
 
 function fixture(){
   const waiting=new Map(),selected=[];
@@ -37,5 +37,5 @@ test('warm cars skip the fetch and only garage previews limit extra passes',asyn
   assert.equal(waiting.size,0);assert.deepEqual(selected,[4]);
   assert.equal(picker.refine(performance.now(),1),false);
   assert.equal(picker.refine(Infinity,3),false);
-  menu.page='photo';assert.equal(picker.refine(0,5),true);
+  menu.page='pause';assert.equal(picker.refine(0,5),true);
 });

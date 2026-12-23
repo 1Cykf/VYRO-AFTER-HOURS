@@ -250,6 +250,9 @@ class MeshBuilder:
         )
 
 
+from classic_tub import disc as circle, mirror, slab, tub  # noqa: E402
+
+
 def rot_matrix(rx=0.0, ry=0.0, rz=0.0):
     cx, sx = np.cos(rx), np.sin(rx)
     cy, sy = np.cos(ry), np.sin(ry)
@@ -453,7 +456,7 @@ def plan_outline(height, front, reach):
     """Outline of the body seen from above at one height, right end to left."""
     P = PROBE.s.P
     # The bumper stands clear of everything from the sill to the grille.
-    near = (P[:, 1] > height - .05) & (P[:, 1] < height + .15) & (P[:, 2] < -1.45 if front else P[:, 2] > 1.45) & (P[:, 0] > 0)
+    near = (P[:, 1] > height - .05) & (P[:, 1] < height + .07) & (P[:, 2] < -1.45 if front else P[:, 2] > 1.45) & (P[:, 0] > 0)
     P = P[near]
     c = -1.45 if front else 1.45
     a = np.arctan2(P[:, 0], np.abs(P[:, 2] - c))
@@ -687,7 +690,7 @@ def build_cockpit_files(outdir):
     CK_METAL = 93
     CK_FABRIC = 94
 
-    sheet = make_classic_atlas(seed=1957, size=512, leather_rgb=(0.64, 0.34, 0.16))
+    sheet = make_classic_atlas(seed=1957, size=512, leather_rgb=(0.43, 0.255, 0.15))
     cabin, wheel, glass = SharedCkMesh(), SharedCkMesh(), SharedCkMesh()
 
     # The same bonnet and wings as the outside of the car, scuttle to lamps.
@@ -747,9 +750,14 @@ def build_cockpit_files(outdir):
         pad_g[i, :, 2] = -0.755 + arc_z + (0.145 + eyebrow * 0.45) * (1.0 - np.cos(pad_u)) * 0.5
     cabin.add_grid(pad_g, CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True)
 
-    # Recessed black instrument surround backing card (safely behind proud chrome dial bezels)
-    cabin.add_quad((-0.505, 0.715, -0.614), (-0.205, 0.715, -0.606),
-                   (-0.205, 0.835, -0.616), (-0.505, 0.835, -0.624), CK_BLACK_GLOSS, flip=False)
+    # Black instrument surround that follows the dash under the cowl's arch
+    xs_c = np.linspace(-0.495, -0.215, 15)
+    face = np.zeros((5, len(xs_c), 3))
+    for j, t in enumerate(np.linspace(0, 1, 5)):
+        end = 1 - 0.18 * np.abs((xs_c + 0.355) / 0.14) ** 6
+        face[j] = np.stack([xs_c, 0.775 + (t - 0.5) * 0.112 * end, -0.586 - 0.055 * (xs_c / 0.69) ** 2 - 0.004 * t], -1)
+    cabin.add_grid(face, CK_BLACK_GLOSS)
+    cabin.add_tube(np.concatenate([face[0], face[1:, -1], face[-1][::-1], face[::-1, 0][1:]]), 0.0026, CK_CHROME, segs=8)
     for k_g, gx, u0, u1 in ((0, -0.428, 0.04, 0.44), (1, -0.282, 0.56, 0.96)):
         g_z = -0.582 - 0.048 * (gx / 0.69) ** 2
         cabin.add_dial_pod((gx, 0.775, g_z), 0.047, -0.06, u0, u1, bezel_m=CK_CHROME, cup_m=CK_BLACK_GLOSS,
@@ -780,17 +788,10 @@ def build_cockpit_files(outdir):
     cabin.add_box((0.34, 0.705, -0.600), (0.145, 0.048, 0.005), CK_PAINT)
     cabin.add_box((0.46, 0.715, -0.594), (0.010, 0.010, 0.006), CK_CHROME)
 
-    # Under-dash woven footwell bulkhead + leather center transmission tunnel + slender shifter
-    cabin.add_quad((-0.68, 0.25, -0.64), (0.68, 0.25, -0.64), (0.68, 0.615, -0.60), (-0.68, 0.615, -0.60),
-                   CK_FABRIC, uv_box=ATLAS_UV["leather_tan"])
-    tun_z = np.linspace(-0.62, 0.45, 14)
-    tun_u = np.linspace(-1.0, 1.0, 11)
-    tun_g = np.zeros((len(tun_z), len(tun_u), 3), dtype=np.float64)
-    for i, z in enumerate(tun_z):
-        tun_g[i, :, 0] = tun_u * 0.135
-        tun_g[i, :, 1] = 0.25 + 0.21 * np.cos(tun_u * np.pi / 2) ** 0.75
-        tun_g[i, :, 2] = z
-    cabin.add_grid(tun_g, CK_LEATHER, uv_box=ATLAS_UV["leather_tan"], flip=True)
+    # Carpeted floor, footwells, tunnel, pedals and the pair of pleated seats
+    cabin.hide = ATLAS_UV["leather_tan"]
+    tub(cabin, lambda z: float(body.WIDTH(z)) - .193, .35, .25, -1.16, .50, (.612, -.606), ATLAS_UV["carpet"], ATLAS_UV["vinyl_black"],
+        [(-.365, .500, .33, .47), (.365, .500, .33, .47)], tunnel=.135, crown=.21)
     # Pleated leather shifter gaiter + slim chrome stalk + ivory knob
     cabin.add_ellipsoid((0.0, 0.46, -0.34), (0.048, 0.032, 0.056), CK_LEATHER, uv_box=ATLAS_UV["leather_tan"])
     cabin.add_tube([(0.0, 0.46, -0.34), (0.0, 0.615, -0.275)], 0.0058, CK_CHROME, segs=10)
@@ -803,21 +804,13 @@ def build_cockpit_files(outdir):
     cabin.add_tube(ws[-1], 0.012, CK_CHROME, segs=10)
     cabin.add_tube(ws[:, 0], 0.013, CK_CHROME, segs=10)
     cabin.add_tube(ws[:, -1], 0.013, CK_CHROME, segs=10)
-    # Slender chrome dash-mounted rearview mirror + beveled silver backing
-    cabin.add_tube([(0.0, 0.840, -0.66), (0.0, 0.945, -0.635)], 0.0055, CK_CHROME, segs=10)
-    cabin.add_box((0.0, 0.955, -0.630), (0.074, 0.022, 0.007), CK_CHROME)
-    cabin.add_quad((-0.068, 0.938, -0.621), (0.068, 0.938, -0.621),
-                   (0.068, 0.972, -0.621), (-0.068, 0.972, -0.621),
-                   CK_MIRROR, uv_box=(0.05, 0.05, 0.95, 0.95))
-
-    # Driver's door mirror, where the outside model carries it.
+    # Inside mirror on its slender stalk, and the driver's round door mirror
+    back = mirror(cabin, (0.0, 0.955, -0.630), slab(.150, .044, .016), yaw=-.18, pitch=.03, surf=CK_MIRROR, depth=.013)
+    cabin.add_tube([(0.0, 0.840, -0.675), (0.0, 0.925, -0.662), back], 0.0050, CK_CHROME, segs=10)
     (foot,), _ = PROBE.on_top(-.775, -.36)
     head = foot + [-.040, .105, -.012]
-    cabin.add_tube([foot, foot + [-.012, .055, -.006], head], .0070, CK_CHROME, segs=10)
-    cabin.add_ellipsoid(head, (.054, .054, .026), CK_CHROME)
-    r = .036
-    cabin.add_quad(head + [-r, -r, .030], head + [r, -r, .024], head + [r, r, .024], head + [-r, r, .030],
-                   CK_WING, uv_box=(0.05, 0.05, 0.95, 0.95))
+    back = mirror(cabin, head, circle(.050), yaw=.36, pitch=.04, surf=CK_WING, depth=.030, lip=.0040)
+    cabin.add_tube([foot + [0, 0, -.045], foot + [-.012, .045, -.045], head + (back - head) * .75 + [0, -.022, 0]], .0070, CK_CHROME, segs=10)
 
     # Authentic slim 300 SL ivory Bakelite 2-spoke steering wheel + slender half chrome horn ring
     wheel.add_classic_wheel(

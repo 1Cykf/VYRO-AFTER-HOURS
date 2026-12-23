@@ -2,7 +2,7 @@
 const GROUPS=[
   // No heading: these stand on their own at the top.
   ['',['route','duo-regroup']],
-  ['Car & world',['garage','walkToggle','lobby','photo']],
+  ['Car & world',['garage','walkToggle','lobby']],
   ['Game',['settings','driver','controls']],
 ];
 
