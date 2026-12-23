@@ -12313,7 +12313,7 @@ function bendAhead(car,far,p){
  }
  if(!car.run?.gates)return main;
  const past=d+far-(Nt+lapEnd);
- if(!valley.road&&past>0&&loops(car))return Ct(Nt+lapEnd)-p+turnFrom(false,lapStart,past);
+ if(past>0&&loops(car))return Ct(Nt+lapEnd)-p+turnFrom(false,lapStart,past);
  const cut=forksOpen(car)&&car.l>0?branchAt(d):null,x=cut?offset(d,cut):0;
  if(!(x>0))return main;
  const w=V(0,9,x)*N(2.5*car.l/x-1,0,1);
