@@ -18,21 +18,25 @@ test('keyboard and gamepad defaults are unique and swaps preserve both actions',
   }
 });
 
-test('P recovers, photo mode is gone, and only the old defaults migrate',()=>{
+test('R recovers, photo mode is gone, and saved keys move over once',()=>{
   const keys=defaultMap('key');
-  assert.equal(keys.recover,'KeyP');
+  assert.equal(keys.recover,'KeyR');
   assert.equal('photo' in keys,false);
-  const saved={key:{...keys,recover:'KeyR',photo:'KeyP'}};
-  const played=({photo,...rest})=>rest;
   const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  let saved;
   try{
     Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>JSON.stringify(saved)}});
-    assert.deepEqual(readConfig().key,keys);
-    saved.recoveryKeys=1;
-    assert.deepEqual(readConfig().key,played(saved.key));
-    delete saved.recoveryKeys;
-    saved.key.recover='F8';
-    assert.deepEqual(readConfig().key,played(saved.key));
+    for(const recoveryKeys of [undefined,1]){
+      saved={recoveryKeys,key:{...keys,recover:'KeyP',photo:'KeyR'}};
+      assert.deepEqual(readConfig().key,keys);
+      saved.key.recover='F8';
+      assert.equal(readConfig().key.recover,'F8');
+      Object.assign(saved.key,{recover:'KeyP',horn:'KeyR'});
+      assert.equal(readConfig().key.recover,'KeyP');
+      assert.equal(readConfig().key.horn,'KeyR');
+    }
+    saved={recoveryKeys:2,key:{...keys,recover:'KeyP'}};
+    assert.equal(readConfig().key.recover,'KeyP');
   }finally{
     if(original)Object.defineProperty(globalThis,'localStorage',original);
     else delete globalThis.localStorage;

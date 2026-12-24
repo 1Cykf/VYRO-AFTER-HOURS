@@ -66,7 +66,7 @@ Run the tests with `node --test`; they live in `tests/`. To exercise the Python 
 
 ## Walking and vehicle condition
 
-Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press P to return immediately. In a private drive the other player sees your parked car. The doors stay shut when you get out.
+Stop and press G or choose Exit car in the pause menu on the alpine road. Walk with W/S, turn with A/D, drag to look around and hold Space to run. The road streams around the parked car, so walking is limited to 115 metres along the road in either direction. Follow the arrow and press G near the car to get in, or press R to return immediately. In a private drive the other player sees your parked car. The doors stay shut when you get out.
 
 A racer sits at the wheel of your car in every outside view and leaves the seat empty when you get out. The model is built in `assets/racer.js`; its trim takes the colour of the car. In a private drive the other player's car has a racer too, whose hands follow their steering. The middle of the GT3 RS steering wheel is built in `assets/porsche-wheel.js`; its rim and paddles come from the car's scan. The Koenigsegg One:1's wheel, vents, instrument hood and centre stack are built in `assets/koenigsegg-cabin.js`.
 
@@ -77,7 +77,7 @@ The cabins in `models/*-cockpit.bin` come from the cars' scans. After building o
 
 Inside the car you can look up to 45 degrees to each side. Outside, the camera still goes all the way round.
 
-The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press P or tap Repair after damage.
+The car diagram above the speedometer faces forward. Each wheel shows remaining condition based on damage and pressure. The body and engine show remaining condition. The brake reading shows available braking after heat fade and the hottest rotor temperature. Press R or tap Repair after damage.
 
 ## Traffic
 
@@ -116,21 +116,21 @@ Press **F2** while driving or select **Driver settings** in the pause menu. Keyb
 | --- | --- | --- |
 | Accelerate / brake | W / S | RT / LT |
 | Steer | A / D | Left stick |
-| Look around / back | Q / E / B | Right stick, pull down for rear view |
+| Look around / back | Comma / period / B | Right stick, pull down for rear view |
 | Handbrake | Tap Space | A |
 | 360 drift | Hold Space for 0.32 seconds while moving forward above 22 mph. Use A or D to choose the direction. Release before the next spin. | — |
 | Shift down / up in manual | Z / X | LB / RB |
 | Traction control / ABS | T / Y | Assign in Controller |
 | Speed limiter | U | Assign in Controller |
 | Horn | Hold J | Hold B |
-| Left / right indicators | Comma / period | D-pad left / right |
-| Hazards | Slash | D-pad down |
+| Left / right indicators | Q / E | D-pad left / right |
+| Hazards | Slash, or the triangle button at the top right | D-pad down |
 | Auto / off / dipped / high | L | D-pad up |
 | Switch high and dipped | K | Assign in Controller |
 | Flash headlights | Hold left Shift | Hold R3 |
 | Radio | O | View / Share |
 | Previous built-in track / next song | I / N | Assign in Controller |
-| Camera / cruise / repair | C / V / P | Y / L3 / X |
+| Camera / cruise / repair | C / V / R | Y / L3 / X |
 | Pause | Esc | Menu / Options |
 
 Driving includes traction intervention, ABS, a throttle limiter in km/h, horn volume, indicator speed, auto-cancel, indicator sound and a status overlay. The limiter cuts engine power and does not brake downhill. Feedback includes a rumble test, vibration intensity, stick dead zone, response curve, steering sensitivity and camera sensitivity. Rumble requires a controller and browser with dual-rumble support.
