@@ -1094,3 +1094,29 @@ test("expressway drivers flash, sound the horn and go round a slow player",()=>{
     setExpressway(false);
   `);
 });
+
+test("steering calms down at speed, and stays quick in town and on the handbrake",()=>{
+  runGame(`
+    setExpressway(true);
+    const drive=(mph,id=5)=>{
+      const car=new PR();car.select(id);car.reset(30000,"drive");
+      Object.assign(car,{run:{gates:false,expressway:true},started:true,wetness:0,trafficEnabled:false,vel:mph/2.237,l:2.25,yaw:0});
+      return car;
+    };
+    const steer=(car,turn,time,hand=0)=>{for(let i=0;i<time*60;i++){car.traffic.length=0;car.tick({throttle:.4,brake:0,hand,turn},1/60)}};
+    // Swing right, left and back at full lock, held for half a second and longer.
+    for(const id of [5,36])for(const mph of [120,160])for(const hold of [.25,.5]){
+      const car=drive(mph,id);let far=0;
+      for(const [turn,time] of [[1,hold],[-1,hold*2],[1,hold],[0,.6]])for(let i=0;i<time*60;i++){steer(car,turn,1/60);far=Math.max(far,Math.abs(car.l-2.25))}
+      assert.ok(far<(hold>.4?7:2),id+" at "+mph+" sways "+far);
+      assert.equal(car.bodyWear,0);
+    }
+    const after=(mph,hand)=>{const car=drive(mph);steer(car,1,.15,hand);return car.angle};
+    assert.ok(after(25,0)>.8);
+    assert.ok(after(120,0)<.55 && after(120,0)>.3);
+    assert.ok(after(120,1)>.6);
+    // Holding the key still reaches a firm turn.
+    const car=drive(100);steer(car,1,.4);assert.ok(car.angle>.6);
+    setExpressway(false);
+  `);
+});
