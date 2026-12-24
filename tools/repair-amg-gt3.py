@@ -44,8 +44,8 @@ def lamp(s, fine):
     m3.walls(out, s, .042, GLOSS_BLACK)
     out.skin(s, tri, HOLLOW, .040)
     # Light guide round the edge, standing proud of a black frame
-    out.skin(s, band(tri, inset, .0035, .0155), GLOSS_BLACK, .0175)
-    out.skin(s, band(tri, inset, .0060, .0110), TAIL, .0110)
+    out.skin(s, band(tri, inset, .0035, .0155), GLOSS_BLACK, .0125)
+    out.skin(s, band(tri, inset, .0060, .0110), TAIL, .0070)
     inner = cut(tri, lambda ab: inset(ab) - .0165)[1]
     pitch, gap = (.0135, .0028) if fine else (.054, .004)
     def row(lo, hi, x0, x1, code, sink, flute=0., step=pitch):
@@ -54,10 +54,10 @@ def lamp(s, fine):
         if not step: out.skin(s, strip, code, sink, flute); return
         for k in range(int(np.ceil((x1 - x0) / step))):
             out.skin(s, band(strip, x, x0 + k * step, x0 + (k + 1) * step - gap), code, sink, flute)
-    for side in (-1, 1):  # brake LEDs above and below
-        c = side * .0125; row(c - .0042, c + .0042, .40, .79, BRAKE, .016)
-    row(-.0056, .0056, .556, .735, AMBER, .013, .0045, step=.0225 if fine else 0)
-    row(-.0056, .0056, .430, .545, CREAM, .017, .006, step=0)
+    for side in (-1, 1):  # LEDs above and below, dim until the brakes come on
+        c = side * .0125; row(c - .0038, c + .0038, .40, .79, TAIL, .011)
+    row(-.0066, .0066, .556, .735, AMBER, .0055, .0045, step=.0225 if fine else 0)
+    row(-.0062, .0062, .430, .545, CREAM, .010, .006, step=0)
     return out
 
 
@@ -67,7 +67,7 @@ def repair(head, q, parts, s, dst, fine):
         gone |= panel(P * [side, 1, 1], T, tag); out = lamp(s, fine)
         p, n, t = (np.concatenate(k) for k in (out.p, out.n, out.t)); new.append((p * [side, 1, 1], n * [side, 1, 1], t))
     print(dst, "removed", gone.sum(), "made", sum(len(p) for p, _, _ in new) // 3)
-    c = P[T].mean(1); strip = (tag == AMBER) & (np.abs(c[:, 0]) > .6) & (np.abs(c[:, 0]) < .84) & (c[:, 1] > .45) & (c[:, 1] < .66) & (c[:, 2] < -1.7) & (c[:, 2] > -2.1)
+    c = P[T].mean(1); strip = (tag == AMBER) & (np.abs(c[:, 0]) > .56) & (np.abs(c[:, 0]) < .84) & (c[:, 1] > .45) & (c[:, 1] < .66) & (c[:, 2] < -1.7) & (c[:, 2] > -2.1)
     print("  running light", strip.sum(), "triangles", np.abs(c[strip]).min(0).round(3), np.abs(c[strip]).max(0).round(3))
     r = g[T[strip].reshape(-1)].copy(); r[:, 6] = CREAM; rows = [r.astype(float)]; gone |= strip
     for p, n, t in new:
@@ -83,7 +83,9 @@ def repair(head, q, parts, s, dst, fine):
 def main(full, lite, dst, dst_lite):
     head, q, parts = m3.read(full); g, T = parts[0]; P = g[:, :3] / q; tag = g[T[:, 0], 6]; on = panel(P, T, tag)
     edge = m3.loop(P, T[on], (.3, .64, 1.68), (.9, .78, 2.22)); print("opening", len(edge), edge.min(0).round(3), edge.max(0).round(3))
-    d = (.5, 0, .87); first = Skin(edge, d); s = Skin(edge, d, m3.outermost(P[T[on]], first))
+    d = (.5, 0, .87); first = Skin(edge, d); more = m3.outermost(P[T[on]], first, .02)
+    # Leave out the painted reflector's hollow, so the cover is one even curve.
+    s = Skin(edge, d, more[np.abs(more @ first.d - first.h(first.ab(more))) < .007])
     repair(head, q, parts, s, dst, True)
     repair(*m3.read(lite), s, dst_lite, False)
 
