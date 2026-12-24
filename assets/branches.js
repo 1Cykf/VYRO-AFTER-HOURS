@@ -1,6 +1,6 @@
 import {extraWidth,EXTRA} from "./road-width.js";
 import {valley} from "./valley.js";
-import {inTube,cityTube,lapStart,lapMouth} from "./tubes.js";
+import {inTube,farTube,lapStart,lapMouth} from "./tubes.js";
 // The existing route uses survey distance d and signed lateral offset l in
 // metres. Keep that same frame for physics, tyres, scenery, map and both peers.
 const edge=4.585,divider=10;
@@ -15,8 +15,11 @@ const fork=(start,spanEnd,name)=>Object.assign([start,start+212,22],
   {pad:EXTRA,portal:start+142,leave:start+202,spanEnd,name});
 const toriiRoad=fork(718,818,"Sakura Pass");
 // The exit to the Bay Expressway, through a tunnel to the start of the highway.
-export const highwayExit=fork(2902,3011,"Bay Expressway");
-export const gates=[toriiRoad,highwayExit];
+export const highwayExit=Object.assign(fork(2902,3011,"Bay Expressway"),{city:"bay"});
+// And the one to Aurora Pass, off the long bridge past San Luca.
+export const auroraExit=Object.assign(fork(8942,9061,"Aurora Pass"),{city:"aurora"});
+export const gates=[toriiRoad,highwayExit,auroraExit];
+export const exitTo=city=>gates.find(cut=>cut.city===city);
 const forkBy=(d,past=0)=>valley.city?undefined:gates.find(([a,b])=>d>=a&&d<=b+past);
 export function branchAt(d){return forkBy(d)}
 export function offset(d,cut=branchAt(d)){
@@ -56,13 +59,19 @@ export function passTorii(car){
   if(!valley.road)return enter(car,toriiRoad,torii.arrive);
   return car.d<torii.arrive-1?comeBack(car,toriiRoad,torii.arrive):0;
 }
-// The same for the exit to the highway: 1 on to it, -1 back to the exit, and 2 from
-// its far end to the start of the valley road.
+// The same for the exits to the highway and Aurora Pass: 1 on to it, -1 back to the
+// exit, and 2 from its far end to the start of the valley road. `car.bound` is which.
 export function passHighway(car){
   if(!car.run?.highway||car.mode!=="drive")return 0;
-  const {arrive,leave}=cityTube;
-  if(!valley.city)return isOpen(car.run,highwayExit)?enter(car,highwayExit,arrive):0;
-  if(car.d<arrive-1)return comeBack(car,highwayExit,arrive);
+  if(!valley.city){
+    const cut=branchAt(car.d);
+    if(!cut?.city||!isOpen(car.run,cut)||!enter(car,cut,farTube(cut.city).arrive))return 0;
+    car.bound=cut.city;
+    return 1;
+  }
+  const {arrive,leave}=farTube();
+  car.bound=valley.city;
+  if(car.d<arrive-1)return comeBack(car,exitTo(valley.city),arrive);
   if(car.d<leave)return 0;
   car.d+=lapStart-leave;
   return 2;
@@ -177,8 +186,8 @@ export function gateAt(d,l){
 }
 // The everyday road and Sakura Pass open the torii road. Events and Drift do not.
 const gatesOpen=car=>!!car.run?.gates;
-// A private drive keeps both cars in the valley, so only solo runs have the exit.
-const isOpen=(run,cut)=>!!run?.gates&&!valley.road&&!valley.city&&(cut!==highwayExit||!!run.highway);
+// A private drive keeps both cars in the valley, so only solo runs have the exits.
+const isOpen=(run,cut)=>!!run?.gates&&!valley.road&&!valley.city&&(!cut.city||!!run.highway);
 export const forksOpen=car=>{const cut=branchAt(car.d);return !!cut&&isOpen(car.run,cut)};
 // Whether the fork nearest to the car is open. They are far enough apart that
 // only one is ever in sight.
@@ -205,7 +214,7 @@ export function toriiSlope(car){
 // the far side of the tunnel, whichever way it is driven. The tunnel at the end of
 // the highway does the same; `offAir` carries it over to the start of the valley.
 export function noSignal(car){
-  if(valley.city)return !!car.run?.highway&&(car.d<cityTube.mouth||car.d>cityTube.exit);
+  if(valley.city)return !!car.run?.highway&&(car.d<farTube().mouth||car.d>farTube().exit);
   if(!gatesOpen(car))return false;
   if(car.offAir&&car.d<lapMouth)return true;
   if(valley.road)return car.d<torii.mouth;
@@ -220,7 +229,7 @@ export function drawCuts(ctx,d,project,run){
     ctx.beginPath();
     for(let s=cut[0];s<=cut[1];s+=2)ctx.lineTo(...project(s,offset(s,cut)));
     ctx.lineWidth=4.2;ctx.strokeStyle="#15232b";ctx.stroke();
-    ctx.lineWidth=2.45;ctx.strokeStyle=cut===highwayExit?"#7fe0c4":"#ff9dbb";ctx.stroke();
+    ctx.lineWidth=2.45;ctx.strokeStyle=cut.city==="aurora"?"#8f9bff":cut.city?"#7fe0c4":"#ff9dbb";ctx.stroke();
   }
 }
 export function forkHint(car){
@@ -319,7 +328,7 @@ export function buildCuts(game,T){
     const width=d=>Math.abs(offset(d,cut)),half=edge+cut.pad,railX=4.45+cut.pad;
     const broad=d=>flare(d);
     const sep=d=>!!islandAt(cut,d);
-    const steel=cut===highwayExit?[.29,.33,.35]:[.62,.105,.05],concrete=[.32,.315,.306];
+    const steel=cut.city?[.29,.33,.35]:[.62,.105,.05],concrete=[.32,.315,.306];
     function rail(d,base,s){
       const p=(t,x,y)=>at(t,base(t)+s*x,y);
       const section=[[0,-.72],[0,.12],[.33,.12],[.33,-.72]];

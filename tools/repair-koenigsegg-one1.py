@@ -93,7 +93,7 @@ def front(P, fine):
     dots = np.array([[.779, .568, -1.917], [.797, .582, -1.890], [.808, .598, -1.864], [.817, .613, -1.834], [.822, .628, -1.801]])
     line = np.vstack([dots[0] - (dots[1] - dots[0]) * .9, dots, dots[-1] + (dots[-1] - dots[-2]) * .8]); up = np.tile([.30, .30, -.90], (len(line), 1)); up /= np.linalg.norm(up, axis=1, keepdims=True)
     out = Pile(); n = 40 if fine else 8
-    tube(out, line + up * .001, up, .0110, .0050, GLOSS_BLACK, n); tube(out, line + up * .004, up, .0062, .0052, CREAM, n)
+    tube(out, line + up * .001, up, .0150, .0050, GLOSS_BLACK, n); tube(out, line + up * .004, up, .0095, .0062, CREAM, n)
     return out
 
 
@@ -104,6 +104,8 @@ def repair(src, dst, fine):
     size = {k: np.ptp(P[T[part == k]].reshape(-1, 3), axis=0).max() for k in np.unique(part[front_leds])}
     big = front_leds & np.isin(part, [k for k, r in size.items() if .009 < r < .03]); small = front_leds & np.isin(part, [k for k, r in size.items() if r <= .009])
     print(dst, "ring", ring.sum(), "rod", rod.sum(), "hidden LEDs", old.sum(), "large", big.sum(), "small", small.sum())
+    # The reflectors low in the bumper are plain tail lights, not brake lights that never go out.
+    g[T[(tag == BRAKE) & (c[:, 1] < .5) & (c[:, 2] > 1.7)].reshape(-1), 6] = TAIL
     gone = ring | rod | old | big | small; new = []
     for side in (1, -1):
         for o in (rear(P[T[ring & (c[:, 0] * side > 0)]].reshape(-1, 3) * [side, 1, 1], fine), front(P, fine)):

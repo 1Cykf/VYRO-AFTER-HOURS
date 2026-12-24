@@ -23,6 +23,7 @@ import struct
 import sys
 
 import numpy as np
+from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from PIL import Image, ImageDraw, ImageFilter
@@ -40,6 +41,7 @@ PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, TYRE = 0, 1, 2, 3, 4, 5, 
 RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, BLUE, AMBER = 7, 8, 9, 10, 11, 12, 13
 INTERIOR, RIM, CALIPER, DISC = 14, 15, 16, 17
 TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY = 18, 19, 20, 21
+CLEAR_GLASS = 23
 ORANGE = 24
 SMOKED = 26   # see-through red lid of a tail lamp
 HOLLOW = 27   # the dark inside of a tail lamp
@@ -70,6 +72,49 @@ def ferrari_badges(images, p):
     codes[plain & (codes == 99)] = 98
     codes[chrome] = CHROME
     return codes
+
+
+def trx_badges(images, p):
+    """Lettering of the RAM TRX: the clear part round it falls away."""
+    im = images[p["img"]].convert("RGBA").resize((1152, 1152), Image.BICUBIC); a = np.asarray(im, float) / 255
+    red = (a[..., 0] > .45) & (a[..., 1] < .3)
+    clear = (a[..., 3] < .5) | (a[..., :3].min(2) > .75)
+    return np.where(clear, 98, np.where(red, RED_LENS, 99))
+
+
+def raptor_lamps(images, p):
+    """The lamps of the Raptor R are one picture. Its glow map tells the light
+    guides, which are orange there, from the projectors, which are white."""
+    lit = _rgb(_picture(images, dict(p, img=30)))
+    r, g, b = _rgb(images[29].convert("RGB").resize((lit[0].shape[1], lit[0].shape[0]), Image.BICUBIC)); lum = .3 * r + .59 * g + .11 * b
+    glow = .3 * lit[0] + .59 * lit[1] + .11 * lit[2]; orange = (lit[0] > .45) & (lit[2] < .35); grey = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b) < .16
+    codes = np.where(lum > .62, CHROME, np.where(lum > .3, METAL, GLOSS_BLACK))
+    codes[grey & ndimage.binary_opening(orange, iterations=2)] = CREAM
+    # the round lenses are noisy photographs: a clean disc in a chrome ring
+    k = max(1, round(lit.shape[1] / 256))
+    lens = ndimage.binary_opening(ndimage.binary_fill_holes(ndimage.binary_closing(grey & ~orange & (glow > .22), iterations=4 * k)), iterations=2 * k)
+    codes[lens] = CHROME
+    codes[ndimage.binary_erosion(lens, iterations=2 * k)] = HEADLAMP
+    red = (r > .3) & (g < r * .4)
+    codes[red] = np.where(r[red] > .7, TAIL, HOLLOW)
+    codes[(r > .4) & (g > r * .4) & (g < r * .8) & (b < g * .6)] = AMBER
+    return codes
+
+
+def raptor_marks(images, p):
+    """Badges and stripes, cut out along their own edges."""
+    im = images[p["img"]].convert("RGBA").resize((1536, 1536), Image.BICUBIC); a = np.asarray(im, float) / 255; lum = a[..., :3].mean(2)
+    codes = np.where(lum > .5, CHROME, np.where(lum > .2, TRIM_GREY, GLOSS_BLACK)); codes[(a[..., 0] > .5) & (a[..., 1] < .3)] = RED_LENS; codes[(a[..., 0] > .5) & (a[..., 2] < .3) & (a[..., 1] > .4)] = AMBER
+    codes[a[..., 3] < .5] = 98
+    return codes
+
+
+def dark_mesh(limit, bar=GLOSS_BLACK, hole=MATTE_BLACK):
+    """A grille that only exists as a small repeating picture of its bars."""
+    def read(images, p):
+        im = images[p["img"]].convert("L"); im = im.resize((im.width * 4, im.height * 4), Image.BICUBIC)
+        return np.where(np.asarray(im, float) > limit, bar, hole)
+    return read
 
 
 def ferrari_banner(images, p):
@@ -375,14 +420,24 @@ DROP = -9
 CARS = {
     "ram-trx": {
         "src": "ram/FINAL_MODEL_L.fbx",
-        "front": "+z", "wheelbase": 3.685, "rim": 0.58,
-        "retag": [(r"InteriorA_Material", lambda P: (P[:, 1] > 1.84) & (np.abs(P[:, 0]) < 0.8) & (P[:, 2] > -1.25) & (P[:, 2] < 0.95), TRIM_GREY)],
+        "front": "+z", "wheelbase": 3.685, "rim": 0.58, "budget": (400000, 34000),
+        "cut": [(r"_2021BadgeA", trx_badges, .0016), (r"_2021Grille2A", dark_mesh(22), .003), (r"_2021Grille1A", dark_mesh(60), .004)],
+        "retag": [(r"InteriorA_Material", lambda P: (P[:, 1] > 1.84) & (np.abs(P[:, 0]) < 0.8) & (P[:, 2] > -1.25) & (P[:, 2] < 0.95), TRIM_GREY),
+                  # clear covers over the lamps, so that what is inside shows
+                  (r"Window_Material", lambda P: (P[:, 1] < 1.45) & ((P[:, 2] < -2.3) | (P[:, 2] > 2.6)), CLEAR_GLASS),
+                  # headlamp: black housing, two projectors in chrome frames
+                  (r"LightA", lambda P: (P[:, 2] < -2.3) & (P[:, 1] > .95), GLOSS_BLACK, (HEADLAMP,)),
+                  (r"LightA", lambda P: (P[:, 1] > 1.09) & (P[:, 1] < 1.170) & (((np.abs(P[:, 0]) > .630) & (np.abs(P[:, 0]) < .760) & (P[:, 2] < -2.61)) | ((np.abs(P[:, 0]) > .778) & (np.abs(P[:, 0]) < .910) & (P[:, 2] < -2.51) & (P[:, 2] > -2.60))), CHROME),
+                  (r"LightA", lambda P: (P[:, 1] > 1.106) & (P[:, 1] < 1.160) & (((np.abs(P[:, 0]) > .651) & (np.abs(P[:, 0]) < .742) & (P[:, 2] < -2.665)) | ((np.abs(P[:, 0]) > .794) & (np.abs(P[:, 0]) < .894) & (P[:, 2] < -2.535) & (P[:, 2] > -2.59))), HEADLAMP),
+                  (r"LightA", lambda P: (np.abs(P[:, 0]) > .919) & (P[:, 2] < -2.36) & (P[:, 2] > -2.55) & (P[:, 1] > 1.10), AMBER),
+                  # tail lamp: tools/finish-trx.py puts its lights over this dark back
+                  (r"LightA", lambda P: (P[:, 2] > 2.6) & (P[:, 1] < 1.45), HOLLOW, (TAIL,))],
         "rules": [
             (r"Wheel", "wheel"),
             (r"Calliper", CALIPER),
             (r"Paint_Material", PAINT),
             (r"WindowInside|Window_Material", GLASS),
-            (r"RED_GLASS", TAIL),
+            (r"RED_GLASS", SMOKED),
             (r"ORANGE_GLASS", AMBER),
             (r"LightA_Material", "lamp"),
             (r"InteriorTilling", TRIM_GREY),
@@ -397,11 +452,18 @@ CARS = {
     },
     "raptor-r": {
         "src": "ford/2024_ford_f-150_raptor_r.glb",
-        "front": "+z", "wheelbase": 3.693, "rim": 0.57,
+        "front": "+z", "wheelbase": 3.693, "rim": 0.57, "budget": (330000, 32000),
+        "cut": [(r"^Light\|", raptor_lamps, .0016), (r"^Logo(_D)?\|", raptor_marks, .0016), (r"^RaptorGrille_F\|", dark_mesh(40), .004)],
         # bumpers, arches, steps, grille and bed are black plastic, not bare metal
         "retag": [
-            (r".", lambda P: np.ones(len(P), bool), MATTE_BLACK, (METAL,)),
-            (r".", lambda P: (P[:, 1] < .65) | (P[:, 2] < -1.3), MATTE_BLACK, (CHROME,)),
+            (r"^(?!Light)", lambda P: np.ones(len(P), bool), MATTE_BLACK, (METAL,)),
+            (r"^Logo", lambda P: P[:, 1] < .8, MATTE_BLACK, (CHROME,)),
+            (r"^(?!Light|Logo)", lambda P: (P[:, 1] < .65) | (P[:, 2] < -1.3), MATTE_BLACK, (CHROME,)),
+            (r"^Light\|", lambda P: (P[:, 2] > 1) & (P[:, 0].__abs__() > 1.0), RED_LENS, (CREAM,)),
+            (r"^Light\|", lambda P: P[:, 2] > 1, HEADLAMP, (CREAM,)),
+            # clear covers over the front lamps and smoked red ones over the tail lamps
+            (r"^Light_glass", lambda P: P[:, 2] < -1.9, CLEAR_GLASS, (GLASS,)),
+            (r"^Light_glass", lambda P: P[:, 2] > 1.9, SMOKED, (GLASS,)),
         ],
         "rules": [
             (r"^tire\|", TYRE),

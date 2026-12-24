@@ -41,8 +41,12 @@ export function widen(widths,d,l){
 }
 
 export let extraWidth=()=>0;
+let elsewhere=null;
+// A road of its own, such as Aurora Pass, sets its widths itself.
+export function setWidths(extra){elsewhere=extra}
+const spread=(l,w)=>{const x=Math.abs(l);return !x||x>=32?l:l+Math.sign(l)*w*Math.min(1,x/3.96,(32-x)/22)};
 export function roadProfile(widths){
-  const lateral=(d,l)=>widen(widths,d,l);
+  const lateral=(d,l)=>elsewhere?spread(l,elsewhere(d)):widen(widths,d,l);
   const extra=d=>lateral(d,4)-4;
   function original(d,l){
     const w=extra(d),x=Math.abs(l);

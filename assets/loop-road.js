@@ -1,10 +1,11 @@
-import {gates,torii,highwayExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=12";
+import {gates,torii,highwayExit,auroraExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=13";
 import {valley} from "./valley.js";
 import {extraWidth} from "./road-width.js";
-import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade,cityTube} from "./tubes.js";
+import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade,cityTube,auroraTube} from "./tubes.js";
+import {place} from "./aurora.js?v=1";
 // Pairs of tunnels join places that are far apart: the torii road to Sakura Pass,
-// the end of the road back to its start, the exit to the Bay Expressway, and the end
-// of that highway to the start of the valley road. The car changes place at a
+// the end of the road back to its start, the exits to the Bay Expressway and Aurora Pass, and the ends
+// of those to the start of the valley road. The car changes place at a
 // joint deep inside. Each tunnel of a pair is built with the far half of its
 // partner attached, so what the driver sees is the same on both sides of the joint.
 export function loopRoad(T,game,length){
@@ -19,6 +20,8 @@ export function loopRoad(T,game,length){
   const side=(d,l)=>plain(d,l,-crown(d,l));
   // The highway is straight, and lies in a space of its own.
   const city=(d,l)=>V(l,-.00117*l*l,-d);
+
+  const north=(d,l)=>place(d,l,-.00117*l*l);
 
   // Cross-sections of the road from station `from` to `to`, `s` metres along.
   // `road` is one of the forks, or the highway.
@@ -278,6 +281,10 @@ export function loopRoad(T,game,length){
     survey(cityTube.arrive,cityTube.mouth,city),
     {pad:highwayExit.pad,foot:-46,sakura:false},{pad:highwayExit.pad,inCity:true});
   const [last]=pair(["highway end"],survey(cityTube.leave,cityTube.exit,city),survey(lapStart,lapMouth),{inCity:true});
+  const [climb,dawn]=pair(["aurora exit","aurora start"],survey(auroraExit.leave,auroraExit.portal,auroraExit),
+    survey(auroraTube.arrive,auroraTube.mouth,north),
+    {pad:auroraExit.pad,foot:-46,sakura:false},{pad:auroraExit.pad,inCity:true});
+  const [dusk]=pair(["aurora end"],survey(auroraTube.leave,auroraTube.exit,north),survey(lapStart,lapMouth),{inCity:true});
 
   function board(entry,text,colour){
     const c=document.createElement("canvas"),x=c.getContext("2d");
@@ -308,15 +315,18 @@ export function loopRoad(T,game,length){
   board(entry,"↻  Lago di Sera  ·  Start","#17456b");
   board(ramp,"E 52  ·  Bay Expressway","#045450");
   board(last,"Autumn Valley  ·  Lago di Sera","#17456b");
+  board(climb,"Aurora Pass  ·  Northern Lights","#1b2559");
+  board(dusk,"Autumn Valley  ·  Lago di Sera","#17456b");
 
-  // Green signs lead up to the exit: two beside the road and one over the ramp.
+  // Signs lead up to each exit: two beside the road and one over the ramp.
+  function exitSigns(cut,route,name,colour){
   const signs=new T.Group();
-  signs.name="Highway exit / signs";signs.visible=false;
+  signs.name=name+" exit / signs";signs.visible=false;
   game.scene.add(signs);
   function sign(at,w,h,low,legs,draw){
     const c=document.createElement("canvas"),x=c.getContext("2d"),pos=[],uv=[];
     c.width=1024;c.height=512;
-    x.fillStyle="#045450";x.fillRect(0,0,1024,512);
+    x.fillStyle=colour;x.fillRect(0,0,1024,512);
     x.strokeStyle="#edf6e9";x.lineWidth=12;x.strokeRect(20,20,984,472);
     x.fillStyle="#faf8ed";x.textAlign="center";x.textBaseline="middle";
     draw(x);
@@ -336,24 +346,28 @@ export function loopRoad(T,game,length){
     for(const [u,v] of [[-.16,1],[-.16,-.2],[-.55,-.2],[0,-1],[.55,-.2],[.16,-.2],[.16,1]])x.lineTo(u*r,v*r);
     x.fill();x.restore();
   };
-  const [turn]=highwayExit;
+  const [turn]=cut;
   for(const [d,far] of [[turn-300,"300 m"],[turn-8,""]]){
     const yaw=T.heading(d)+.1,c=Math.cos(yaw),s=Math.sin(yaw),p=point(d,(far?9:7.7)+extraWidth(d),0),root=V(p.x,p.y,p.z);
     sign((x,y,z)=>V(root.x+c*x+s*z,root.y+y,root.z+s*x-c*z),far?4.6:3.9,far?2.3:1.95,2.1,[[-1.4,-3],[1.4,-3]],x=>{
-      x.font="600 78px system-ui,sans-serif";x.fillText("E 52",190,110);
-      x.font="700 98px system-ui,sans-serif";x.fillText("Bay Expressway",512,245);
+      x.font="600 78px system-ui,sans-serif";x.fillText(route,190,110);
+      x.font="700 98px system-ui,sans-serif";x.fillText(name,512,245);
       x.font="600 92px system-ui,sans-serif";x.fillText(far||"EXIT",430,390);arrow(x,720,385,74);
     });
   }
   {
-    const d=highwayExit.islands[0][0]+5,yaw=toriiYaw(T,d),c=Math.cos(yaw),s=Math.sin(yaw);
+    const d=cut.islands[0][0]+5,yaw=toriiYaw(T,d),c=Math.cos(yaw),s=Math.sin(yaw);
     sign((x,y,z)=>{const p=beside(T,d,x);return V(p.x+s*z,p.y+y,p.z-c*z)},8.4,2.7,5.7,[[-6.3,-.6],[6.3,-.6]],x=>{
-      x.font="600 78px system-ui,sans-serif";x.fillText("E 52",512,100);
-      x.font="700 106px system-ui,sans-serif";x.fillText("Bay Expressway",512,235);
+      x.font="600 78px system-ui,sans-serif";x.fillText(route,512,100);
+      x.font="700 106px system-ui,sans-serif";x.fillText(name,512,235);
       x.font="700 110px system-ui,sans-serif";x.fillText("↑         ↑",512,390);
     });
   }
   signs.updateMatrixWorld(true);
+  return signs;
+  }
+  const exits=[[highwayExit,ramp,exitSigns(highwayExit,"E 52","Bay Expressway","#045450")],
+    [auroraExit,climb,exitSigns(auroraExit,"R 66","Aurora Pass","#1b2559")]];
   live.length=length;live.mouth=torii.mouth;
   // Metres past the portal of the side road that a car is on.
   live.inside=(d,l)=>{const cut=branchAt(d);return cut&&laneCenter(d,l)?d-cut.portal:-1/0};
@@ -362,7 +376,7 @@ export function loopRoad(T,game,length){
   // a column-major 4x4: everything seen there looks the same from here.
   const frame=({r,u,f,p})=>[r,u,f,p];
   function joint(kind,way){
-    const pairOf=joints[kind==="torii"?"torii":kind==="lap"?"lighthouse":way===2?"highway end":"highway exit"];
+    const pairOf=joints[kind==="torii"?"torii":kind==="lap"?"lighthouse":way===2?kind+" end":kind+" exit"];
     if(!pairOf)return null;
     const [a,b]=(way<0?pairOf.slice().reverse():pairOf).map(frame);
     const m=[];
@@ -378,23 +392,29 @@ export function loopRoad(T,game,length){
     // Runs once the camera has its place for this frame, or a swap shows a gap.
     look(){
       let most=0;
-      for(const t of [entry,exit,under,out,ramp,arrival,last])if(t.group.visible)most=Math.max(most,t.look(game.camera.position));
+      for(const t of [entry,exit,under,out,ramp,arrival,last,climb,dawn,dusk])if(t.group.visible)most=Math.max(most,t.look(game.camera.position));
       this.hidden=most>=1;
     },
     update(car){
       inTunnel=tubeShade(car.d,car.l)>.6;
       daylight(inTunnel);
       const open=loops(car),free=!!car.run?.gates,d=car.d,on=valley.city,[fork]=gates;
-      arrival.group.visible=on&&d<900;
-      last.group.visible=on&&d>cityTube.end-1300;
-      const [a,b]=highwayExit,leaving=!on&&d>a-900&&d<b+620&&nearestOpen(car);
-      ramp.group.visible=leaving;signs.visible=leaving;
+      arrival.group.visible=on==="bay"&&d<900;
+      last.group.visible=on==="bay"&&d>cityTube.end-1300;
+      dawn.group.visible=on==="aurora"&&d<900;
+      dusk.group.visible=on==="aurora"&&d>auroraTube.end-1300;
+      let leaving=null;
+      for(const [cut,tunnel,signs] of exits){
+        const seen=!on&&d>cut[0]-900&&d<cut[1]+620&&nearestOpen(car);
+        tunnel.group.visible=signs.visible=seen;
+        if(seen)leaving=tunnel;
+      }
       live.open=open;live.free=free;live.l=car.l;
       entry.group.visible=open&&d>length-1300;
       exit.group.visible=open&&d<640;
       under.group.visible=free&&!valley.road&&d>fork[0]-900&&d<fork[1]+620;
       out.group.visible=free&&valley.road&&d<torii.mouth+900;
-      const near=entry.group.visible?entry:exit.group.visible&&d<330?exit:under.group.visible?under:out.group.visible?out:leaving?ramp:null;
+      const near=entry.group.visible?entry:exit.group.visible&&d<330?exit:under.group.visible?under:out.group.visible?out:leaving;
       bore(near?.boxes);
       if(tubeShade(d,car.l)>0)game.u.tunnelHue.value.set(.98,.9,.76);
     }

@@ -102,6 +102,9 @@ def load_glb(path):
         bump = m.get("normalTexture")
         if bump is not None:
             image(bump["index"])
+        glow = m.get("emissiveTexture")
+        if glow is not None:
+            image(glow["index"])
         return {"rgba": col, "bump": gl["textures"][bump["index"]].get("source") if bump is not None else None,
                 "metal": pbr.get("metallicFactor", 1.0) if pbr.get("metallicFactor") is not None else 1.0,
                 "rough": pbr.get("roughnessFactor", 1.0) if pbr.get("roughnessFactor") is not None else 1.0,
