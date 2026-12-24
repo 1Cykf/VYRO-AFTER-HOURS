@@ -275,11 +275,19 @@ def wheel_sheet(tyre, stripe=99, letters=False):
     return read
 
 
+def glow(limit):
+    """lamp_glow for lamps whose strips are drawn darker."""
+    def read(images, p):
+        r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(2)))
+        return np.where(.3 * r + .59 * g + .11 * b > limit, 99, GLOSS_BLACK)
+    return read
+
+
 def amber_glow(images, p):
     """lamp_glow for a sheet that also carries an orange indicator lens."""
     codes = lamp_glow(images, p)
     r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(3)))
-    codes[(r > .4) & (g > r * .25) & (g < r * .75) & (b < r * .35)] = AMBER
+    codes[(r > .4) & (g > r * .25) & (g < r * .75) & (b < r * .6)] = AMBER
     return codes
 
 
@@ -301,7 +309,7 @@ def studio(wheel, tyre, windows=lambda P: P[:, 1] < 0, cut=(), rules=(), retag=(
         "cut": [*cut,
                 (r"\dLightA_", lamp_glow, 5e-5),
                 (r"Badge[AB]_", BADGE, 1.5e-5),
-                (r"ManufacturerPlate", PLATE, 1e-5),
+                (r"ManufacturerPlate", PLATE, 3e-6, None, 1.2e-4),
                 (r"\dGrille", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.1, high=.4, clear=98), 5e-5),
                 (wheel, wheel_sheet(tyre, RED_LENS, True), 5e-5)],
         "retag": [(r"\d(Coloured|Interior[AB]|EngineA|SeatBelt|Textured\w+)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
@@ -936,6 +944,7 @@ CARS = {
                   (r"m4car_(bodykit_)?plast", lambda P: P[:, 2] > 1.7, HEADLAMP, (97,)),
                   (r"m4car_(bodykit_)?plast", lambda P: P[:, 2] <= 1.7, CHROME, (97,)),
                   (r"m4car_glass", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP, (GLASS,))],
+        "detail": [(lambda P: (P[:, 2] > 1.75) & (P[:, 1] > .68) & (P[:, 1] < .96), .5)],
         # The threads are 4 mm wide in the source and vanish behind a moving car.
         "bold": [{"mat": r"m4car_emissive", "test": lambda P: (P[:, 2] > 1.6) & (P[:, 1] > .8), "by": .0034, "out": .003}],
         "plates": [{"text": "M4 COMP", "at": (0, .755), "size": (.44, .105)}],
@@ -1185,9 +1194,10 @@ CARS = {
     },
     "lamborghini-diablo-gt": studio(
         r"_Wheel1A_3D_3DWheel1", .376, src="2000_lamborghini_diablo_gt.glb", wheelbase=2.65,
-        cut=[(r"\dLightA_", amber_glow, 5e-5)],
+        cut=[(r"\dLightA_", amber_glow, 5e-5), (r"GrilleAlpha", tones(dark=MATTE_BLACK, grey=MATTE_BLACK, light=TRIM_BLACK, clear=98), 5e-5)],
         rules=[(r"^Light_glass", None), (r"^Red_glass", TAIL), (r"^Orange_Glass", AMBER)],
-        retag=[(r"^Red_glass", lambda P: P[:, 1] > .9, BRAKE)]),
+        retag=[(r"^Red_glass", lambda P: P[:, 1] > .9, BRAKE),
+               (r"\dColoured_", lambda P: (P[:, 2] > 1.9) & (np.abs(P[:, 0]) < .37) & (P[:, 1] > .62), MATTE_BLACK)]),
     "mclaren-gt": {
         "src": "2020_mclaren_gt.glb",
         "front": "+z", "wheelbase": 2.675, "rim": 0.76, "budget": (330000, 34000),
@@ -1195,6 +1205,7 @@ CARS = {
                 (r"MMAT_Glass1", bmw_glass, 3e-5),
                 (r"Details_EXT1", BADGE, 1e-5),
                 (r"Details_Grid", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.13, high=.4, clear=98), 4e-5),
+                (r"Details_Hub", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=METAL, high=.45), 2e-5),
                 (r"^wheel", wheel_sheet(.365, RED_LENS, True), 5e-5)],
         "wheel_parts": r"MMAT_(Details_Hub|Disk)",
         "retag": [(r"Details_(MAT1|INT1)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
@@ -1205,7 +1216,7 @@ CARS = {
             (r"Details_Hub", METAL),
             (r"MMAT_Disk", DISC),
             (r"MMAT_Tire_Brake", CALIPER),
-            (r"Mclaren_GT_Base", PAINT),
+            (r"MMAT_Mclaren_GT_Base\d*\|", PAINT),
             (r"MMAT_Glass", GLASS),
             (r"MMAT_Lights1", "lamp"),
             (r"Details_INT1", "trim"),
@@ -1215,12 +1226,13 @@ CARS = {
         ],
     },
     "mclaren-elva": studio(
-        r"_Wheel1A_3D_3DWheel1", .365, src="2021_mclaren_elva.glb", wheelbase=2.67,
+        r"_Wheel1A_3D_3DWheel1", .365, src="2021_mclaren_elva.glb", rim_tag=GLOSS_BLACK, wheelbase=2.67,
+        cut=[(r"\dLightA_", glow(.25), 5e-5)],
         rules=[(r"\dWindow_|^RED_GLASS", None), (r"^CUERO_INT", TRIM_TAN)]),
     "mclaren-speedtail": studio(
-        r"_Wheel1A_3D_3DWheel1", .38, src="2020_mclaren_speedtail.glb", wheelbase=2.725,
+        r"_Wheel1A_3D_3DWheel1", .38, src="2020_mclaren_speedtail.glb", rim_tag=GLOSS_BLACK, wheelbase=2.725,
         windows=lambda P: (P[:, 2] < -1.6) | (P[:, 2] > 1.2),
-        rules=[(r"^METAL", METAL), (r"^BLACK_GLASS", GLOSS_BLACK), (r"^red_Glass", BRAKE)],
+        rules=[(r"CallipersWheel_Coloured", GLOSS_BLACK), (r"^METAL", METAL), (r"^BLACK_GLASS", GLOSS_BLACK), (r"^red_Glass", BRAKE)],
         retag=[(r"^red_Glass", lambda P: P[:, 2] > 2, DROP)]),
     "mclaren-senna": studio(
         r"_Wheel1A_3D_3DWheel1", .37, src="2019_mclaren_senna.glb", wheelbase=2.67,
@@ -1228,13 +1240,14 @@ CARS = {
         rules=[(r"^red_glass", None), (r"^cal_2", CALIPER)],
         cut=[(r"\dTexturedB_", tones(dark=GLOSS_BLACK, grey=ORANGE, light=ORANGE, yellow=ORANGE, red=ORANGE, cream=CREAM), 3e-5)]),
     "mclaren-765lt": studio(
-        r"_Wheel1A_3D_3DWheel1", .38, src="2022_mclaren_765lt.glb", wheelbase=2.67,
+        r"_Wheel1A_3D_3DWheel1", .38, src="2022_mclaren_765lt.glb", rim_tag=GLOSS_BLACK, wheelbase=2.67,
+        cut=[(r"\dLightA_", glow(.25), 5e-5)],
         windows=lambda P: (P[:, 2] < -1.4) | (P[:, 2] > 1.6)),
     "vw-id-r": studio(
         r"_Wheel1A_3D_3DWheel1", .40, src="2019_volkswagen_id._r.glb", wheelbase=2.65,
         wheel_parts=r"_Wheel1A_3DCarbon1",
         cut=[(r"\dPaintA_", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=CREAM, blue=PAINT, red=RED_LENS), 2e-5),
-             (r"\dCarbon2Details", tones(dark=98, grey=CREAM, light=CREAM, clear=98, blur=1), 1e-5),
+             (r"\dCarbon2Details", tones(dark=INTERIOR, grey=CREAM, light=CREAM, clear=99, blur=1), 1e-5),
              (r"\dBadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CREAM, blue=PAINT, clear=98, blur=1), 1e-5)],
         rules=[(r"_Wheel1A_3DCarbon1", GLOSS_BLACK), (r"\dPaintA_", PAINT)]),
     "vw-golf-r": {
@@ -1244,6 +1257,8 @@ CARS = {
         "retag": [(r"^(atlas|Leather|leather)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
                   (r"^Glow", lambda P: P[:, 2] > 1.5, CREAM)],
         "rules": [
+            (r"Plate_Text", GLOSS_BLACK),
+            (r"Body_Plates", CREAM),
             (r"^tire", TYRE),
             (r"^rotor", DISC),
             (r"Brake.*Cal", CALIPER),
@@ -1269,9 +1284,9 @@ CARS = {
         "src": "2022_audi_rs_e-tron_gt.glb",
         "front": "+z", "wheelbase": 2.9, "rim": 0.74, "budget": (330000, 34000),
         "rim_tris": [(-.897, -.5373, .27), (2.0032, -.5373, .27)],
-        "cut": [(r"^HL_Texture", lamp_glow, 5e-5),
-                (r"^material_12", tones(dark=GLOSS_BLACK, grey=RED_LENS, light=TAIL, cream=TAIL, red=TAIL), 3e-5),
-                (r"^Plate", PLATE, 1e-5)],
+        "cut": [(r"^HL_Texture", lamp_glow, 5e-3),
+                (r"^material_12", tones(dark=GLOSS_BLACK, grey=RED_LENS, light=TAIL, cream=TAIL, red=TAIL, blur=7), 3e-3)],
+        "plates": [{"text": "E-TRON GT", "at": (0, .70), "size": (.50, .11)}, {"text": "E-TRON GT", "at": (0, .49), "size": (.50, .11), "front": True}],
         "rules": [
             (r"^Texture_Tire", TYRE),
             (r"^DISK_N", DISC),
@@ -1281,26 +1296,28 @@ CARS = {
             (r"^(RED_GLASS|gLAS_L)", None),
             (r"^(TL_Emiss|material_12)", TAIL),
             (r"^WINDOWS", GLASS),
-            (r"^(Glass_surr|roof|Black_Chrome|EXT_AO_Plastic)", GLOSS_BLACK),
+            (r"^(Glass_surr|roof|EXT_AO_Plastic)", GLOSS_BLACK),
+            (r"^Black_Chrome", TRIM_GREY),
             (r"^(EXT_AO_Chrome|EXT_AO_Metal|METAL)", METAL),
             (r"^CHROME", CHROME),
             (r"^Blue", BLUE),
             (r"^Texture_Light", "auto"),
-            (r"^Plate", CREAM),
+            (r"^Plate", None),
             (r"^Carbon", INTERIOR),
             (r"^(Seat|DASH|INT_|IN_AO|DOOR|Leather|COSTURA|plastic_Grey)", "trim"),
             (r".", MATTE_BLACK),
         ],
     },
     "audi-r8-green-hell": studio(
-        r"^wpolySurface442SG1", .40, src="2021_audi_r8_green_hell_edition.glb", wheelbase=2.65,
+        r"^wpolySurface442SG1", .40, src="2021_audi_r8_green_hell_edition.glb", rim_tag=GLOSS_BLACK, wheelbase=2.65,
         windows=lambda P: (P[:, 2] < -1.4) | (P[:, 2] > 1.75) | (np.abs(P[:, 0]) > .85),
         rules=[(r"^wpolySurface443", DISC), (r"^wCalliper|^wpolySurface539", CALIPER), (r"^red_glass", BRAKE), (r"^color_2", GLOSS_BLACK)],
         retag=[(r"^red_glass", lambda P: P[:, 1] < 1, DROP)]),
     "audi-rs7": studio(
-        r"_Wheel1A_3D_3DWheel", .385, src="2020_audi_rs7_sportback.glb", wheelbase=2.926,
+        r"_Wheel1A_3D_3DWheel", .385, src="2020_audi_rs7_sportback.glb", rim_tag=GLOSS_BLACK, wheelbase=2.926,
         windows=lambda P: (P[:, 2] < -1.5) | (P[:, 2] > 2.2) | (np.abs(P[:, 0]) > .88),
         rules=[(r"^phong2", DISC), (r"^red_glass", BRAKE)],
+        cut=[(r"\dGrille1A", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, mid=.05, high=.4, clear=98), 4e-5)],
         retag=[(r"^red_glass", lambda P: (P[:, 1] > .6) & (P[:, 1] < 1.2), DROP), (r"^red_glass", lambda P: P[:, 1] < .6, RED_LENS)]),
     "mercedes-maybach-s": {
         "src": "2021_mercedes-benz_s-class_maybach.glb",
@@ -1308,23 +1325,25 @@ CARS = {
         "wheel_parts": r"Material_212566309|Rim_?(Main|Badge)|rim_1",
         "cut": [(r"^Mphong(11|19)SG1", lamp_glow, 5e-5),
                 (r"^Mphong(1|23)SG1", BADGE, 1e-5),
-                (r"^Mphong17SG1", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, clear=98), 2e-5),
-                (r"^Mphong12SG1.*LicensePlate", PLATE, 1e-5)],
+                (r"^Mphong17SG1", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CHROME, clear=98), 2e-5)],
+        "retag": [(r"^Mphong2SG1", lambda P: (P[:, 2] < -1.9) | (P[:, 2] > 2.2), DROP),
+                  (r"^Mphong3SG1", lambda P: P[:, 1] > .7, DROP), (r"^Mphong3SG1", lambda P: P[:, 1] <= .7, RED_LENS),
+                  (r"^Mphong11SG1", lambda P: P[:, 2] > 2, RED_LENS, (GLOSS_BLACK,))],
+        "plates": [{"text": "MAYBACH", "at": (0, .80), "size": (.46, .11)}],
         "rules": [
             (r"^Material_2125663091", TYRE),
             (r"^Material_2125663092", DISC),
             (r"^Material_2125663093", METAL),
-            (r"^Mphong21SG1", METAL),
+            (r"^Mphong21SG1", GLOSS_BLACK),
             (r"^(Mphong22SG1|rim_1|Mphong23SG1)", CHROME),
             (r"^Mphong4SG1", PAINT),
             (r"^Mphong6SG1", CREAM),
             (r"^Mphong(7|20|1|17)SG1", CHROME),
             (r"^Mphong(11|19)SG1", "lamp"),
             (r"^Mphong3SG1", TAIL),
-            (r"^Mphong2SG1.*LGlass", None),
-            (r"^Mphong2SG1", GLASS),
+                        (r"^Mphong2SG1", GLASS),
             (r"^Mphong(14|18)SG1", TRIM_TAN),
-            (r"^Mphong12SG1.*LicensePlate", CREAM),
+            (r"^Mphong12SG1.*LicensePlate", None),
             (r"^Mphong(5|9|10|12|13|16)SG1", GLOSS_BLACK),
             (r".", MATTE_BLACK),
         ],
@@ -1333,9 +1352,10 @@ CARS = {
         "src": "gmc_yukon.glb",
         "front": "+z", "wheelbase": 3.071, "rim": 0.66, "budget": (330000, 34000),
         "wheel_parts": r"^(36|37|2[01])_",
+        "plates": [{"text": "YUKON", "at": (0, 1.122), "size": (.31, .155)}, {"text": "YUKON", "at": (0, .64), "size": (.31, .155), "front": True}],
         "rules": [
             (r"^1[01]_Tire", TYRE),
-            (r"^36_", RIM),
+            (r"^36_", GLOSS_BLACK),
             (r"^20_", DISC),
             (r"^35_", CALIPER),
             (r"^37_", RED_LENS),
@@ -1346,10 +1366,10 @@ CARS = {
             (r"^(24_|33_|1_taillight|3_emis)", None),
             (r"^27_", RED_LENS),
             (r"^5_sabreturbo", "lamp"),
-            (r"^22_", CREAM),
+            (r"^22_", HEADLAMP),
             (r"^(64_|59_)", GLASS),
             (r"^62_", GLOSS_BLACK),
-            (r"^58_plate", CREAM),
+            (r"^58_plate", None),
             (r"^(29|40|60)_", CHROME),
             (r"^(23|44|13)_", GLOSS_BLACK),
             (r"^(52|54|49|53|55|57|6|7|17)_", "trim"),
@@ -1360,8 +1380,9 @@ CARS = {
         "src": "2024_gmc_sierra_1500_at4x.glb",
         "front": "+z", "wheelbase": 3.745, "rim": 0.62, "budget": (330000, 34000),
         "wheel_parts": r"18inch|hummer_wheel",
-        "cut": [(r"^plate", flipped(PLATE), 1e-5),
-                (r"^(Sierra_Logo|AT4X_Logo|GMC_RED)", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, red=RED_LENS, clear=98), 1e-5)],
+        "cut": [(r"^plate", flipped(PLATE), 1e-3),
+                (r"^GMC_RED", tones(dark=RED_LENS, grey=RED_LENS, light=CHROME, red=RED_LENS, clear=98), 1e-3),
+                (r"^(Sierra_Logo|AT4X_Logo)", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, red=RED_LENS, clear=98), 1e-3)],
         "rules": [
             (r"^Tyre", TYRE),
             (r"^Breaks", DISC),
@@ -1386,7 +1407,7 @@ CARS = {
         "src": "2024_gmc_hummer_ev_suv.glb",
         "front": "+z", "wheelbase": 3.218, "rim": 0.62, "budget": (330000, 34000),
         "wheel_tris": {"mat": r"^tire\||_suv_wheel|hummer_wheel", "hubs": [(1.7627, .4481, .5), (-1.531, .4481, .5)], "x": .55},
-        "cut": [(r"^plate", flipped(PLATE), 1e-5)],
+        "cut": [(r"^plate", flipped(PLATE), 1e-3)],
         "rules": [
             (r"^tire\|", TYRE),
             (r"^Disk_BR", DISC),
@@ -1661,11 +1682,14 @@ def framed(P, T, spec):
 
 
 def plate(P, T, spec):
-    """A number plate with raised lettering, laid on the rear bodywork at (x, y)."""
+    """A number plate with raised lettering, laid on the rear bodywork at (x, y), or
+    on the nose with "front"."""
+    if spec.get("front"):
+        turn = np.array([-1, 1, -1]); p, n, t, g = plate(P * turn, T, dict(spec, front=False))
+        return p * turn, n * turn, t, g
     from PIL import ImageFont
     (cx, cy), (w, h) = spec["at"], spec["size"]
     im = Image.new("L", (1200, int(1200 * h / w)), 255); pen = ImageDraw.Draw(im); W, H = im.size
-    pen.rounded_rectangle((14, 14, W - 15, H - 15), 26, outline=0, width=9)
     font = ImageFont.truetype("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", int(H * .82))
     pen.text((W / 2, H * .55), " ".join(spec["text"]), font=font, fill=0, anchor="mm")
     codes = np.where(np.asarray(im) < 128, GLOSS_BLACK, CREAM)
@@ -1680,7 +1704,7 @@ def plate(P, T, spec):
     lo, hi = depth(cy - h / 2), depth(cy + h / 2)
     n = np.array([0, lo - hi, h]); n = n / np.linalg.norm(n)
     q = np.array([[cx + sx * w / 2, cy + sy * h / 2, (hi if sy > 0 else lo) + .012] for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-    p, t = decal_cut.cut({"pos": q, "nrm": np.tile(n, (4, 1)), "uv": np.array([[0, .999], [.999, .999], [.999, 0], [0, 0]]), "tri": np.array([[0, 1, 2], [0, 2, 3]])}, codes, .0012)
+    p, t = decal_cut.cut({"pos": q, "nrm": np.tile(n, (4, 1)), "uv": np.array([[0, .999], [.999, .999], [.999, 0], [0, 0]]), "tri": np.array([[0, 1, 2], [0, 2, 3]])}, codes, .0012, None, .02)
     back = q - n * .01   # its thickness
     rim, ed = [], np.array([[0, 1], [1, 2], [2, 3], [3, 0]])
     for a, b in ed: rim += [q[a], back[a], back[b], q[a], back[b], q[b]]
@@ -1775,7 +1799,11 @@ def convert(name, cfg, outdir, lite=None):
         cutter = next((c for c in cfg.get("cut", []) if re.search(c[0], label)), None)
         coded = None
         if cutter:
-            codes = cutter[1](info["images"], p)
+            try:
+                codes = cutter[1](info["images"], p)
+            except KeyError:   # a plain part of a material that has pictures elsewhere
+                codes = np.full((1, 1), 99)
+                p = dict(p, uv=p["uv"] if p.get("uv") is not None else np.zeros((len(p["pos"]), 2)))
             p, coded = decal_cut.cut(dict(p), codes, *cutter[2:])
             p["rgba"] = np.full((len(p["pos"]), 4), 0.2)
         n = len(p["pos"])
