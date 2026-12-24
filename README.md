@@ -56,7 +56,9 @@ You drive one 24 km alpine road that comes round to the start again, so you can 
 
 On open stretches the pass eases its bends by up to 8 m sideways so the car can hold a line; no bend is tighter than before, and bridges, tunnels, villages and the Lago di Sera start keep their surveyed alignment.
 
-There is one fork. On the first suspension bridge, keep right under the torii gates and go through the tunnel to reach Sakura Pass, which has its own bends and scenery. The map shows "No signal" from the torii turn until you leave the tunnel on the far side.
+There are three forks: Sakura Pass, the Bay Expressway and Aurora Pass. On the first suspension bridge, keep right under the torii gates and go through the tunnel to reach Sakura Pass, which has its own bends and scenery. The map shows "No signal" from the torii turn until you leave the tunnel on the far side.
+
+For Aurora Pass, follow the **R 66** signs: the exit is on the right of the long bridge past San Luca, 5.6 miles from the start of Autumn Valley. A tunnel leads to 11.2 miles of night road under the northern lights, past lava fields and basalt cliffs. A second tunnel at the far end brings you back to the start of Autumn Valley. You can also choose **Pause → Route map → Aurora Pass**.
 
 For two players, open Private drive, choose a car and a start before creating an invitation, then share the code. Use Regroup in the pause menu to return to your partner. Both players should refresh after updating the game.
 
