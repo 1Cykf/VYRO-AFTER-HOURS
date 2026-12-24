@@ -27,16 +27,23 @@ export function garageStep(index,code,carCount,total,current){
 function bindStripDrag(s){
   if(!s||s.dataset?.dragBound||typeof s.addEventListener!=='function')return;
   s.dataset.dragBound='1';
-  let down=false,moved=false,startX=0,startScroll=0,pid=0,suppress=false;
+  let down=false,moved=false,startX=0,startScroll=0,pid=0,suppress=false,lastX=0,lastT=0,vel=0,raf=0;
+  const stop=()=>{if(raf){cancelAnimationFrame(raf);raf=0}};
   s.addEventListener('pointerdown',e=>{
     if(e.pointerType==='touch'||e.button!==0)return;
-    down=true;moved=false;startX=e.clientX;startScroll=s.scrollLeft;pid=e.pointerId;
+    stop();
+    down=true;moved=false;startX=lastX=e.clientX;lastT=performance.now();vel=0;startScroll=s.scrollLeft;pid=e.pointerId;
   });
   s.addEventListener('pointermove',e=>{
     if(!down)return;
-    const dx=e.clientX-startX;
+    const now=performance.now(),dx=e.clientX-startX,dt=Math.max(1,now-lastT);
     if(!moved&&Math.abs(dx)>6){moved=true;s.classList.add('dragging');s.setPointerCapture?.(pid)}
-    if(moved)s.scrollLeft=startScroll-dx;
+    if(moved){
+      s.scrollLeft=startScroll-dx;
+      const inst=(lastX-e.clientX)/dt;
+      vel=vel*0.55+inst*0.45;
+    }
+    lastX=e.clientX;lastT=now;
   });
   const end=()=>{
     if(!down)return;
@@ -46,12 +53,25 @@ function bindStripDrag(s){
       try{s.releasePointerCapture?.(pid)}catch{}
       suppress=true;
       setTimeout(()=>{suppress=false},0);
+      if(performance.now()-lastT<90&&Math.abs(vel)>0.12){
+        let prev=performance.now();
+        const glide=now=>{
+          const dt=Math.min(32,now-prev);prev=now;
+          const before=s.scrollLeft;
+          s.scrollLeft+=vel*dt;
+          vel*=Math.pow(0.92,dt/16);
+          if(Math.abs(vel)<0.03||s.scrollLeft===before){raf=0;return}
+          raf=requestAnimationFrame(glide);
+        };
+        raf=requestAnimationFrame(glide);
+      }
     }
   };
   s.addEventListener('pointerup',end);
   s.addEventListener('pointercancel',end);
   s.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation()}},true);
   s.addEventListener('wheel',e=>{
+    stop();
     if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){s.scrollLeft+=e.deltaY;e.preventDefault()}
   },{passive:false});
 }
