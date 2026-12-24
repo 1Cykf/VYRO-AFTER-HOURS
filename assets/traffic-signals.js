@@ -8,6 +8,7 @@
 // 2 flashes amber, 3 flashes the red tail lamp, as American cars of the 1960s do,
 // 4 flashes only the amber or clear bowl and leaves the lamps beside it alone,
 // 5 lights three red bars at the rear one after another, as American Mustangs do.
+// A fifth number shrinks the glow round a small lamp.
 const lenses=[
   [[.87,1.10,-2.65],[.90,1.19,2.76]],
   [[.84,1.18,-2.68],[.89,1.15,2.73]],
@@ -33,7 +34,7 @@ const lenses=[
   [[.72,.69,-2.04],[.78,.84,2.04]],
   [[.62,.64,-2.17],[.49,.77,2.37]],
   [[.57,.48,-1.9],[.51,.69,2.01]],
-  [[.62,.52,-1.82],[.77,.67,2.13]],
+  [[.537,.525,-1.893,4,.42],[.77,.67,2.13]],
   [[.66,.92,-2.14],[.76,.73,2.1]],
   [[.7,1.04,-2.02],[.76,1.08,1.82]],
   [[.76,.56,-1.92],[.28,.77,2.12]],
@@ -98,7 +99,7 @@ export function beamLevel(code,ambient){
 export function signalUniforms(variant,Vector4){
   const [front,rear]=lenses[variant];
   return {
-    signalFront:{value:new Vector4(...front.slice(0,3),0)},
+    signalFront:{value:new Vector4(...front.slice(0,3),0),halo:front[4]??1},
     signalRear:{value:new Vector4(...rear.slice(0,3),0)},
     // X and Y: how the front and rear flash. Z and W: left and right switched on.
     signalMode:{value:new Vector4(front[3]??1,rear[3]??1,0,0)}

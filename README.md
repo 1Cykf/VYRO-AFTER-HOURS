@@ -52,7 +52,7 @@ Then open `http://127.0.0.1:8000/` (or the printed Wi-Fi IP for another device o
 
 ## The road
 
-You drive one 24 km alpine road that comes round to the start again, so you can keep going. Press Esc and open Route map to start from any of the six sections, a scenic spot, your saved drive or the torii road. Solo traffic follows your settings. Private drives have two cars and no AI traffic, and the road comes round to the start there too.
+You drive one 24 km alpine road that comes round to the start again, so you can keep going. Press Esc and open Route map to start from any of the six sections, your saved drive or the torii road. Solo traffic follows your settings. Private drives have two cars and no AI traffic, and the road comes round to the start there too.
 
 On open stretches the pass eases its bends by up to 8 m sideways so the car can hold a line; no bend is tighter than before, and bridges, tunnels, villages and the Lago di Sera start keep their surveyed alignment.
 

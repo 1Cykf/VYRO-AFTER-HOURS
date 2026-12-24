@@ -1,4 +1,4 @@
-import {length as highwayLength,width as highwayWidth} from "./expressway.js?v=16";
+import {length as highwayLength,width as highwayWidth} from "./expressway.js?v=21";
 import {extraWidth} from "./road-width.js";
 import {offRoad,forksOpen} from "./branches.js?v=12";
 const {abs,sin,cos,hypot,PI}=Math;

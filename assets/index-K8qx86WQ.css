@@ -82,7 +82,7 @@
 
 
 /* Garage: details top left, colours and options right, cars along the bottom */
-#overlay.garage{--card:clamp(128px,11.5vw,196px);--hintSpace:clamp(50px,7.8vh,92px);--stripH:calc(var(--card)*.48 + 58px);--side:clamp(290px,25vw,440px);--gText:clamp(13px,min(1.75vh,1.12vw),18px)}
+#overlay.garage{--card:clamp(128px,11.5vw,196px);--hintSpace:clamp(50px,7.8vh,92px);--stripH:calc(var(--card)*.48 + 58px);--tabH:44px;--side:clamp(290px,25vw,440px);--gText:clamp(13px,min(1.75vh,1.12vw),18px)}
 #overlay.garage.wide:not(.photo):before{inset:0;width:100%;transform:none;-webkit-mask-image:none;mask-image:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(0deg,rgba(7,11,15,.94) 0,rgba(7,11,15,.8) calc(var(--hintSpace) + var(--stripH)),transparent calc(var(--hintSpace) + var(--stripH) + 9vh)),linear-gradient(90deg,rgba(7,11,15,.8),rgba(7,11,15,.42) 24vw,transparent 40vw)}
 #overlay.garage .panel{width:min(34vw,460px);height:auto;pointer-events:none}
 #overlay.garage .breadcrumb{display:none}
@@ -95,7 +95,7 @@
 #overlay.garage .panel .dataRows b{font-size:clamp(15px,min(2.2vh,1.4vw),24px);font-weight:600;color:#fff;white-space:nowrap}
 #overlay.garage .panel .dataRows span{font-size:12px;letter-spacing:0;color:#b4bfc9;white-space:nowrap}
 
-#overlay .garageSide{position:absolute;top:calc(clamp(14px,3vh,44px) + env(safe-area-inset-top,0px));right:calc(var(--edge) + env(safe-area-inset-right,0px));width:var(--side);max-height:calc(100% - var(--hintSpace) - var(--stripH) - clamp(26px,5.5vh,80px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff38 transparent;padding:clamp(8px,1.2vh,14px);border-radius:12px;background:rgba(13,18,23,.86);cursor:default;touch-action:pan-y}
+#overlay .garageSide{position:absolute;top:calc(clamp(14px,3vh,44px) + env(safe-area-inset-top,0px));right:calc(var(--edge) + env(safe-area-inset-right,0px));width:var(--side);max-height:calc(100% - var(--hintSpace) - var(--stripH) - var(--tabH) - clamp(26px,5.5vh,80px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff38 transparent;padding:clamp(8px,1.2vh,14px);border-radius:12px;background:rgba(13,18,23,.86);cursor:default;touch-action:pan-y}
 #overlay .garageSide .row{width:100%;min-height:clamp(34px,4.7vh,50px);padding:0 4px 0 12px;gap:8px;border:0;border-radius:8px;font-size:var(--gText);font-weight:450;letter-spacing:0;color:#e9eef2;transition:background .14s ease,color .14s ease}
 #overlay .garageSide .row:before,#overlay .garageSide .row:after{display:none}
 #overlay .garageSide .row.selected{background:rgba(226,238,250,.13);color:#fff}
@@ -107,6 +107,19 @@
 #overlay .garageSide .swatch{aspect-ratio:1;border-radius:6px;transform:none}
 #overlay .garageSide .swatch.on{transform:none;outline:2px solid #fff;outline-offset:2px}
 
+#overlay .garageReset{margin-top:clamp(10px,1.9vh,20px);pointer-events:auto;width:max-content}
+#overlay .garageReset .row{width:auto;min-height:clamp(36px,4.7vh,50px);padding:0 16px 0 12px;gap:10px;border-radius:8px;font-size:var(--gText);font-weight:500;letter-spacing:0;white-space:nowrap}
+#overlay .garageReset .row svg{width:18px;height:18px}
+#overlay .garageReset .row .end{display:none}
+@media(pointer:coarse){#overlay .garageReset .row{min-height:44px}}
+#overlay .garageTabs{position:absolute;left:0;right:0;bottom:calc(var(--hintSpace) + var(--stripH) + env(safe-area-inset-bottom,0px));height:var(--tabH);display:flex;gap:4px;padding:4px calc(var(--edge) + env(safe-area-inset-right,0px)) 4px calc(var(--edge) + env(safe-area-inset-left,0px));overflow:auto hidden;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}
+#overlay .garageTabs::-webkit-scrollbar{display:none}
+#overlay .garageTabs button{flex:none;display:flex;align-items:center;gap:7px;padding:0 13px;border-radius:8px;background:rgba(13,18,23,.72);color:#c3ccd4;font-size:var(--gText);font-weight:500;white-space:nowrap;transition:background .14s ease,color .14s ease}
+#overlay .garageTabs button small{font-size:12px;font-weight:450;color:#9aa6b1}
+#overlay .garageTabs button[aria-pressed=true]{background:#4b3a17;color:#ffd16a}
+#overlay .garageTabs button[aria-pressed=true] small{color:#ffd16a}
+#overlay .garageTabs button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+@media(hover:hover) and (pointer:fine){#overlay .garageTabs button:not([aria-pressed=true]):hover{background:rgba(70,84,96,.96);color:#fff}}
 #overlay .garageStrip{position:absolute;left:0;right:0;bottom:calc(var(--hintSpace) + env(safe-area-inset-bottom,0px));display:flex;gap:8px;padding:4px calc(var(--edge) + env(safe-area-inset-right,0px)) 8px calc(var(--edge) + env(safe-area-inset-left,0px));overflow:auto hidden;overscroll-behavior:contain;scroll-padding-inline:calc(var(--edge) + var(--card)*.5);scrollbar-width:thin;scrollbar-color:#ffffff47 transparent;cursor:default;touch-action:pan-x}
 #overlay .garageStrip .carCard{flex:none;width:var(--card);min-height:0;display:grid;grid-template-rows:auto 1fr;justify-items:stretch;gap:5px;padding:8px 10px 9px;border:0;border-radius:10px;background:rgba(34,43,51,.92);color:#dde4ea;font-size:13px;font-weight:450;line-height:1.2;letter-spacing:0;white-space:normal;text-align:left;transition:background .14s ease,color .14s ease}
 #overlay .garageStrip .carCard:before,#overlay .garageStrip .carCard:after{display:none}
@@ -119,8 +132,8 @@
 #overlay .garageStrip .carCard .end svg{width:18px;height:18px;padding:0;stroke-width:2.6;color:var(--ink)}
 #overlay .garageStrip .carCard[aria-busy=true] img{opacity:.35}
 @media(max-width:1100px){#overlay.garage .panel .dataRows{gap:14px}#overlay .garageSide .swatches{gap:6px;padding-inline:8px}}
-@media(max-height:560px){#overlay.garage{--card:112px;--hintSpace:8px;--stripH:92px;--gText:13px}#overlay.garage .panel{padding-top:10px}#overlay.garage .panel :is(.panelHead,h1){display:none}#overlay.garage .panel .stack{margin:0}#overlay .garageStrip .carCard{padding:5px 8px 6px;gap:2px;font-size:12px}#overlay .garageStrip .carCard>span:not(.end){-webkit-line-clamp:1;min-height:0}#overlay .garageSide{top:10px;max-height:calc(100% - 124px)}#overlay.garage .hints{top:calc(8px + env(safe-area-inset-top,0px));bottom:auto!important;right:calc(var(--edge) + var(--side) + 12px + env(safe-area-inset-right,0px))!important}}
-@media(max-width:700px) and (min-height:561px){#overlay.garage{--card:124px;--side:auto;--hintSpace:calc(66px);--gText:14px}#overlay.garage .panel{width:100%;padding-right:var(--edge)}#overlay .garageSide{top:auto;left:var(--edge);right:var(--edge);width:auto;bottom:calc(var(--hintSpace) + var(--stripH) + 12px + env(safe-area-inset-bottom,0px));max-height:29vh}#overlay .garageSide .row{min-height:44px}#overlay.garage.wide:not(.photo):before{background:linear-gradient(0deg,rgba(7,11,15,.95) 0,rgba(7,11,15,.85) 46vh,transparent 58vh),linear-gradient(180deg,rgba(7,11,15,.78),transparent 30vh)}}
+@media(max-height:560px){#overlay.garage{--card:112px;--hintSpace:8px;--stripH:92px;--tabH:38px;--gText:13px}#overlay.garage .panel{padding-top:10px}#overlay.garage .panel :is(.panelHead,h1){display:none}#overlay.garage .panel .stack{margin:0}#overlay .garageStrip .carCard{padding:5px 8px 6px;gap:2px;font-size:12px}#overlay .garageStrip .carCard>span:not(.end){-webkit-line-clamp:1;min-height:0}#overlay .garageSide{top:10px;max-height:calc(100% - 162px)}#overlay.garage .hints{top:calc(8px + env(safe-area-inset-top,0px));bottom:auto!important;right:calc(var(--edge) + var(--side) + 12px + env(safe-area-inset-right,0px))!important}}
+@media(max-width:700px) and (min-height:561px){#overlay.garage{--card:124px;--side:auto;--hintSpace:calc(66px);--gText:14px}#overlay.garage .panel{width:100%;padding-right:var(--edge)}#overlay .garageSide{top:auto;left:var(--edge);right:var(--edge);width:auto;bottom:calc(var(--hintSpace) + var(--stripH) + var(--tabH) + 8px + env(safe-area-inset-bottom,0px));max-height:26vh}#overlay .garageSide .row{min-height:44px}#overlay.garage.wide:not(.photo):before{background:linear-gradient(0deg,rgba(7,11,15,.95) 0,rgba(7,11,15,.85) 46vh,transparent 58vh),linear-gradient(180deg,rgba(7,11,15,.78),transparent 30vh)}}
 @media(pointer:coarse) and (min-height:561px){#overlay .garageSide .row{min-height:44px}}
-@media(prefers-reduced-motion:reduce){#overlay .garageStrip .carCard,#overlay .garageStrip .carCard img,#overlay .garageSide .row{transition:none}}
+@media(prefers-reduced-motion:reduce){#overlay .garageTabs button,#overlay .garageStrip .carCard,#overlay .garageStrip .carCard img,#overlay .garageSide .row{transition:none}}
 @media(max-aspect-ratio:929/1000){#overlay.garage .panel{padding-top:calc(16px + env(safe-area-inset-top,0px))}#overlay.garage .panel .panelHead{display:none}#overlay.garage .panel .stack{margin-top:8px;padding:0}}

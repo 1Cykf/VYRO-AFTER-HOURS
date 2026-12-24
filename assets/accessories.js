@@ -40,6 +40,7 @@ export function accessories(T){
       const left=n<2,lens=(n%2?signalRear:signalFront).value;
       m.visible=(left?signalFront:signalRear).value.w>.5;
       if(!m.visible)return;
+      m.scale.setScalar(n%2?1:signalFront.halo??1);
       m.position.set(lens.x*(left?-1.04:1.04),lens.y+height,lens.z+(n%2?.11:-.11));
       if(n%2&&(signalMode?.value.y===3||signalMode?.value.y===5))m.material.uniforms.tint.value.setRGB(1,.06,.03);
     });
