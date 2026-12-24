@@ -133,6 +133,40 @@ def jesko_trim(c, n, lo, hi):
     out[wheel & (np.abs(size[:, 0] - .14) < .02)] = "leather"
     out[wheel & (np.abs(size[:, 0] - .05) < .015)] = "metal"
     return out
+def speedmark(c):
+    """McLaren's mark is black on black in these sheets: give it its silver."""
+    l = c[..., :3].mean(-1); mark = (l > .112) & (l < .165) & (np.ptp(c[..., :3], -1) < .02)
+    return np.where(mark[..., None], .72, c[..., :3])
+
+
+def cut_out(c):
+    """A mark that is drawn by the transparency of its picture."""
+    return c[..., :3] * c[..., 3:] * 1.5 + .03 * (1 - c[..., 3:])
+
+
+def calm(c):
+    """Bright trim toned down, dark trim left alone."""
+    return c / (1 + 1.1 * np.asarray(c).mean(-1, keepdims=True) ** 2)
+
+
+def satin(c):
+    """Silver trim painted near white in the sheet: satin metal, a shade darker."""
+    c = c[..., :3]; silver = (np.ptp(c, -1) < .07) & (c.mean(-1) > .45)
+    return np.where(silver[..., None], c * .62, c)
+
+
+def ash(c):
+    """Open-pored black ash in place of an orange veneer."""
+    return np.repeat(np.asarray(c).mean(-1, keepdims=True), 3, -1) * [.36, .34, .32] + .02
+
+
+def forza(eye, wheel, screens, leather=(1.15, .02), first=(), **more):
+    """Cars whose materials are named Paint, Carbon, Interior, Coloured, Badge..."""
+    return dict(eye=eye, wheel=wheel, screens=screens, linear=True,
+                rules=[*first, (r"Paint(A|_|\d*_)", PAINT), (r"Carbon", CARBON), (r"InteriorTilling|SeatBelt", FABRIC), (r"Interior", LEATHER, gain(*leather)),
+                       (r"Coloured|Badge", GLOSS), (r".", PLASTIC)], **more)
+
+
 CARS = {
     "ram-trx": {
         "eye": (-.47, 1.73, -.18), "wheel": (24, (-.4785, 1.398, -.91), .2),
@@ -302,6 +336,59 @@ CARS = {
                     (WING, (-.9, .95, -.28), (r"GlassOpaque_Mirror", .14)), (WING, (.9, .95, -.28), (r"GlassOpaque_Mirror", .14))],
         "rules": [(r"^baseM_CarPaint_Max1", PAINT), (r"^baseM_InteriorTiled", FABRIC), (r"^baseM_Interior", LEATHER, gain(1.08, .01)), (r"^baseM_Opaque_Chrome", METAL), (r"SmoothBlack", GLOSS), (r".", PLASTIC)],
     },
+    "lamborghini-diablo-gt": forza((-.3397, .9, .14), (25, (-.3397, .6783, -.4455), .1611),
+        [(DIALS, (-.34, .655, -.714), (.3, .1, .16)), (WING, (-.985, .724, -.749), None), (WING, (.985, .724, -.749), None)]),
+    "mclaren-gt": dict(eye=(-.3198, .94, .09), wheel=(65, (-.3198, .717, -.4889), .184), linear=True, tinted=True,
+        screens=[(DIALS, (-.36, .766, -.696), None), (MAP, (-.015, .625, -.585), None), (MIRROR, (-.006, 1.031, -.416), None),
+                 (WING, (-.918, .914, -.587), None), (WING, (.918, .914, -.587), None)],
+        rules=[(r"Mclaren_GT_Base", PAINT), (r"INT1", GLOSS), (r"MAT1", LEATHER), (r".", PLASTIC)]),
+    "mclaren-elva": forza((-.3194, .95, .12), (8, (-.3194, .7286, -.464), .187),
+        [(DIALS, (-.329, .81, -.593), None), (MAP, (-.005, .731, -.504), None), (WING, (-.954, .877, -.568), None), (WING, (.954, .877, -.568), None)],
+        first=[(r"CUERO_INT", LEATHER)], redraw={r"BadgeA": speedmark}),
+    "mclaren-speedtail": forza((-.0, .95, -.17), (5, (-.012, .7284, -.7521), .1867),
+        [(DIALS, (-.016, .769, -.976), None), (WING, (-.563, .836, -.846), None), (WING, (.563, .836, -.846), None)],
+        first=[(r"BLACK_GLASS", GLOSS), (r"METAL|TexturedA", METAL)]),
+    "mclaren-senna": forza((-.3185, .92, .16), (896, (-.3185, .6969, -.4237), .1787),
+        [(DIALS, (-.3185, .777, -.622), (.2, .055, -.1)), (MAP, (-.007, .738, -.508), None), (MIRROR, (-.005, 1.008, -.433), None),
+         (WING, (-.98, .853, -.624), None), (WING, (.98, .853, -.624), None)]),
+    "mclaren-765lt": forza((-.3204, .92, .13), (0, (-.3204, .6994, -.4528), .181),
+        [(DIALS, (-.3204, .77, -.622), (.19, .055, -.1)), (MAP, (.058, .624, -.581), None), (MIRROR, (.003, 1.026, -.378), None),
+         (WING, (-.956, .88, -.563), None), (WING, (.956, .88, -.563), None)], redraw={r"BadgeA": speedmark}),
+    "vw-id-r": forza((-.19, .84, -.23), ("any", (-.187, .58, -.675), .153),
+        [(DIALS, (-.202, .613, -.67), None)], pivot=((-.187, .58, -.675), 0., .153), leather=(1, 0)),
+    "vw-golf-r": dict(eye=(-.3493, 1.13, .28), wheel=(124, (-.3493, .9196, -.2943), .1914), linear=True, tinted=True,
+        screens=[(DIALS, (-.391, .96, -.565), None), (MAP, (.057, 1.011, -.468), None), (MIRROR, (.017, 1.228, -.354), None),
+                 (WING, (-.928, .973, -.512), None), (WING, (.928, .973, -.512), None)],
+        rules=[(r"CarPaint", PAINT), (r"Carbon", CARBON), (r"[Ll]eather", LEATHER), (r"fabric|Costura|Carpet|seatb", FABRIC), (r"atlas|blue|Light|D_glass|Display", GLOSS), (r".", PLASTIC)]),
+    "audi-rs-etron-gt": dict(eye=(.365, 1.1, .2), wheel=("any", (.365, .874, -.34), .191), pivot=((.365, .874, -.34), -.34, .191), linear=True,  # right-hand drive
+        screens=[(DIALS, (.33, .943, -.641), None), (MAP, (-.078, .904, -.523), None), (MIRROR, (-.028, 1.196, -.431), None),
+                 (WING, (.908, .97, -.466), None), (WING, (-.908, .97, -.466), None)],
+        rules=[(r"EXT_AO_CP", PAINT), (r"Carbon", CARBON), (r"(?i)chrome", METAL), (r"(?i)leather|Seat_Normal|Motted", LEATHER), (r"(?i)costura|Fabric|Cloth|seatb|roof", FABRIC),
+               (r"BLACK_S|ICONS|Glass|display|^material\|", GLOSS), (r".", PLASTIC)]),
+    "audi-r8-green-hell": forza((-.3598, .955, .2), (3, (-.3598, .7336, -.3816), .1883),
+        [(DIALS, (-.342, .744, -.628), None), (MIRROR, (.007, 1.044, -.526), None), (WING, (-.946, .872, -.525), None), (WING, (.946, .872, -.525), None)], leather=(1.3, .02), redraw={r"BadgeB": cut_out}),
+    "audi-rs7": forza((-.3794, 1.12, .11), (3, (-.3794, .9072, -.473), .1941),
+        [(DIALS, (-.321, .94, -.732), None), (MAP, (-.025, .859, -.615), None), (MIRROR, (.026, 1.21, -.499), None),
+         (WING, (-.942, .997, -.576), None), (WING, (.942, .997, -.576), None)], first=[(r"TexturedB", FABRIC)]),
+    "mercedes-maybach-s": dict(eye=(-.4012, 1.17, -.03), wheel=(33, (-.4012, .9579, -.6189), .191), linear=True, one_sheet=True, redraw={r"^Mphong(14|18)SG1": satin},
+        screens=[(DIALS, (-.352, 1.032, -.838), None), (MAP, (.027, .858, -.701), None), (MIRROR, (-.034, 1.317, -.522), None),
+                 (WING, (-.965, 1.123, -.749), None), (WING, (.944, 1.123, -.742), None)],
+        rules=[(r"^Mphong4SG1", PAINT), (r"^Mphong(14|18)SG1", PLASTIC), (r"^Mphong(6|7)SG1", METAL), (r"^Mphong(5|10|13)SG1", GLOSS), (r".", PLASTIC)]),
+    "gmc-yukon": dict(eye=(-.4581, 1.51, -.12), wheel=(5, (-.4581, 1.291, -.6987), .2047), linear=True,
+        screens=[(DIALS, (-.458, 1.303, -.974), (.33, .105, .21)), (MAP, (-.017, 1.346, -.855), None), (MIRROR, (-.001, 1.716, -.714), None),
+                 (WING, (-1.115, 1.456, -.867), None), (WING, (1.115, 1.456, -.867), None)],
+        rules=[(r"^62_sex19", GLOSS, (.02, .02, .022)), (r"pintura", PAINT), (r"wood", GLOSS, ash), (r"tara|leather", LEATHER, calm), (r"stitch|carpet|seatbelt", FABRIC),
+               (r"ilum|dials|rgba(b6|93)", GLOSS), (r".", PLASTIC, gain(1, .035))]),
+    "gmc-sierra-at4x": dict(eye=(-.3811, 1.51, -.54), wheel=(112, (-.3811, 1.2923, -1.1206), .2001), linear=True, redraw={r"^GMC_RED": lambda c: c[::-1, :, :3]},
+        screens=[(DIALS, (-.35, 1.315, -1.39), None), (MAP, (.049, 1.291, -1.316), None), (MIRROR, (.033, 1.701, -1.084), None),
+                 (WING, (-1.017, 1.441, -1.252), None), (WING, (1.017, 1.441, -1.252), None)],
+        rules=[(r"CarPaint", PAINT), (r"^chrome|alum|white_plas", METAL), (r"(?i)^leather|Plastic_Leather|door_Pattrn", LEATHER), (r"(?i)costur|stitch|carpet|seatbe", FABRIC),
+               (r"BlackPaint|I[Cc]on|GMC_RED|Logo|Orange|display", GLOSS), (r".", PLASTIC)]),
+    "gmc-hummer-ev": dict(eye=(-.4367, 1.55, -.0), wheel=(144, (-.4367, 1.3352, -.5851), .1868), linear=True,
+        screens=[(DIALS, (-.49, 1.374, -.799), None), (MAP, (.054, 1.355, -.691), None), (MIRROR, (.021, 1.677, -.796), None),
+                 (WING, (-1.117, 1.467, -.703), None), (WING, (1.117, 1.467, -.703), None)],
+        rules=[(r"CarPaint", PAINT), (r"(?i)alum|chrome", METAL), (r"Leather|blackpaint1", LEATHER), (r"(?i)fabric|stitch|costura|cerpet|seatb", FABRIC),
+               (r"Icons|D_glass|red_plas|orange|screen", GLOSS), (r".", PLASTIC)]),
     "defender-130": {
         "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
         "screens": [(DIALS, (-.415, 1.21, -.914), None), (MAP, (.034, 1.196, -.784), None), (WING, (-.911, 1.364, -.714), None)],
@@ -625,6 +712,8 @@ def build(name, C):
         inside = (uv.max((1, 2)) <= 1.002) & (pic in d["img"])
         if pic in d["img"]:
             im = np.asarray(d["img"][pic].convert("RGB"), float) / 255
+            for rx, redraw in cfg.get("redraw", {}).items():
+                if re.search(rx, label): im = redraw(np.asarray(d["img"][pic].convert("RGBA"), float) / 255)
         dye = 1.0
         if pic in d["img"] and cfg.get("tinted"):  # the material darkens its picture: recover by how much
             w = U[T[ids]].reshape(-1, 2) % 1; hh, ww = im.shape[:2]
@@ -633,6 +722,7 @@ def build(name, C):
             dye = max(dye, .16) if dye < .7 else 1.0
             im = im * dye
         flatc = d["C"][T[ids]].reshape(-1, 4)[:, :3].mean(0)
+        if cfg.get("linear"): flatc = np.maximum(flatc, .009) ** (1 / 2.2)  # plain colours without a picture are stored linear
         if (~inside).any():
             mean = im.reshape(-1, 3).mean(0) if pic in d["img"] else flatc
             k = atlas.add(np.broadcast_to(np.clip(tone(mean[None])[0], 0, 1), (8, 8, 3)))
@@ -673,6 +763,10 @@ def build(name, C):
             if m[0] == METAL:
                 cc = (uv.mean(1) * [w - 1, h - 1]).clip(0, [w - 1, h - 1]).astype(int)
                 m = np.where(atlas.items[k][cc[:, 1], cc[:, 0]] @ lum > .2, METAL, PLASTIC)
+            elif cfg.get("one_sheet"):  # one picture holds hide, silver trim and black lacquer
+                cc = (uv * [w - 1, h - 1]).clip(0, [w - 1, h - 1]).astype(int)
+                px = np.median(atlas.items[k][cc[..., 1], cc[..., 0]], 1); l = px @ lum
+                m = np.where(np.ptp(px, 1) > .07, m, np.where(l > .3, METAL, np.where(l < .12, GLOSS, PLASTIC)))
             uv = np.stack([(x + np.clip(uv[..., 0], 0, 1) * (w - 1) + .5) / W, (y + np.clip(uv[..., 1], 0, 1) * (h - 1) + .5) / H], -1)
         cabin.add(Q[~tw], M[~tw], uv[~tw], m[~tw]); wheel.add(Q[tw], M[tw], uv[tw], m[tw])
 
