@@ -71,14 +71,14 @@ function parseHashRoom(rid, raw) {
   }
   return {
     room: rid,
-    keys: [h.key0 || null, h.key1 || null],
+    keys: Array.from({length:setup.size || 2}, (_,i)=>h["key"+i] || null),
     pin: h.pin || null,
     setup,
     start: Number(h.start) || 0,
     expires: Number(h.expires) || 0,
-    lastSeen: [Number(h.seen0) || 0, Number(h.seen1) || 0],
-    signals: [h.sig0 || null, h.sig1 || null],
-    frames: [h.frame0 || null, h.frame1 || null],
+    lastSeen: Array.from({length:setup.size || 2}, (_,i)=>Number(h["seen"+i]) || 0),
+    signals: Array.from({length:setup.size || 2}, (_,i)=>h["sig"+i] || null),
+    frames: Array.from({length:setup.size || 2}, (_,i)=>h["frame"+i] || null),
   };
 }
 
@@ -95,8 +95,9 @@ function pruneMemRooms(now) {
 function sanitizeSetup(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
   return {
+    size: Number.isInteger(s.size) && s.size >= 2 && s.size <= 5 ? s.size : 2,
     mode: 0, // Always the road. Kept for older clients.
-    road: s.road === "expressway" ? "expressway" : "valley",
+    road: s.road === "expressway" || s.road === "sakura" ? s.road : "valley",
     sector: Math.max(0, Math.min(5, Number(s.sector) | 0)),
     cityCycle: Number.isInteger(s.cityCycle) && s.cityCycle >= 0 && s.cityCycle <= 3 ? s.cityCycle : 1,
     hour: Number.isInteger(s.hour) && s.hour >= 0 && s.hour < 24 ? s.hour : 16,
@@ -108,7 +109,8 @@ function sanitizeSetup(raw) {
 }
 
 function formatRoom(room, seat, now) {
-  const other = 1 - seat;
+  const other = seat ? 0 : 1;
+  const count = room.keys.filter(Boolean).length;
   return {
     ok: true,
     now,
@@ -116,7 +118,9 @@ function formatRoom(room, seat, now) {
     expires: room.expires,
     seen: room.lastSeen[other],
     setup: room.setup,
-    pin: room.pin,
+    seat, count,
+    peers: room.keys.length > 2 ? room.keys.flatMap((key,i)=>key && i !== seat ? [{seat:i,frame:room.frames[i]}] : []) : null,
+    pin: seat || count === room.keys.length ? room.pin : null,
     signal: room.signals[other],
     frame: room.frames[other],
   };
@@ -126,7 +130,7 @@ export async function handleDriveRequest(body) {
   if (!body || typeof body !== "object") return { status: 400, payload: { error: "request" } };
   const { op, room: rid, key, seat } = body;
 
-  if (!ROOM_RE.test(String(rid || "")) || !KEY_RE.test(String(key || "")) || (seat !== 0 && seat !== 1)) {
+  if (!ROOM_RE.test(String(rid || "")) || !KEY_RE.test(String(key || "")) || (!Number.isInteger(seat) || seat < 0 || seat >= 5)) {
     return { status: 400, payload: { error: "request" } };
   }
 
@@ -140,14 +144,14 @@ export async function handleDriveRequest(body) {
     const expires = now + LOBBY_TTL_SEC * 1000;
     const room = {
       room: rid,
-      keys: [key, null],
+      keys: [key, ...Array(setup.size-1).fill(null)],
       pin: null,
       setup,
       start: 0,
       expires,
-      lastSeen: [now, 0],
-      signals: [null, null],
-      frames: [null, null],
+      lastSeen: [now, ...Array(setup.size-1).fill(0)],
+      signals: Array(setup.size).fill(null),
+      frames: Array(setup.size).fill(null),
     };
     if (cfg) {
       await kvPipeline(cfg, [
@@ -211,24 +215,40 @@ export async function handleDriveRequest(body) {
     if (seat !== 1) return { status: 400, payload: { error: "request" } };
     const pin = String(body.pin || "");
     if (!PIN_RE.test(pin)) return { status: 400, payload: { error: "request" } };
-    if (room.keys[1] && room.keys[1] !== key && now - room.lastSeen[1] < 30000) {
-      return { status: 409, payload: { error: "closed" } };
-    }
-    const expires = Math.max(room.expires, now + LOBBY_TTL_SEC * 1000);
+    let slot = room.keys.indexOf(key);
+    if (slot < 0) slot = room.keys.indexOf(null);
+    if (room.start || slot <= 0) return {status:409,payload:{error:"closed"}};
     if (cfg) {
-      const [, , fresh] = await kvPipeline(cfg, [
-        ["HSET", rk, "key1", key, "pin", pin, "seen1", String(now), "expires", String(expires)],
-        ["EXPIRE", rk, String(LOBBY_TTL_SEC)],
-        ["HGETALL", rk],
+      // Claim the first free seat and set the shared confirmation PIN atomically.
+      const claim = `
+        local k = KEYS[1]
+        if redis.call("HGET",k,"start") ~= "0" then return 0 end
+        if redis.call("HGET",k,"key0") == ARGV[2] then return 0 end
+        local free = 0
+        for i=1,tonumber(ARGV[1])-1 do
+          local v=redis.call("HGET",k,"key"..i)
+          if v==ARGV[2] then return i end
+          if free==0 and (not v or v=="") then free=i end
+        end
+        if free==0 then return 0 end
+        if free==1 then redis.call("HSET",k,"pin",ARGV[3]) end
+        redis.call("HSET",k,"key"..free,ARGV[2],"seen"..free,ARGV[4],"expires",ARGV[5])
+        redis.call("EXPIRE",k,ARGV[6])
+        return free`;
+      const [assigned,fresh] = await kvPipeline(cfg, [
+        ["EVAL",claim,"1",rk,String(room.keys.length),key,pin,String(now),String(now+LOBBY_TTL_SEC*1000),String(LOBBY_TTL_SEC)],
+        ["HGETALL",rk]
       ]);
-      room = parseHashRoom(rid, fresh) || room;
+      slot = Number(assigned);
+      room = parseHashRoom(rid,fresh);
+      if (!slot || room?.keys[slot] !== key) return {status:409,payload:{error:"closed"}};
     } else {
-      room.keys[1] = key;
-      room.pin = pin;
-      room.lastSeen[1] = now;
-      room.expires = expires;
+      room.keys[slot] = key;
+      room.pin ||= pin;
+      room.lastSeen[slot] = now;
+      room.expires = now + LOBBY_TTL_SEC*1000;
     }
-    return { status: 200, payload: formatRoom(room, 1, now) };
+    return {status:200,payload:formatRoom(room,slot,now)};
   }
 
   if (room.keys[seat] !== key) {
@@ -252,7 +272,7 @@ export async function handleDriveRequest(body) {
   }
 
   if (op === "admit") {
-    if (seat !== 0 || !room.keys[1] || String(body.pin || "") !== room.pin) {
+    if (seat !== 0 || room.keys.includes(null) || String(body.pin || "") !== room.pin) {
       return { status: 400, payload: { error: "request" } };
     }
     const start = room.start || now + COUNTDOWN_MS;

@@ -225,7 +225,20 @@ export function expressway(T,game,shown=true){
         float station=mod(d+10.,40.)-20.;
         float poolDistance=abs(station);
         vec3 warm=vec3(1.,.856,.659);
-        if(tag>5.5){
+        if(tag>8.5){
+          // Quay materials use metres across the ground, not facade UVs.
+          vec2 q=abs(N.y)>.5?P.xz:vec2(d,P.y);
+          float grain=texture2D(slate,q*.17).r;
+          float mottling=texture2D(fields,q*.065).g;
+          base*=.52+.52*grain+.34*mottling;
+          if(tag<9.5){
+            vec2 tile=q*vec2(.8,.5);
+            tile.x+=.5*mod(floor(tile.y),2.);
+            vec2 joint=abs(fract(tile+.5)-.5);
+            base*=.78+.22*smoothstep(.006,.024+min(.35,fwidth(tile.x)),min(joint.x,joint.y));
+            base*=.86+.23*hash21(floor(tile));
+          }
+        }else if(tag>5.5){
           if(tag<6.5){
             float spec=pow(sat(dot(reflect(ray,N),normalize(vec3(-sign(x)*.48,.72,station*.11)))),16.);
             lit+=warm*lampOn*exp(-poolDistance*.102)*(.64+spec);
@@ -653,7 +666,28 @@ export function expressway(T,game,shown=true){
     }
     for(const s of [-1,1]){
       const bay=(zone===0&&s<0)||(zone===2&&s>0)||(zone===5&&s>0);
-      if(!bay)box(s*195,-18,start+100,365,5,200,steel);
+      const shore=zone===0?96:zone===2?136:154;
+      if(bay){
+        // The lake surface is at -14 m. Carry the quay down through it
+        // and meet the facade bases at -13 m across every streamed block.
+        const paving=[.36,.334,.29,9],grass=[.103,.183,.067,10];
+        const quay=(x,y,d,w,h,l,col)=>box(s*(shore+x),y,d,w,h,l,col);
+        quay(130,-14,start+100,260,1,size,[.18,.172,.16,9]);
+        quay(5,-13,start+100,10,.12,size,paving);
+        quay(.38,-13,start+100,.76,.53,size,[.31,.29,.245,9]);
+        quay(.38,-12.47,start+100,.9,.13,size,concrete);
+        quay(13.8,-13,start+100,7.6,.035,size,[.068,.074,.078,10]);
+        for(let j=0;j<10;j++){
+          const at=start+j*20+10;
+          const seed=.5+.49*Math.sin(at*2.17);
+          quay(7,-12.88,at,5,.24,15,concrete);
+          quay(7,-12.64,at,4.55,.09,14.55,grass);
+          trees.push([s*(shore+7),at-2+seed*4,8+seed*5,j%4===0?4:j%3,seed,.84]);
+          quay(13.8,-12.965,at,.16,.012,5,concrete);
+          quay(2,-12.88,at+8,.15,4.4,.15,dark);
+          quay(2,-8.48,at+8,.54,.36,.54,led);
+        }
+      }else box(s*195,-18,start+100,365,5,200,steel);
       if(zone===2 && s>0){
         // A parallel elevated metro beside the canal.
         box(19,3,start+100,7.2,1.1,200,concrete);
@@ -691,7 +725,7 @@ export function expressway(T,game,shown=true){
           const d=start+(j+.5)*lot;
           if(!row&&span&&Math.abs(d-start-98)<22)continue;
           const near=!row&&!bay;
-          const x=s*((bay?217:39)+[0,64,147][row]+random()*(row?26:23));
+          const x=s*((bay?shore+34:39)+[0,64,147][row]+random()*(row?26:23));
           const w=20+random()*(row?19:10),l=(.59+random()*.24)*lot;
           const choice=random();
           const type=zone===4&&row<2?3:
@@ -816,6 +850,21 @@ export function expressway(T,game,shown=true){
         box(x,11,d,2.65,.28,3.33,ice);
         for(let k=1;k<=10;k++)for(const dir of [-1,1])
           beam(x,38+k*2,d,s*12.55,.1,d+dir*k*9,.078,concrete);
+      }
+    }
+    // Continue the waterfront past the detailed blocks with simple distant
+    // silhouettes. Anchor lots to world stations so streaming never shifts them.
+    if(zone===0||zone===2||zone===5){
+      const side=zone===0?-1:1,edge=zone===0?96:zone===2?136:154;
+      for(const dir of [-1,1]){
+        const far=start+dir*800;
+        if(district(far+100)!==zone)continue;
+        box(side*(edge+130),-14,far+100,260,1,size,steel);
+        for(let lot=0;lot<5;lot++){
+          const station=far+20+40*lot;
+          const h=22+48*(.5+.5*Math.sin(station*.081));
+          box(side*(edge+80+32*Math.cos(station*.17)),-13,station,32,h,35,steel);
+        }
       }
     }
     const g=new Geometry();

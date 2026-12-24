@@ -50,7 +50,9 @@ def prune_rooms(t_ms):
 
 
 def room_response(room, seat, t_ms):
-    other = 1 - seat
+    other = 0 if seat else 1
+    members = [i for i, key in enumerate(room["keys"]) if key]
+    full = len(members) == len(room["keys"])
     return {
         "ok": True,
         "now": t_ms,
@@ -58,7 +60,9 @@ def room_response(room, seat, t_ms):
         "expires": room["expires"],
         "seen": room["lastSeen"][other],
         "setup": room["setup"],
-        "pin": room["pin"],
+        "seat": seat, "count": len(members),
+        "peers": [{"seat": i, "frame": room["frames"][i]} for i in members if i != seat] if len(room["keys"]) > 2 else None,
+        "pin": room["pin"] if seat or full else None,
         "signal": room["signals"][other],
         "frame": room["frames"][other],
     }
@@ -67,8 +71,9 @@ def room_response(room, seat, t_ms):
 def sanitize_setup(raw):
     raw = raw if isinstance(raw, dict) else {}
     return {
+        "size": raw.get("size") if type(raw.get("size")) is int and 2 <= raw["size"] <= 5 else 2,
         "mode": 0,  # Always the road. Kept for older clients.
-        "road": "expressway" if raw.get("road") == "expressway" else "valley",
+        "road": raw.get("road") if raw.get("road") in ("expressway", "sakura") else "valley",
         "sector": max(0, min(5, int(raw.get("sector", 0) or 0))),
         "cityCycle": raw["cityCycle"] if type(raw.get("cityCycle")) is int and 0 <= raw["cityCycle"] <= 3 else 1,
         "hour": raw["hour"] if type(raw.get("hour")) is int and 0 <= raw["hour"] < 24 else 16,
@@ -88,7 +93,7 @@ def handle_drive_op(body):
     key = body.get("key", "")
     seat = body.get("seat")
 
-    if not ROOM_RE.match(str(rid)) or not KEY_RE.match(str(key)) or seat not in (0, 1):
+    if not ROOM_RE.match(str(rid)) or not KEY_RE.match(str(key)) or type(seat) is not int or not 0 <= seat < 5:
         return 400, {"error": "request"}
 
     t_ms = now_ms()
@@ -108,14 +113,14 @@ def handle_drive_op(body):
             setup = sanitize_setup(body.get("setup"))
             room = {
                 "room": rid,
-                "keys": [key, None],
+                "keys": [key] + [None] * (setup["size"] - 1),
                 "pin": None,
                 "setup": setup,
                 "start": 0,
                 "expires": t_ms + LOBBY_TTL_MS,
-                "lastSeen": [t_ms, 0],
-                "signals": [None, None],
-                "frames": [None, None],
+                "lastSeen": [t_ms] + [0] * (setup["size"] - 1),
+                "signals": [None] * setup["size"],
+                "frames": [None] * setup["size"],
                 "closed": False,
             }
             _rooms[rid] = room
@@ -130,15 +135,21 @@ def handle_drive_op(body):
             pin = str(body.get("pin", ""))
             if not PIN_RE.match(pin):
                 return 400, {"error": "request"}
-            if room["keys"][1] and room["keys"][1] != key and (t_ms - room["lastSeen"][1]) < 30000:
+            if room["start"] or key == room["keys"][0]:
                 return 409, {"error": "closed"}
-            room["keys"][1] = key
-            room["pin"] = pin
-            room["lastSeen"][1] = t_ms
+            if key in room["keys"]:
+                seat = room["keys"].index(key)
+            elif None in room["keys"]:
+                seat = room["keys"].index(None)
+            else:
+                return 409, {"error": "closed"}
+            room["keys"][seat] = key
+            room["pin"] = room["pin"] or pin
+            room["lastSeen"][seat] = t_ms
             room["expires"] = max(room["expires"], t_ms + LOBBY_TTL_MS)
-            return 200, room_response(room, 1, t_ms)
+            return 200, room_response(room, seat, t_ms)
 
-        if room["keys"][seat] != key:
+        if seat >= len(room["keys"]) or room["keys"][seat] != key:
             return 403, {"error": "closed"}
 
         if op == "resume":
@@ -147,7 +158,7 @@ def handle_drive_op(body):
             return 200, room_response(room, seat, t_ms)
 
         if op == "admit":
-            if seat != 0 or not room["keys"][1] or str(body.get("pin", "")) != room["pin"]:
+            if seat != 0 or None in room["keys"] or str(body.get("pin", "")) != room["pin"]:
                 return 400, {"error": "request"}
             if not room["start"]:
                 room["start"] = t_ms + COUNTDOWN_MS
