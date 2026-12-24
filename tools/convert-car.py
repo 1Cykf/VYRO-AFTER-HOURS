@@ -310,6 +310,27 @@ PLATE = tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1)
 BADGE = tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98)
 
 
+def commander_lamps(images, p):
+    """The top of the Grand Commander's lamp sheet is its number plate."""
+    codes = tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, yellow=AMBER, mid=.25)(images, p)
+    h = len(codes)
+    codes[:int(.34 * h)] = PLATE(images, p)[:int(.34 * h)]
+    return codes
+
+
+def f1_names(m):
+    """The F1's materials, named the way `studio` expects them."""
+    return m if m.startswith(("Glass", "Man")) and m != "GlassMtl" else "0" + {"GlassMtl": "Window", "OEMPaint": "Paint"}.get(m, m) + "_"
+
+
+def s720_names(m):
+    for old, new in (("SPaint_", "0Paint_"), ("SColoured_", "0Coloured_"), ("SInterior_", "0InteriorA_"), ("SLight_", "0LightA_"), ("SEngine_", "0EngineA_"),
+                     ("SCarbon", "0Carbon"), ("SGrille", "0Grille"), ("SBadge_", "BadgeA_"), ("SWindow_", "0Window_")):
+        if m.startswith(old):
+            return m.replace(old, new)
+    return m
+
+
 def studio(wheel, tyre, windows=lambda P: P[:, 1] < 0, cut=(), rules=(), retag=(), **more):
     """Settings shared by the cars whose materials are named Paint, Carbon, LightA and so
     on. `tyre` is the radius of the tyre on the square wheel sheet, `windows` finds the
@@ -1442,6 +1463,260 @@ CARS = {
             (r".", MATTE_BLACK),
         ],
     },
+    "lamborghini-urus-se": studio(
+        r"_Wheel1A_3D_3DWh", .385, src="2025_lamborghini_urus_se.glb", rim_tag=GLOSS_BLACK, wheelbase=3.003, rim=.74,
+        windows=lambda P: (P[:, 2] < -1.45) | ((P[:, 2] > 1.9) & (P[:, 1] < 1.14)) | (np.abs(P[:, 0]) > .95),
+        cut=[(r"ManufacturerPlat", PLATE, 3e-6, None, 1.2e-4)],
+        rules=[(r"^Red_Glass", None), (r"_a4c3078", None), (r"ManufacturerPlat", CREAM)],
+        retag=[(r"\dLightA_", lambda P: (P[:, 1] > 1.3) & (P[:, 2] > 1), BRAKE)]),
+    "jaguar-e-type": {
+        "src": "1963_jaguar_e-type_xk-e_series_1_4.2.glb",
+        "front": "+z", "wheelbase": 2.438, "rim": .62, "budget": (330000, 34000),
+        "wheel_parts": r"^Jag1chrome_rim1",
+        "cut": [(r"^COPmetal1", tones(dark=GLOSS_BLACK, grey=METAL, light=METAL, cream=CREAM, red=RED_LENS), 1e-5)],
+        "rules": [
+            (r"^tire", TYRE),
+            (r"^Jag1chrome_rim1.*black", GLOSS_BLACK),
+            (r"^Jag1chrome_rim1", CHROME),
+            (r"^Jag1wheel_emblem1|^Int_Trans", None),
+            (r"^Metal_Ext.*rotor", DISC),
+            (r"^Metal_Ext.*caliper", METAL),
+            (r"^Metal_Ext", CHROME),
+            (r"^Jag1body1", PAINT),
+            (r"^Light_Glass.*glass_red", TAIL),
+            (r"^Light_Glass.*amber", AMBER),
+            (r"^Light_Glass.*clear", None),
+            (r"^Light\|.*(tail_light|reflector|reverse)", METAL),
+            (r"^Light\|", "lamp"),
+            (r"^Jag1glass1", None),
+            (r"^COPwindow1", GLASS),
+            (r"^COPwood1", TRIM_TAN),
+            (r"^COPmirror", CHROME),
+            (r"^emissive1", CREAM),
+            (r"^(COPleather|COPplastic|COPmottled|leather3)", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "jaguar-f-type-r": {
+        "src": "2015_jaguar_f-type_r_coupe.glb",
+        "front": "+z", "wheelbase": 2.622, "rim": .78, "budget": (330000, 34000), "rim_tag": GLOSS_BLACK,
+        "wheel_parts": r"^jM_Rim_",
+        "cut": [(r"^jM_Light_Max1", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, yellow=AMBER, mid=.16), 3e-5),
+                (r"^jM_Badge", BADGE, 1e-5),
+                (r"^jM_Grille", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=GLOSS_BLACK, cream=GLOSS_BLACK, clear=98), 3e-5)],
+        "retag": [(r"^jM_Interior", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"^jM_Glass_WindowFront", lambda P: (P[:, 2] < -1.25) | (P[:, 1] < .85), DROP)],
+        "plates": [{"text": "F-TYPE", "at": (0, .70), "size": (.36, .15)}],
+        "rules": [
+            (r"CSR2wheel", TYRE),
+            (r"CSR2calipers", CALIPER),
+            (r"^phong6", DISC),
+            (r"^jM_RimBadge", None),
+            (r"^jM_Rim_Secondary", GLOSS_BLACK),
+            (r"^jM_Rim_", METAL),
+            (r"^jM_CarPaint_Max", PAINT),
+            (r"^jM_LightGlass", None),
+            (r"^jM_Light_Max1", "lamp"),
+            (r"^jM_Glass_WindowFront", GLASS),
+            (r"^jM_Glass_WindowSurround|PlasticSmoothBlack|^jM_Grille", GLOSS_BLACK),
+            (r"ChromeSmooth|Mirror|^jM_Badge", CHROME),
+            (r"AluminumRough", METAL),
+            (r"^jM_Interior", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "jaguar-xj220": {
+        "src": "1992_jaguar_xj220.glb",
+        "front": "+z", "wheelbase": 2.642, "rim": .74, "budget": (330000, 34000),
+        "wheel_parts": r"^XJ220MI_Rim1",
+        "cut": [(r"^XJ220MI_Light1", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, yellow=AMBER, mid=.12), 3e-5),
+                (r"^XJ220MI_Logo1", BADGE, 1e-5),
+                (r"^grille", tones(dark=TRIM_BLACK, grey=TRIM_GREY, light=TRIM_GREY, clear=98), 4e-5)],
+        "retag": [(r"^XJ220MI_", lambda P: P[:, 1] > -9, RED_LENS, (BRAKE,)),
+                  (r"^XJ220MI_(Engine|Exhaust|Brake)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL,)),
+                  (r"^XJ220MI_(Engine|Exhaust|Brake)", lambda P: P[:, 1] > -9, METAL, (AMBER,)),
+                  (r"^XJ220MI_Light1", lambda P: P[:, 2] < 0, AMBER, (TAIL, RED_LENS, BRAKE))],
+        "rules": [
+            (r"^XJ220MI_Thick_Tire1", TYRE),
+            (r"^XJ220MI_Rim1", METAL),
+            (r"^phong1", DISC),
+            (r"^XJ220MI_1256", PAINT),
+            (r"^XJ220MI_Glass_Light1", None),
+            (r"^XJ220MI_Light1", "lamp"),
+            (r"^XJ220MI_Glass1", GLASS),
+            (r"^XJ220MI_(Cabin|Dashboard)", "trim"),
+            (r"^XJ220MI_(Engine|Exhaust|Brake)", "auto"),
+            (r"^XJ220MI_Mirror1", CHROME),
+            (r"^XJ220MI_Logo1", CHROME),
+            (r"^Color_2", TRIM_GREY),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "lexus-lfa": studio(
+        r"_Wheel1A_3D_3DWheel1", .37, src="2011_lexus_lfa.glb", rim_tag=GLOSS_BLACK, wheelbase=2.605,
+        windows=lambda P: (P[:, 2] < -1.25) | ((P[:, 2] > 1.2) & (P[:, 1] < .92)),
+        cut=[(r"\dLightA_", amber_glow, 5e-5)],
+        rules=[(r"^RED_GLASS|LicensePlateDefault", None), (r"^ORANGE_GLASS", AMBER), (r"^(CHROME|MIRROR)", CHROME)]),
+    "subaru-brz": {
+        "src": "2013_subaru_brz.glb",
+        "front": "+z", "wheelbase": 2.57, "rim": .7, "budget": (330000, 34000),
+        "wheel_parts": r"^S1M_Rim_|BrakeDisc",
+        "cut": [(r"^S1M_LightBucket", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=BRAKE, yellow=AMBER, mid=.3), 3e-5),
+                (r"^S1M_Badge", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, blue=BLUE, clear=98), 1e-5)],
+        "retag": [(r"^S1M_LightBucket", lambda P: P[:, 1] > -9, CHROME, (TAIL,)),
+                  (r"^S1M_LightBucket", lambda P: P[:, 1] > -9, TAIL, (BRAKE,)),
+                  (r"^S1M_Interior", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"^S1M_Glass_WindowFront", lambda P: (P[:, 2] < -1.25) | ((P[:, 2] > 1.4) & (P[:, 1] < .86)), DROP)],
+        "plates": [{"text": "BRZ", "at": (0, .72), "size": (.31, .155)}],
+        "rules": [
+            (r"TireBlur", TYRE),
+            (r"BrakeDisc|^disk", DISC),
+            (r"^S1M_RimBadge", None),
+            (r"^S1M_Rim_Secondary", GLOSS_BLACK),
+            (r"^S1M_Rim_", METAL),
+            (r"Calliper", CALIPER),
+            (r"^S1M_CarPaint(Normal)?_Max", PAINT),
+            (r"^S1M_LightGlass", None),
+            (r"^S1M_LightBucket", "lamp"),
+            (r"^S1M_Glass_WindowFront", GLASS),
+            (r"^S1Glass_Surr|PlasticSmoothBlack", GLOSS_BLACK),
+            (r"Chrome|Mirror|^S1M_Badge", CHROME),
+            (r"Nickel", METAL),
+            (r"^S1M_Interior", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "subaru-wrx-sti": studio(
+        r"TNR_Rim89A", .01, src="2018_subaru_wrx_sti.glb", wheelbase=2.649, rim=.74,
+        windows=lambda P: P[:, 1] < 0, wheel_parts=r"TNR_Rim89A|BrakeDisc",
+        cut=[(r"TNR_Rim89A", tones(dark=99, grey=99, light=99, cream=99, red=RED_LENS), 5e-5),
+             (r"BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, blue=BLUE, clear=98), 1e-5),
+             (r"Hood0a_Grille", tones(dark=98, grey=TRIM_BLACK, light=TRIM_BLACK, mid=.08), 5e-5),
+             (r"\dLightA_", amber_glow, 5e-5)],
+        rules=[(r"\dCarbon", GLOSS_BLACK), (r"TNR_Rim89A", GLOSS_BLACK), (r"TireBlur", TYRE), (r"BrakeDisc|^phong1", DISC), (r"\dPaintTNR", PAINT),
+               (r"^(glass_light|red_glass)", None), (r"^orange_glass", AMBER), (r"^glass_surr", GLOSS_BLACK)]),
+    "mazda-furai": studio(
+        r"_Wheel1A_3D_3DWheel1", .42, src="2008_mazda_furai_concept.glb", wheelbase=2.745,
+        cut=[(r"\dPaintA_", tones(dark=GLOSS_BLACK, grey=PAINT, light=TRIM_GREY, cream=CREAM, red=RED_LENS, mid=.17, high=.36), 2e-5),
+             (r"^FuraiFuraiphong2", tones(dark=RED_LENS, grey=RED_LENS, light=RED_LENS, cream=RED_LENS, clear=98), 1e-5)],
+        rules=[(r"^R_light", TAIL), (r"\dPaintA_", PAINT), (r"^Furaiphong1", DISC), (r"^FuraiFuraiphong2", RED_LENS), (r"^emiss", CREAM), (r"^glass_surr", GLOSS_BLACK)],
+        retag=[(r"\dWindowA_", lambda P: (P[:, 2] < -1.5) | (P[:, 1] < .55) | (P[:, 2] > 1.3), DROP)]),
+    "jeep-grand-commander": {
+        "src": "2021_jeep_grand_commander_k8.glb",
+        "front": "+z", "wheelbase": 2.8, "rim": .7, "budget": (330000, 34000),
+        "wheel_parts": r"^JGC:?(Rim_Black1|rimChrome1)",
+        "cut": [(r"^JGC:?emiss1", tones(dark=TAIL, grey=TAIL, light=TAIL, cream=TAIL, red=TAIL, yellow=AMBER), 2e-5),
+                (r"^JGC:?Light_Map1", commander_lamps, 1e-5)],
+        "retag": [(r"^JGC:?Textures1", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"^JGC:?emiss1", lambda P: P[:, 1] > 1.4, BRAKE)],
+        "rules": [
+            (r"^JGC:?tire1", TYRE),
+            (r"^JGC:?Rim_Black1", GLOSS_BLACK),
+            (r"^JGC:?rimChrome1", METAL),
+            (r"^JGC:?caliper1", CALIPER),
+            (r"^JGC:?CarPaint", PAINT),
+            (r"^JGC:?(red1|glass_light1)", None),
+            (r"^JGC:?emiss1", TAIL),
+            (r"^JGC:?Light_Map1", "lamp"),
+            (r"^JGC:?(windos1|glass_d1)", GLASS),
+            (r"^JGC:?(AO3_Chrome1|int_Chrome1|mirror1)", CHROME),
+            (r"^JGC:?(METAL_AO4|int_metal1)", METAL),
+            (r"^JGC:?AO2_Plastic_S1", GLOSS_BLACK),
+            (r"^JGC:?Textures1", "auto"),
+            (r"^JGC:?wood1", TRIM_TAN),
+            (r"^JGC:?(seats|int_|color_int|leather|plastic_Color|roof|floor|Map_Int|black_SINT)", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "jeep-gladiator": studio(
+        r"_Wheel1A_3D_3DWheel1", .46, src="2020_jeep_gladiator.glb", rim_tag=GLOSS_BLACK, wheelbase=3.487, rim=.58,
+        windows=lambda P: (P[:, 2] < -1.5) | (P[:, 2] > 1.5),
+        rules=[(r"LightEmissive|LicensePlateDefault|^RED_GLASS", None), (r"^ORANGE_GLASS", AMBER)]),
+    "rimac-nevera-r": studio(
+        r"_Wheel1A_3D_3DWheel1", .385, src="2025_rimac_nevera_r.glb", rim_tag=GLOSS_BLACK, wheelbase=2.745,
+        cut=[(r"\dLightA_", glow(.3), 5e-5), (r"^swaatch", BADGE, 1e-5)],
+        rules=[(r"^(red_glass|light_glass)", None), (r"^nevera(motteed|grey)", "trim"), (r"^emiss_int", CREAM), (r"^swaatch", CHROME)],
+        retag=[(r"\dLightA_", lambda P: P[:, 1] > .95, BRAKE, (TAIL,))]),
+    "mercedes-silver-lightning": {
+        "src": "2011_mercedes-benz_silver_lightning_concept.glb",
+        "front": "+z", "wheelbase": 3.0, "rim": .82, "budget": (330000, 34000),
+        "wheel_parts": r"_rims_",
+        "cut": [(r"^LUV1:?emissive", tones(dark=GLOSS_BLACK, grey=HEADLAMP, light=HEADLAMP, cream=HEADLAMP, red=TAIL, blue=HEADLAMP), 2e-6),
+                (r"^UV2:?details1", tones(dark=GLOSS_BLACK, grey=TRIM_BLACK, light=CHROME, cream=CHROME, red=RED_LENS, mid=.22), 3e-6)],
+        "rules": [
+            (r"_rims_LUV1:?details_normal1", TYRE),
+            (r"^emiss_rim", CREAM),
+            (r"^LUV1:?(rims1|details_carpaint1)", METAL),
+            (r"^UV2:?carpaint", PAINT),
+            (r"^glass_light|^UV2:?licenseplate", None),
+            (r"^LUV1:?emissive", "lamp"),
+            (r"^LUV1:?glass1", GLASS),
+            (r"^glass_surr", GLOSS_BLACK),
+            (r"^UV2:?details1", CHROME),
+            (r"^UV2:?details_normal1", GLOSS_BLACK),
+            (r"^LUV1:?details", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "mercedes-slr": {
+        "src": "2004_mercedes-benz_slr_mclaren.glb",
+        "front": "+z", "wheelbase": 2.7, "rim": .76, "budget": (330000, 34000),
+        "wheel_parts": r"^Rim_Metal",
+        "cut": [(r"^Light\|", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, blue=99, mid=.17, warm=.4), 3e-5),
+                (r"^grille", tones(dark=TRIM_BLACK, grey=TRIM_BLACK, light=TRIM_BLACK, clear=98), 5e-5),
+                (r"^EXT_Lines", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, clear=98), 2e-5)],
+        "retag": [(r"^(material|Int|INT|Engine)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE))],
+        "rules": [
+            (r"_3D_3DW", TYRE),
+            (r"^Rim_Metal", METAL),
+            (r"^calipers.*(rotor|disc)", DISC),
+            (r"^calipers", CALIPER),
+            (r"^CarPaint", PAINT),
+            (r"^(Lght_G|glass\|)", None),
+            (r"^Light\|", "lamp"),
+            (r"^Window", GLASS),
+            (r"^(glass_surr|EXT_plastic|EXT\|)", GLOSS_BLACK),
+            (r"^(EXT_Metal|mirror|EXT_Lines)", CHROME),
+            (r"^phong6", TRIM_GREY),
+            (r"^Carbon", INTERIOR),
+            (r"^(Int_Leather|Int_Motted|INT_Plastic|Interior_2_Map|Int_2|cloth|Int_Metal)", "trim"),
+            (r"^(Int_Emiss|Stitch)", TRIM_GREY),
+            (r"^(Interior_Tr|Interior_2_Tr|Engine_Tr)", None),
+            (r"^material\|", "auto"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "mclaren-f1-lm": studio(
+        r"\dWheel1A_", .37, src="1995_mclaren_f1_lm.glb", wheelbase=2.718, names=f1_names, scale=.01,
+        windows=lambda P: (P[:, 2] < -1.4) | ((P[:, 2] > .9) & (P[:, 1] < .82)),
+        cut=[(r"\dPaint_", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=PAINT, cream=PAINT, red=PAINT, yellow=PAINT, blue=GLOSS_BLACK), 2e-5),
+             (r"\dTexturedA_", tones(dark=98, grey=CREAM, light=CREAM, cream=CREAM, clear=98), 1e-5)],
+        rules=[(r"^GlassAmber", AMBER), (r"^GlassRed|CaliperBadge", None), (r"SpecularTint", TRIM_TAN), (r"InteriorColour", ORANGE)]),
+    "mclaren-720s": studio(
+        r"_3DWheel1A_", .385, src="2017_mclaren_720s.glb", rim_tag=METAL, wheelbase=2.67, names=s720_names,
+        cut=[(r"\dLightA_", glow(.25), 5e-5)],
+        rules=[(r"^SWindowInside|^SGlass_|^SNumberPlate", None), (r"^SManufacturerPlate", GLOSS_BLACK)]),
+    "mclaren-x2": {
+        "src": "2018_mclaren_x2.glb",
+        "front": "+z", "wheelbase": 4.0, "rim": .62, "tyre_trim": 0, "budget": (330000, 34000),
+        "wheel_parts": r"^wheel\|",
+        "cut": [(r"^carpaint", tones(dark=GLOSS_BLACK, grey=PAINT, light=PAINT, cream=PAINT, blue=BLUE, red=RED_LENS, mid=.16), 5e-6),
+                (r"^material", tones(dark=INTERIOR, grey=TRIM_GREY, light=PAINT, cream=PAINT, blue=BLUE, red=RED_LENS), 5e-6),
+                (r"^details", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=CREAM, cream=CREAM, blue=BLUE), 5e-6),
+                (r"^glows\|.*brakes", tones(dark=GLOSS_BLACK, grey=TAIL, light=BRAKE, cream=BRAKE, red=TAIL, yellow=BRAKE), 3e-6),
+                (r"^glows", tones(dark=GLOSS_BLACK, grey=CREAM, light=CREAM, blue=HEADLAMP), 2e-6),
+                (r"tyres", tones(dark=99, grey=99, light=TRIM_TAN, cream=TRIM_TAN, red=99, yellow=TRIM_TAN, high=.45), 5e-6)],
+        "rules": [
+            (r"tyres", TYRE),
+            (r"^wheel\|", GLOSS_BLACK),
+            (r"position_back", None),
+            (r"^glows", GLOSS_BLACK),
+            (r"^glass", GLASS),
+            (r"^carpaint", PAINT),
+            (r"^material", INTERIOR),
+            (r".", MATTE_BLACK),
+        ],
+    },
 }
 
 
@@ -1786,6 +2061,10 @@ def convert(name, cfg, outdir, lite=None):
     P, N, T, TAG, WHEEL, LAB = [], [], [], [], [], []
     labels, colour, looks, coords, pictures = [], [], [], [], []
     base = 0
+    if cfg.get("scale"):  # a model stored in metres; the cuts below expect hundredths
+        parts = [dict(p, pos=p["pos"] * cfg["scale"]) for p in parts]
+    if cfg.get("names"):
+        parts = [dict(p, mat=cfg["names"](p["mat"])) for p in parts]
     rules = [(re.compile(rx), v) for rx, v in cfg["rules"]]
     for p in parts:
         label = p["mat"] + "|" + p["name"]
@@ -1911,7 +2190,8 @@ def convert(name, cfg, outdir, lite=None):
     for qd in range(4):
         sel = wv & (quad == qd)
         t = P[tyre & (quad == qd)]
-        lo, hi = np.percentile(t, 0.2, axis=0), np.percentile(t, 99.8, axis=0)
+        trim = cfg.get("tyre_trim", 0.2)  # share of stray points; 0 where the tread itself is only a few
+        lo, hi = np.percentile(t, trim, axis=0), np.percentile(t, 100 - trim, axis=0)
         hub[qd] = (lo + hi) / 2, (hi[1] - lo[1]) / 2, sel
     if os.environ.get("CAR_HUBS"):
         for q in range(4):

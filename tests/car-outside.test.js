@@ -53,10 +53,11 @@ test('the indicators of the race cars sit on their real lamps, front and rear',a
     }
     return area;
   };
-  for(const [id,name] of [[43,'bugatti-bolide'],[44,'pagani-zonda-revolucion'],[37,'ferrari-599xx'],[46,'aston-db5'],[55,'cadillac-eldorado-68'],[56,'ferrari-daytona-sp3'],[57,'cadillac-biarritz-59'],[58,'nissan-gtr-pandem'],[59,'lamborghini-diablo-gt'],[60,'mclaren-gt'],[61,'mclaren-elva'],[62,'mclaren-speedtail'],[63,'mclaren-senna'],[64,'mclaren-765lt'],[65,'vw-id-r'],[66,'vw-golf-r'],[67,'audi-rs-etron-gt'],[68,'audi-r8-green-hell'],[69,'audi-rs7'],[70,'mercedes-maybach-s'],[71,'gmc-yukon'],[72,'gmc-sierra-at4x'],[73,'gmc-hummer-ev'],[51,'mustang-gt']]){
+  for(const [id,name] of [[43,'bugatti-bolide'],[44,'pagani-zonda-revolucion'],[37,'ferrari-599xx'],[46,'aston-db5'],[55,'cadillac-eldorado-68'],[56,'ferrari-daytona-sp3'],[57,'cadillac-biarritz-59'],[58,'nissan-gtr-pandem'],[59,'lamborghini-diablo-gt'],[60,'mclaren-gt'],[61,'mclaren-elva'],[62,'mclaren-speedtail'],[63,'mclaren-senna'],[64,'mclaren-765lt'],[65,'vw-id-r'],[66,'vw-golf-r'],[67,'audi-rs-etron-gt'],[68,'audi-r8-green-hell'],[69,'audi-rs7'],[70,'mercedes-maybach-s'],[71,'gmc-yukon'],[72,'gmc-sierra-at4x'],[73,'gmc-hummer-ev'],[74,'lamborghini-urus-se'],[75,'jaguar-e-type'],[76,'jaguar-f-type-r'],[77,'jaguar-xj220'],[78,'lexus-lfa'],[79,'subaru-brz'],[80,'subaru-wrx-sti'],[81,'mazda-furai'],[82,'jeep-grand-commander'],[83,'jeep-gladiator'],[84,'rimac-nevera-r'],[85,'mercedes-silver-lightning'],[86,'mercedes-slr'],[87,'mclaren-f1-lm'],[88,'mclaren-720s'],[89,'mclaren-x2'],[51,'mustang-gt']]){
     const {signalFront,signalRear,signalMode}=signalUniforms(id,Vec);
-    assert.ok(lit(name,signalFront.value,signalMode.value.x)>15,name+' front');
-    // The GT-R flashes only the bowl in the middle of its ringed lamp, and the Senna's lamp is two hairlines.
-    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(signalMode.value.y===4||id===63?40:80),name+' rear');
+    // The McLaren X2 is a single-seater with one rain light and no lamps at the front.
+    if(id!==89)assert.ok(lit(name,signalFront.value,signalMode.value.x)>15,name+' front');
+    // The GT-R flashes only the bowl in the middle of its ringed lamp, and the lamps of the Senna and the 720S are hairlines.
+    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(signalMode.value.y===4||[63,88,89].includes(id)?40:80),name+' rear');
   }
 });

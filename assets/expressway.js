@@ -1,4 +1,5 @@
 import {cityTube} from "./tubes.js";
+import {metro,viaduct,stations} from "./metro.js?v=2";
 // Distances in metres along the centre of the deck, matching the driving survey.
 export const mile=1609.344, length=52*mile;
 export const districts=["Harbour East","Glass Mile","Canal Ward","Central Heights","Port Azure","Skyline Bay"];
@@ -154,7 +155,7 @@ export function expresswayTime(tour,time){
 
 function signs(Texture){
   const c=document.createElement("canvas");
-  c.width=1024;c.height=2048;
+  c.width=1024;c.height=3072;
   const ctx=c.getContext("2d");
   [...districts,"MERGE INWARD","FINISH"].forEach((text,k)=>{
     const y=k*256;
@@ -165,6 +166,17 @@ function signs(Texture){
     ctx.font="bold 85px Arial";ctx.fillText(text,512,y+162);
     ctx.font="bold 68px Arial";ctx.fillText(k===6?"↘                   ↙":"↓                   ↓",512,y+225);
   });
+  // Metro station names, then where the trains go, in the letters of an LED board.
+  ctx.textBaseline="middle";ctx.textAlign="center";
+  stations.forEach((text,k)=>{
+    const y=2048+k*85;
+    ctx.fillStyle="#063f3c";ctx.fillRect(0,y,1024,85);
+    ctx.fillStyle="#ed9525";ctx.fillRect(0,y+77,1024,8);
+    ctx.fillStyle="#faf8ed";ctx.font="bold 54px Arial";ctx.fillText(text,512,y+40);
+  });
+  ctx.fillStyle="#000";ctx.fillRect(0,2816,1024,256);
+  ctx.fillStyle="#fff";ctx.font="bold 104px Arial";
+  ctx.fillText("SKYLINE BAY",512,2816+66);ctx.fillText("HARBOUR EAST",512,2944+66);
   const tex=new Texture(c);tex.needsUpdate=true;tex.anisotropy=4;return tex;
 }
 
@@ -224,7 +236,7 @@ export function expressway(T,game,shown=true){
         float lampOn=smoothstep(.42,.92,dusk);
         float station=mod(d+10.,40.)-20.;
         float poolDistance=abs(station);
-        vec3 warm=vec3(1.,.856,.659);
+        vec3 warm=mix(vec3(1.,.856,.659),vec3(1.,.775,.53),cityNight);
         if(tag>8.5){
           // Quay materials use metres across the ground, not facade UVs.
           vec2 q=abs(N.y)>.5?P.xz:vec2(d,P.y);
@@ -241,7 +253,7 @@ export function expressway(T,game,shown=true){
         }else if(tag>5.5){
           if(tag<6.5){
             float spec=pow(sat(dot(reflect(ray,N),normalize(vec3(-sign(x)*.48,.72,station*.11)))),16.);
-            lit+=warm*lampOn*exp(-poolDistance*.102)*(.64+spec);
+            lit+=warm*lampOn*exp(-poolDistance*.102)*(.64+spec)*(1.+1.1*cityNight);
             base*=.65+.35*texture2D(chip,P.zy*.7).r;
             base*=.66+.34*smoothstep(.43,.8,P.y);
             emission+=mist*.095*pow(1.-abs(dot(ray,N)),3.);
@@ -264,7 +276,7 @@ export function expressway(T,game,shown=true){
           grit=mix(grit,.5,smoothstep(7.,26.,dist)*.85);
           float poolRadius=pow(abs(ax-edge+3.4)*.11,2.)+station*station*.009;
           float lampPool=exp(-poolRadius)*lampOn;
-          lit+=warm*lampPool*(.59+cityNight*.68);
+          lit+=warm*lampPool*(.59+cityNight*2.35);
           float scuff=texture2D(slate,vec2(x*.34,d*.019)).r;
           float worn=smoothstep(.12,.83,scuff);
           float grain=texture2D(chip,P.xz*.042).g;
@@ -292,7 +304,7 @@ export function expressway(T,game,shown=true){
           base-=top.a*.086;
           lit+=keyLight*((.32+.41*daylight)*sh*sh-daylight*sh);
           float detail=(1.-smoothstep(9.,48.,dist))*(1.-.54*damp);
-          base*=1.-.3*cityNight;
+          base*=1.-.2*cityNight;
           float border=edge-ax;
           // The edge line runs inside the shoulder, and meets the tunnel's own line at each end.
           float rim=d<0.||d>float(${length})?edge-mix(.62,${SHOULDER},smoothstep(5.9,8.,edge)):edge-${SHOULDER};
@@ -302,6 +314,7 @@ export function expressway(T,game,shown=true){
           base=mix(base,x<0.?vec3(.98,.58,.073):vec3(.92),edgeLine);
           float flecks=1.-smoothstep(.18,.42,fine*.6+grit*.4);
           base*=1.-.23*detail*flecks*max(line,edgeLine);
+          base*=1.-.3*cityNight*max(line,max(edgeLine,hatch*.76));
           if(abs(d-${length})<1.2)base=mix(vec3(.04),vec3(.94),mod(floor(x/.6)+floor(d/.6),2.));
           base*=smoothstep(-.68,1.27,border);
           // Drainage follows the road crown. Tyres clear the film first after rain.
@@ -328,7 +341,7 @@ export function expressway(T,game,shown=true){
             }
           }
           float beam=smoothstep(0.,4.,contact)*(1.-smoothstep(22.,84.,contact))*(1.-smoothstep(1.,3.+.28*max(0.,contact),abs(side)));
-          lit+=vec3(.94,.95,1.)*beam*lampsOn;
+          lit+=vec3(.94,.95,1.)*beam*lampsOn*(1.+.35*cityNight);
           // Polished wheel paths catch more light than the coarse aggregate.
           float polish=(1.-tracks)*.48+.32*worn+.2*grain;
           vec2 drops=vec2(0.);
@@ -345,7 +358,7 @@ export function expressway(T,game,shown=true){
           emission+=sh*keyLight*glint*(.047+.14*damp)*(.51+.85*polish+.32*grit);
           vec3 lampRay=normalize(vec3(sign(x)*(edge-3.4)-x,8.46,station));
           float streak=pow(sat(dot(reflectedRay,lampRay)),13.+24.*damp);
-          emission+=warm*lampOn*streak*(.048+.23*damp)*(.32+polish)*exp(-abs(station)*.14);
+          emission+=warm*lampOn*streak*(.048+.23*damp)*(1.+1.3*cityNight)*(.32+polish)*exp(-abs(station)*.14);
           float fres=pow(1.-abs(ray.y),3.16);
           float sunSpot=sat(dot(asphaltN,normalize(sun-ray)));
           emission+=sh*keyLight*smoothstep(.0,.19,sun.y)*(.115*pow(sunSpot,53.)
@@ -371,14 +384,16 @@ export function expressway(T,game,shown=true){
                          +textureLod(mirrorMap,clamp(uv+blur,.003,.997),lod+.65).rgb;
               reflected=mix(reflected,.5*spread,cityNight*(.62-.45*pool));
             }
-            float reflectivity=film*(.082+.37*fres+.045*polish)+pool*(.26+.34*fres);
+            float reflectivity=film*(.082+.11*cityNight+.37*fres+.045*polish)+pool*(.26+.34*fres);
             reflectivity=min(.78,reflectivity)*valid*(1.-.68*enamel)*(1.-smoothstep(88.,215.,dist));
             base*=1.-reflectivity;
-            emission+=reflected*reflectivity;
+            emission+=reflected*reflectivity*(1.+.75*cityNight);
           }
           emission+=warm*lampPool*.023;
           emission+=warm*damp*lampOn*.046*exp(-abs(ax-edge+3.4)*.86)*(.46+scuff)*(.38+.62*lampPool);
-          if(film>.005 && passId<.5 && dist<70.){
+          // Asphalt polished by tyres still draws out the lights at night when it is dry.
+          float sheen=max(film,.3*cityNight*(.45+.55*polish));
+          if(sheen>.005 && passId<.5 && dist<70.){
             float height=max(.35,cameraPosition.y-P.y);
             vec2 sight=relativePoint.xz/max(.01,length(relativePoint.xz));
             float span=(.9+.083*dist)*(1.38-.71*pool);
@@ -393,7 +408,7 @@ export function expressway(T,game,shown=true){
                    *(.27*max(lampOn,trafficBeams[i])+cars[i].w);
             }
             float breakup=(.27+.73*pool)*(.15+.88*scuff+.35*fine);
-            float fade=film*(1.-smoothstep(42.,70.,dist))*(1.-.57*enamel);
+            float fade=sheen*(1.-smoothstep(42.,70.,dist))*(1.-.57*enamel);
             emission+=vec3(1.,.032,.009)*glow*breakup*fade;
             if(lampOn>.01){
               // Find the lamp on the reflected ray, which can be several poles ahead.
@@ -403,7 +418,7 @@ export function expressway(T,game,shown=true){
               offset+=bump*.13+drops*.16;
               float spread=mix(.39,.19,pool)+.006*dist;
               vec2 spot=offset/vec2(spread,span*1.38);
-              emission+=warm*lampOn*fade*breakup*.66*exp(-dot(spot,spot));
+              emission+=warm*lampOn*fade*breakup*(.66+2.1*cityNight)*exp(-dot(spot,spot));
             }
           }
         }else if(tag<1.5){
@@ -443,10 +458,11 @@ export function expressway(T,game,shown=true){
           float shadeHeight=step(.54,tenant)*(.09+.5*room);
           float blind=step(1.-shadeHeight,local.y);
           float slat=.73+.27*smoothstep(.2,.36,fract(local.y*27.));
-          float litRoom=smoothstep(.56,.76,.37*room+.38*tenant+.25*floorLight+.095*dusk);
+          float litRoom=smoothstep(.56-.07*cityNight,.76-.07*cityNight,.37*room+.38*tenant+.25*floorLight+.095*dusk);
           vec3 bulbs=mix(vec3(1.,.55,.24),vec3(.87,.92,1.),step(.67,tenant));
+          bulbs=mix(bulbs,mix(vec3(1.,.77,.47),bulbs,step(.3,room)),cityNight);
           float lamp=step(.83,interior.y)*step(interior.y,.91)*step(abs(interior.x-.5),.29);
-          vec3 inside=bulbs*(.026+.025*room+litRoom*(.14+.87*dusk+.43*cityNight))*(1.-sideWall*.46-.28*ceiling+lamp*1.6);
+          vec3 inside=bulbs*(.026+.025*room+litRoom*(.14+.87*dusk+(.55+1.1*room*room)*cityNight))*(1.-sideWall*.46-.28*ceiling+lamp*1.6);
           inside=mix(inside,vec3(.29,.271,.216)*slat*(.42+litRoom),blind*fade);
           float block=floor(u*16.+seed);
           float skyline=.016+.17*hash21(vec2(block,seed));
@@ -485,7 +501,9 @@ export function expressway(T,game,shown=true){
           emission=base*(.21+.31*lampOn);
         }else if(tag<4.5){
           vec2 wall=vec2(d,P.y);
-          if(abs(x)<14. && P.y<4.)lit+=warm*lampOn*.69*exp(-poolDistance*.095);
+          if(abs(x)<14. && P.y<4.)lit+=warm*lampOn*(.69+1.15*cityNight)*exp(-poolDistance*.095);
+          // Floodlights at the foot of the bridge towers, and along the stays.
+          if(tag>4.2)lit+=vec3(.5,.72,1.)*cityNight*(.62+2.1*exp(-max(0.,P.y)*.045));
           base*=.54+.53*texture2D(chip,wall*.37+P.xy*.14).r+.29*texture2D(slate,wall*.076).r;
           if(abs(x)<12. && P.y<.92){
             base*=.64+.36*smoothstep(.05,.7,P.y);
@@ -496,22 +514,23 @@ export function expressway(T,game,shown=true){
         gl_FragColor=vec4(aerial(base*lit+emission,P),1.);
       }`});
 
-  const blocks=new Map(),size=200;
+  const blocks=new Map(),size=200,line=metro(T,game,atlas);
   const steel=[.18,.21,.24,4],concrete=[.41,.405,.38,4],dark=[.064,.075,.09,4];
   const led=[1.45,1.22,.76,2],red=[1.2,.04,.02,2],ice=[.24,.82,1.2,2];
-  const galvanized=[.355,.389,.405,6],bulb=[1,.923,.77,7],amber=[1,.41,.054,8],reflector=[.97,.94,.83,8];
+  const galvanized=[.355,.389,.405,6],bulb=[1,.88,.66,7],pylon=[.44,.44,.43,4.3],amber=[1,.41,.054,8],reflector=[.97,.94,.83,8];
   const parapet=[[0,-.25],[0,.1],[.17,.38],[.23,.89],[.52,.89],[.52,-.19]];
   const guardRail=[[0,-.22],[0,.14],[.07,.2],[.47,.2],[.47,.16],[.13,.16],[.13,.45],
     [.03,.47],[0,.54],[.092,.64],[0,.74],[.03,.81],[.14,.84]];
   const glow=new Material({uniforms:game.u,transparent:true,depthWrite:false,blending:2,
     vertexShader:`
+      uniform float cityNight;
       attribute vec2 corner;
       varying vec2 uvLamp;
       varying float distanceLamp;
       void main(){
         vec3 p=mat3(viewMatrix)*(position-cameraPosition);
         distanceLamp=length(p);uvLamp=corner;
-        p.xy+=corner*(1.15+.004*distanceLamp);
+        p.xy+=corner*(1.15+.004*distanceLamp)*(1.+1.7*cityNight);
         gl_Position=projectionMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -520,9 +539,9 @@ export function expressway(T,game,shown=true){
       uniform float dusk,cityNight;
       void main(){
         float r=length(uvLamp);
-        float intensity=(.43*exp(-r*4.3)+1.9*exp(-r*16.))*(1.-smoothstep(.55,1.,r));
+        float intensity=(.43*exp(-r*4.3)+1.9*exp(-r*(16.+16.*cityNight)))*(1.-smoothstep(.55,1.,r));
         float on=smoothstep(.44,.98,dusk)*(.28+.72*cityNight);
-        gl_FragColor=vec4(vec3(1.,.905,.727)*intensity,on*(1.-smoothstep(190.,510.,distanceLamp)));
+        gl_FragColor=vec4(mix(vec3(1.,.905,.727),vec3(1.,.74,.44),cityNight)*intensity,on*(1.-smoothstep(190.,510.,distanceLamp)));
       }`});
   function lampHalos(bulbs){
     const g=new Geometry(),p=[],q=[];
@@ -553,9 +572,9 @@ export function expressway(T,game,shown=true){
     // Warm air over the city, as in the valley.
     if(sky)u.mist.value.lerp({x:.87,y:.77,z:.635},.62*sky.day*(1-u.rainCloud.value));
     if(night>0){
-      u.mist.value.lerp({x:.056,y:.074,z:.121},night);
+      u.mist.value.lerp({x:.13,y:.102,z:.117},night);
       u.keyLight.value.multiplyScalar(1-.91*night);
-      u.bounce.value.lerp({x:.157,y:.202,z:.288},night);
+      u.bounce.value.lerp({x:.15,y:.168,z:.24},night);
     }
     let count=0;
     if(u.dusk.value>.42){
@@ -586,6 +605,17 @@ export function expressway(T,game,shown=true){
       quad(A,B,F,E,col);quad(B,C,G,F,col);quad(C,D,H,G,col);quad(D,A,E,H,col);
       quad(E,F,G,H,col[3]===1?steel:col);quad(D,C,B,A,col);
     }
+    // A plain distant building: four walls of windows and a roof.
+    function tower(x,y,d,w,h,l,kind){
+      const a=x-w/2,b=x+w/2,p=d-l/2,q=d+l/2,z=y+h,ring=[[a,p],[b,p],[b,q],[a,q]];
+      const tone=[[.13,.16,.18],[.4,.38,.35],[.42,.36,.3]][kind],rows=Math.round(h/[3.85,3.55,3.12][kind]);
+      ring.forEach(([ax,ad],k)=>{
+        const [bx,bd]=ring[(k+1)%4],bays=Math.round(Math.hypot(ax-bx,ad-bd)/[1.65,2.6,3.28][kind]),f=k*29;
+        quad([ax,y,ad],[bx,y,bd],[bx,z,bd],[ax,z,ad],[tone[0]+Math.abs(d)%97*.0004,tone[1],tone[2],1+kind*.1],[f,0,f+bays,0,f+bays,rows,f,rows]);
+      });
+      quad([a,z,p],[b,z,p],[b,z,q],[a,z,q],steel);
+      if(h>52)box(x,z,d,w*.7,.5,l*.7,kind?led:ice);
+    }
     function beam(x,y,d,X,Y,D,w,col){
       const a=[x,y,d],b=[X,Y,D],dx=X-x,dy=Y-y,dz=D-d;
       const m=Math.hypot(dx,dz)||1,l=Math.hypot(dx,dy,dz);
@@ -602,9 +632,9 @@ export function expressway(T,game,shown=true){
       for(const y of [6.5,8.3])box(0,y,d,w*2,.21,.3,steel);
       for(let x=-w;x<w-1.5;x+=1.7)beam(x,6.6,d,x+1.7,8.4,d,.06,steel);
       box(0,6.08,d-.4,10.6,2.72,.28,dark);
-      const v=1-k/8;
+      const v=1-k/12;
       quad([-5.22,6.14,d-.56],[5.22,6.14,d-.56],[5.22,8.74,d-.56],[-5.22,8.74,d-.56],[1,1,1,3],
-        [0,v-.125,1,v-.125,1,v,0,v]);
+        [0,v-1/12,1,v-1/12,1,v,0,v]);
       for(const x of [-4,0,4])box(x,8.73,d-.77,1.35,.085,.18,led);
     }
     if(!covered)for(let d=start;d<start+size;d+=5){
@@ -655,7 +685,8 @@ export function expressway(T,game,shown=true){
     if(id>=0 && start<length-400 && id%4===0 && !merges.some(d=>Math.abs(d-start-54)<160))gantry(start+54,zone);
     for(const d of merges)if(d>=start && d<start+size)gantry(d,6);
     if(length>=start&&length<start+size)gantry(length,7);
-    const span=(id%9+9)%9===2 && !merges.some(d=>Math.abs(d-start-98)<24);
+    // Overpasses stay clear of the metro line.
+    const span=zone!==2 && (id%9+9)%9===2 && !merges.some(d=>Math.abs(d-start-98)<24);
     if(span && !covered && zone!==4 && !(id%6===0)){
       box(0,7.7,start+98,110,1.3,18,concrete);
       for(const side of [-1,1]){
@@ -689,22 +720,8 @@ export function expressway(T,game,shown=true){
         }
       }else box(s*195,-18,start+100,365,5,200,steel);
       if(zone===2 && s>0){
-        // A parallel elevated metro beside the canal.
-        box(19,3,start+100,7.2,1.1,200,concrete);
-        for(const x of [16,18,20,22])box(x,4.1,start+100,.18,.24,200,steel);
-        for(let j=0;j<5;j++){
-          const d=start+j*40+18;
-          box(19,-14,d,1.8,17,2,concrete);
-          box(22,4,d,.19,6,.2,steel);
-          box(19,9.85,d,6.3,.15,.17,steel);
-        }
-        if(id%3===0)for(let j=0;j<6;j++){
-          const d=start+24+j*25;
-          box(17.6,4.48,d,3.05,3.29,24.65,concrete);
-          box(16.06,5.02,d,.08,.38,24.62,ice);
-          for(let k=-5;k<=5;k++)box(16.06,5.94,d+k*2,.09,1.08,1.76,k%3?dark:led);
-          box(17.6,7.76,d,2.3,.37,12,steel);
-        }
+        // An elevated metro line runs beside the canal.
+        viaduct({quad,box,beam,tower},start,id);
       }
       // Trees on the embankment and in the gaps between parcels.
       if(!bay&&zone!==4){
@@ -819,6 +836,10 @@ export function expressway(T,game,shown=true){
               for(let k=0;k<4;k++)box(x+(k-1.5)*2,y+1.18,d+end*l*.26,1.52,.16,1.52,dark);
             }
           }
+          if(row&&floors>15&&shape<.62){
+            const f=1-.16*(steps-1);
+            box(x+s*(steps-1)*w*.038,y-1.1,d,w*f+.5,.42,l*f+.5,shape<.2?ice:led);
+          }
           if(floors>20&&random()<.44){
             box(x,y,d,.18,10,.18,steel);box(x,y+10,d,.31,.33,.31,red);
           }
@@ -843,13 +864,13 @@ export function expressway(T,game,shown=true){
       }
       if((zone===0||zone===2||zone===5)&&id%6===0&&!covered&&width(start+110)>FULL-.1){
         const x=s*13.9,d=start+110;
-        box(x,-2,d,2.8,2,198,concrete);
-        box(x,-14,d,2.4,78,3.2,concrete);
+        box(x,-2,d,2.8,2,198,pylon);
+        box(x,-14,d,2.4,78,3.2,pylon);
         box(x,64,d,2.5,.3,3.3,red);
-        beam(x,60,d,0,42,d,.86,concrete);
+        beam(x,60,d,0,42,d,.86,pylon);
         box(x,11,d,2.65,.28,3.33,ice);
         for(let k=1;k<=10;k++)for(const dir of [-1,1])
-          beam(x,38+k*2,d,s*12.55,.1,d+dir*k*9,.078,concrete);
+          beam(x,38+k*2,d,s*12.55,.1,d+dir*k*9,.078,pylon);
       }
     }
     // Continue the waterfront past the detailed blocks with simple distant
@@ -863,7 +884,7 @@ export function expressway(T,game,shown=true){
         for(let lot=0;lot<5;lot++){
           const station=far+20+40*lot;
           const h=22+48*(.5+.5*Math.sin(station*.081));
-          box(side*(edge+80+32*Math.cos(station*.17)),-13,station,32,h,35,steel);
+          tower(side*(edge+80+32*Math.cos(station*.17)),-13,station,32,h,35,lot%3);
         }
       }
     }
@@ -939,13 +960,14 @@ export function expressway(T,game,shown=true){
       for(const [k,m] of blocks)if(k<i-1||k>i+2){release(m);blocks.delete(k)}
       for(let k=i-1;k<=i+2;k++)if(!blocks.has(k))build(k);
       plant(d);
+      line.update((i-1)*size,(i+3)*size);
     },
     dispose(){
       // The tree models belong to the forest. Free only the copies' placement.
       for(const m of grove??[]){m.removeFromParent();m.dispose()}
       grove=null;
       for(const m of blocks.values())release(m);
-      glow.dispose();
+      line.dispose();glow.dispose();
       mat.dispose();atlas.dispose();blocks.clear();
     }
   };

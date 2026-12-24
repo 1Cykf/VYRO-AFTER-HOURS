@@ -59,6 +59,12 @@ def same(c): return c
 def gain(k, lift=0.0): return lambda c: np.clip(c * k + lift, 0, 1)
 
 
+
+def soften(c):
+    """Black trim a little lighter, printed white panels toned to satin silver."""
+    c = np.asarray(c, float) * 1.13 + .015
+    return np.where(c > .45, .45 + (c - .45) * .22, c)
+
 # Positions are in game space: metres, -z ahead, origin on the ground.
 
 
@@ -389,6 +395,60 @@ CARS = {
                  (WING, (-1.117, 1.467, -.703), None), (WING, (1.117, 1.467, -.703), None)],
         rules=[(r"CarPaint", PAINT), (r"(?i)alum|chrome", METAL), (r"Leather|blackpaint1", LEATHER), (r"(?i)fabric|stitch|costura|cerpet|seatb", FABRIC),
                (r"Icons|D_glass|red_plas|orange|screen", GLOSS), (r".", PLASTIC)]),
+    "lamborghini-urus-se": forza((-.394, 1.287, .168), (12, (-.3943, 1.0769, -.4118), .1926),
+        [(DIALS, (-.444, 1.089, -.672), None), (MAP, (.05, 1.041, -.571), None), (MIRROR, (.003, 1.397, -.479), None),
+         (WING, (-.959, 1.225, -.558), None), (WING, (.959, 1.225, -.558), None)]),
+    "jaguar-e-type": dict(eye=(.328, .941, .658), wheel=(119, (.3282, .7312, .078), .2026), linear=True, tinted=True,  # right-hand drive
+        extra=cabin_parts.gauges(("left", (.258, .759, -.067), (.0455, .0455), .13), ("right", (.402, .759, -.067), (.0455, .0455), .13)),
+        screens=[(MIRROR, (.013, 1.068, .096), None)],
+        rules=[(r"^Jag1body1", PAINT), (r"wood", GLOSS), (r"(?i)leather", LEATHER), (r"(?i)chrome|metal", METAL), (r"undercarriage", FABRIC), (r"plastic4|Glass|emissive", GLOSS), (r".", PLASTIC)]),
+    "jaguar-f-type-r": dict(redraw={r"jM_Interior_Max": lambda a: a[..., :3] * a[..., 3:] + .13 * (1 - a[..., 3:])},
+        eye=(-.38, 1.03, .553), wheel=(23, (-.3805, .8196, -.0266), .1893), linear=True, round=r"jM_Interior_Max",
+        extra=cabin_parts.gauges(("right", (-.49, .86, -.300), (.047, .058), .12), ("left", (-.271, .86, -.300), (.047, .058), .12)),
+        screens=[(MAP, (.03, .802, -.164), None), (MIRROR, (.03, 1.097, -.136), None), (WING, (-.873, .976, -.191), None), (WING, (.873, .976, -.191), None)],
+        rules=[(r"CarPaint_Max", PAINT), (r"InteriorTiled", FABRIC), (r"Interior", LEATHER, soften), (r"Chrome|Aluminum", METAL), (r"Smooth|Badge", GLOSS), (r".", PLASTIC)]),
+    "jaguar-xj220": dict(eye=(.324, .906, .048), wheel=(1, (.3241, .6965, -.5322), .1815), linear=True, tinted=True, whole=True,  # right-hand drive
+        extra=cabin_parts.gauges(("left", (.32, .68, -.838), (.052, .052), .36), ("right", (.444, .68, -.838), (.052, .052), .36)),
+        screens=[(MIRROR, (-.001, .983, -.523), None), (WING, (-.979, .816, -.911), (r"Mirror", .14)), (WING, (.979, .816, -.911), (r"Mirror", .14))],
+        rules=[(r"1256010001", PAINT), (r"Leather", LEATHER, gain(1.05, .01)), (r"Carpet|Belt", FABRIC), (r"Exhaust|Mirror", METAL), (r"Dashboard|Logo", GLOSS), (r".", PLASTIC)]),
+    "lexus-lfa": forza((-.387, .95, .501), (2, (-.3874, .7403, -.0789), .2032),
+        [(DIALS, (-.39, .772, -.292), None), (MAP, (.061, .672, -.413), None), (MIRROR, (.008, 1.069, -.127), None),
+         (WING, (-.957, .95, -.14), None), (WING, (.957, .95, -.14), None)], first=[(r"^CHROME|MIRROR", METAL)],
+        extra=cabin_parts.gauges(("arc", (-.3895, .7725, -.2885), (.0515, .0515), .14), aspect=1.79)),
+    "subaru-brz": dict(eye=(-.34, .979, .364), wheel=(252, (-.3401, .7694, -.2157), .1838), linear=True, round=r"S1M_Interior",
+        screens=[(DIALS, (-.37, .817, -.478), (.27, .112, .1)), (MAP, (-.034, .789, -.323), None), (MIRROR, (-.032, 1.118, -.159), None),
+                 (WING, (-.933, .89, -.225), None), (WING, (.933, .89, -.225), None)],
+        rules=[(r"CarPaint(Normal)?_Max", PAINT), (r"InteriorTiled", FABRIC), (r"Interior", LEATHER, soften), (r"Chrome|Nickel", METAL), (r"Smooth|Badge", GLOSS), (r".", PLASTIC)]),
+    "subaru-wrx-sti": forza((-.351, 1.122, .151), (23, (-.351, .9125, -.4287), .1913),
+        [(MAP, (.024, .963, -.882), None), (MIRROR, (-.04, 1.244, -.407), None), (WING, (-.91, .99, -.509), None), (WING, (.91, .99, -.509), None)],
+        extra=cabin_parts.gauges(("right", (-.434, .893, -.724), (.046, .046), .2), ("left", (-.266, .893, -.724), (.046, .046), .2))),
+    "mazda-furai": forza((.184, .745, -.025), ("any", (.1837, .5347, -.6052), .1372), pivot=((.1837, .5347, -.6052), -.4593, .1372), screens=
+        [(DIALS, (.177, .605, -.616), None), (WING, (-.447, .88, -.471), None), (WING, (.447, .88, -.471), None)], leather=(1.25, .02)),  # driven from the right
+    "jeep-gladiator": forza((-.379, 1.518, -.185), (12, (-.379, 1.3084, -.765), .1902),
+        [(MAP, (-.023, 1.3, -.905), None), (MIRROR, (.006, 1.622, -.759), None), (WING, (-.866, 1.386, -.917), None), (WING, (.866, 1.386, -.917), None)],
+        extra=cabin_parts.gauges(("right", (-.488, 1.318, -.962), (.05, .05), .2), ("left", (-.273, 1.318, -.962), (.05, .05), .2))),
+    "rimac-nevera-r": forza((-.385, 1.002, .32), (19, (-.3853, .7922, -.2596), .1764),
+        [(DIALS, (-.331, .82, -.497), None), (MAP, (.067, .646, -.312), None), (MIRROR, (.005, 1.034, -.239), None),
+         (WING, (-.983, .926, -.393), None), (WING, (.983, .926, -.393), None)], first=[(r"motteed|grey_Mot", LEATHER), (r"emiss|swaatch", GLOSS)]),
+    "mercedes-slr": dict(eye=(-.362, 1.015, .756), wheel=(242, (-.3621, .8046, .1759), .192), linear=True, tinted=True,
+        extra=cabin_parts.gauges(("right", (-.430, .855, .004), (.045, .045), .35), ("left", (-.294, .855, .004), (.045, .045), .35)),
+        screens=[(MIRROR, (-.036, 1.115, .295), None), (WING, (-.857, .967, .103), None), (WING, (.857, .967, .103), None)],
+        rules=[(r"^CarPaint", PAINT), (r"^Carbon", CARBON), (r"(?i)leather|Motted", LEATHER), (r"(?i)cloth|stitch", FABRIC), (r"(?i)metal|mirror", METAL), (r"Map|Emiss|gauge", GLOSS), (r".", PLASTIC)]),
+    "mclaren-f1-lm": forza((0, .829, .114), (85, (0, .6192, -.4661), .1732),  # the driver sits in the middle
+        [(WING, (-.905, .81, -.70), None), (WING, (.905, .81, -.70), None)],
+        extra=cabin_parts.gauges(("left", (0, .661, -.791), (.056, .056), .08), ("right", (.116, .643, -.789), (.048, .048), .08))),
+    "mclaren-720s": forza((-.32, .95, .107), (27, (-.32, .7397, -.4725), .1813),
+        [(DIALS, (-.32, .81, -.65), (.2, .052, -.05)), (MAP, (.058, .665, -.6), None), (MIRROR, (.013, 1.048, -.398), None),
+         (WING, (-.955, .92, -.583), None), (WING, (.955, .92, -.583), None)]),
+    "jeep-grand-commander": dict(eye=(-.38, 1.28, .1), wheel=("any", (-.392, 1.05, -.475), .19), linear=True, tinted=True,
+        extra=cabin_parts.gauges(("right", (-.482, 1.047, -.77), (.046, .046), .2), ("left", (-.271, 1.047, -.77), (.046, .046), .2)),
+        screens=[(MAP, (.043, 1.062, -.667), None), (MIRROR, (.005, 1.419, -.492), None), (WING, (-.963, 1.214, -.699), None), (WING, (.963, 1.214, -.699), None)],
+        rules=[(r"CarPaint", PAINT), (r"wood", GLOSS), (r"(?i)seats|leather", LEATHER), (r"floor|roof", FABRIC), (r"(?i)chrome|metal", METAL), (r"Textures|Map|emiss|glass", GLOSS), (r".", PLASTIC)]),
+    "mercedes-silver-lightning": dict(eye=(-.33, .86, .72), wheel=("any", (-.33, .69, .2), .2), pivot=((-.33, .69, .2), -.3, .2), linear=True, tinted=True,
+        extra=cabin_parts.silver, screens=[],
+        rules=[(r"carpaint", PAINT), (r"details_normal1", LEATHER, gain(.42, .02)), (r"details1", METAL, gain(.7)), (r"emiss", GLOSS), (r".", PLASTIC, gain(1, .03))]),
+    "mclaren-x2": dict(eye=(0, .756, -.162), wheel=("any", (0, .645, -.575), .2), pivot=((0, .645, -.575), 0., .2), linear=True, tinted=True, extra=cabin_parts.x2, screens=[],
+        rules=[(r"^carpaint", PAINT), (r"None1", LEATHER, gain(.55, .01)), (r"details|glows", GLOSS), (r".", PLASTIC, gain(.6, .01))]),
     "defender-130": {
         "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
         "screens": [(DIALS, (-.415, 1.21, -.914), None), (MAP, (.034, 1.196, -.784), None), (WING, (-.911, 1.364, -.714), None)],
