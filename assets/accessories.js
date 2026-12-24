@@ -1,7 +1,7 @@
-// Reuse the player's shader on hinged sections, sharing the original vertex buffers.
+// Number plate, underglow and the bloom around the flashing indicators.
 export function accessories(T){
   const {Geometry,Mesh,Attribute,Material,DoubleSide,texture,Color}=T;
-  let last,closed,panels=[],plate,glow,turns,caption;
+  let last,plate,glow,turns,caption;
   function quad(kind,w,h){
     const g=new Geometry();
     g.setAttribute('position',new Attribute(new Float32Array([-w,-h,0,w,-h,0,w,h,0,-w,h,0]),3));
@@ -16,36 +16,9 @@ export function accessories(T){
   }
   function detach(){
     if(!last)return;
-    if(closed)last.shell.geometry=closed;
-    for(const p of panels){p.removeFromParent();p.geometry.dispose()}
-    panels=[];closed=null;
     for(const m of [plate,glow,...turns]){
       m.removeFromParent();m.geometry.dispose();m.material.uniforms.decal.value?.dispose();m.material.dispose();
     }
-  }
-  function split(car){
-    const g=car.shell.geometry,a=g.attributes.position;
-    if(!g.index||!a)return;
-    const idx=g.index.array,sets=[[],[],[],[]];
-    for(let j=0;j<idx.length;j+=3){
-      const mean=fn=>(fn.call(a,idx[j])+fn.call(a,idx[j+1])+fn.call(a,idx[j+2]))/3;
-      const x=mean(a.getX),y=mean(a.getY),z=mean(a.getZ),side=Math.abs(x);
-      const high=[0,1,2,10,11,25,26,32].includes(car.data.id),belt=high?1.13:.77;
-      const mirror=side>.91&&y>belt-.055&&y<belt+.31&&z>-.98&&z<-.32;
-      const door=x<-.67&&y>(high?.51:.31)&&y<belt+.33&&z>-.68&&z<.43;
-      sets[mirror?x<0?2:3:door?1:0].push(idx[j],idx[j+1],idx[j+2]);
-    }
-    closed=g;
-    for(const indices of sets){
-      const part=new Geometry();
-      for(const [k,v] of Object.entries(g.attributes))part.setAttribute(k,v);
-      part.setIndex(indices);
-      const mesh=new Mesh(part,car.shell.material);panels.push(mesh);
-      if(panels.length>1)car.add(mesh);
-    }
-  }
-  function pivot(m,x,z,a,y){
-    m.rotation.y=a;m.position.set(x-x*Math.cos(a)-z*Math.sin(a),y,z-z*Math.cos(a)+x*Math.sin(a));
   }
   return function update(car,f){
     const c=f.car;
@@ -62,24 +35,17 @@ export function accessories(T){
       const rear=body.boundingBox.max.z;
       plate.position.set(0,car.data.id===9?.55:.65,rear+.012);
     }
-    const {signalFront,signalRear}=car.params,height=car.shell.position.y;
+    const {signalFront,signalRear,signalMode}=car.params,height=car.shell.position.y;
     turns.forEach((m,n)=>{
       const left=n<2,lens=(n%2?signalRear:signalFront).value;
       m.visible=(left?signalFront:signalRear).value.w>.5;
-      if(m.visible)m.position.set(lens.x*(left?-1.04:1.04),lens.y+height,lens.z+(n%2?.11:-.11));
+      if(!m.visible)return;
+      m.position.set(lens.x*(left?-1.04:1.04),lens.y+height,lens.z+(n%2?.11:-.11));
+      if(n%2&&(signalMode?.value.y===3||signalMode?.value.y===5))m.material.uniforms.tint.value.setRGB(1,.06,.03);
     });
     car.tourHeight=c.height*.001;
-    const y=car.shell.position.y=(car.stanceY||0)+car.tourHeight;
+    car.shell.position.y=(car.stanceY||0)+car.tourHeight;
     for(const rim of car.rims)rim.userData.tourCamber=c.camber*Math.PI/180;
-    if((f.door>.01||f.fold>.01)&&!closed)split(car);
-    if(closed){
-      const active=f.door>.01||f.fold>.01;
-      car.shell.geometry=active?panels[0].geometry:closed;
-      for(const part of panels)part.visible=active;
-      pivot(panels[1],-.85,-.68,-f.door*1.05,y);
-      pivot(panels[2],-.86,-.65,-f.door*1.05+f.fold*1.2,y);
-      pivot(panels[3],.86,-.65,-f.fold*1.2,y);
-    }
     plate.visible=!!c.plate;
     if(plate.visible&&caption!==c.plate){
       const a=document.createElement('canvas');a.width=512;a.height=128;

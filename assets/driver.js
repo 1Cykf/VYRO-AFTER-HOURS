@@ -3,7 +3,6 @@
 export const actions=[
   ['tour','Immersion & garage','F3',''],['replay','Drone replay','F4',''],
   ['service','Use service / refuel','F6',''],['clutch','Clutch · hold','ShiftRight',''],
-  ['fold','Fold mirrors','BracketRight',''],['door','Open driver door','Backslash',''],
   ['throttle','Accelerate','KeyW','b7'],['brake','Brake / reverse','KeyS','b6'],
   ['left','Steer left','KeyA','a0-'],['right','Steer right','KeyD','a0+'],
   ['hand','Handbrake','Space','b0'],['downshift','Shift down','KeyZ','b4'],

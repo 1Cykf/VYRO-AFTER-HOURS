@@ -58,7 +58,7 @@ import {stepOut,walk,insideCar} from "../assets/on-foot.js";
 
 const hull=[[-2.4,-1],[-2.4,1],[2.4,-1],[2.4,1],[0,1],[0,-1]];
 const straight=()=>0;
-test("walking uses the open door and cannot pass through the car or the rail",()=>{
+test("walking starts beside the car and cannot pass through the car or the rail",()=>{
   const car={x:-3.25,z:-20,yaw:0};
   const blocked=(x,z)=>offRoad(-z,x,.32);
   const w=stepOut(car,blocked);

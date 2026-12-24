@@ -36,7 +36,7 @@ test('the indicators of the race cars sit on their real lamps, front and rear',a
   const {signalUniforms}=await import('../assets/traffic-signals.js');
   class Vec{constructor(x,y,z,w){Object.assign(this,{x,y,z,w})}}
   // The area the shader lights on one side, in square centimetres.
-  const lit=(name,lens)=>{
+  const lit=(name,lens,whole)=>{
     const b=readFileSync(`models/${name}.car`),k=b.readUInt32LE(0)===827479124?1e4:12e3,n=b.readUInt32LE(28),m=b.readUInt32LE(32);
     let area=0;
     for(let i=0,o=36+n*16;i<m;i+=3,o+=12){
@@ -46,15 +46,17 @@ test('the indicators of the race cars sit on their real lamps, front and rear',a
       if(c[0]<0||Math.abs(c[2])<1.38)continue;
       const q=[c[0]-lens.x,c[1]-lens.y,c[2]-lens.z].map(Math.abs);
       const strip=Math.max(q[0]/(tag===13?.145:.091),q[1]/.031,q[2]/.19),lamp=tag>=8&&tag<=13?Math.max(q[0]/.2,q[1]/.1,q[2]/.3):9;
-      if(Math.min(strip,lamp)>.9)continue;
+      const lens8=(whole===4?tag===11||tag===13:tag>=8&&tag<=13)?Math.max(q[0]/.1,q[1]/.16,q[2]/.16):9;
+      if((whole>1?lens8:Math.min(strip,lamp))>.9)continue;
       const u=p[1].map((v,j)=>v-p[0][j]),v=p[2].map((w,j)=>w-p[0][j]);
       area+=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])*5e3;
     }
     return area;
   };
-  for(const [id,name] of [[43,'bugatti-bolide'],[44,'pagani-zonda-revolucion'],[37,'ferrari-599xx'],[46,'aston-db5'],[55,'cadillac-eldorado-68'],[56,'ferrari-daytona-sp3'],[57,'cadillac-biarritz-59'],[58,'nissan-gtr-pandem']]){
-    const {signalFront,signalRear}=signalUniforms(id,Vec);
-    assert.ok(lit(name,signalFront.value)>15,name+' front');
-    assert.ok(lit(name,signalRear.value)>80,name+' rear');
+  for(const [id,name] of [[43,'bugatti-bolide'],[44,'pagani-zonda-revolucion'],[37,'ferrari-599xx'],[46,'aston-db5'],[55,'cadillac-eldorado-68'],[56,'ferrari-daytona-sp3'],[57,'cadillac-biarritz-59'],[58,'nissan-gtr-pandem'],[51,'mustang-gt']]){
+    const {signalFront,signalRear,signalMode}=signalUniforms(id,Vec);
+    assert.ok(lit(name,signalFront.value,signalMode.value.x)>15,name+' front');
+    // The GT-R flashes only the bowl in the middle of its ringed lamp.
+    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(signalMode.value.y===4?40:80),name+' rear');
   }
 });

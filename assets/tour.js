@@ -1,4 +1,4 @@
-import {accessories} from './accessories.js';
+import {accessories} from './accessories.js?v=5';
 // Blades start with the rain, speed up as it gets heavier and park once it stops.
 export function wiper(phase,elapsed,rain){
   const rate=rain>.003?.535+rain*.642:0;
@@ -81,10 +81,7 @@ export function installTour(app,T,f){
     gear=s.gear;
     if(walking!==!!s.parked){walking=!!s.parked;entry=1}
     entry=Math.max(0,entry-dt*1.6);
-    if(Math.abs(s.vel)>.6)f.open=false;
-    f.door+=(Number(!!f.open)-f.door)*Math.min(1,dt*7);
-    f.fold+=(Number(!!f.folded)-f.fold)*Math.min(1,dt*8);
-    if(entry||Math.abs(f.door-Number(!!f.open))>.005||Math.abs(f.fold-Number(!!f.folded))>.005||f.cycle||f.climate)app.invalidate();
+    if(entry||f.cycle||f.climate)app.invalidate();
     f.day=s.run?.expressway?1:sunlight(f,t);
     const fog=f.climate===1,stormy=f.climate===2,snow=f.climate===3;
     const strike=Math.floor(t/13);
@@ -114,8 +111,7 @@ export function installTour(app,T,f){
     if(app.hud.root.classList.contains('tourCabin')!==(game.camIndex===4))
       app.hud.root.classList.toggle('tourCabin',game.camIndex===4);
     const label=[f.stalled?'STALLED · CLUTCH + GAS':f.launching?'LAUNCH READY':f.clutch>.5?'CLUTCH':'',
-      f.fuel?f.litres.toFixed(1)+' L  /  '+(dist<24||dist>976?'SHOULDER · F6':'FUEL '+Math.round(dist)+' m'):'',
-      f.open&&!walking?'DOOR OPEN':''].filter(Boolean).join('   ·   ');
+      f.fuel?f.litres.toFixed(1)+' L  /  '+(dist<24||dist>976?'SHOULDER · F6':'FUEL '+Math.round(dist)+' m'):''].filter(Boolean).join('   ·   ');
     status.hidden=!label||app.hideHud;
     if(status.textContent!==label)status.textContent=label;
   }
