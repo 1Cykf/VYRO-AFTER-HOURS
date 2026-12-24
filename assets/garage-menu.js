@@ -24,6 +24,38 @@ export function garageStep(index,code,carCount,total,current){
   return next<carCount||next>=total?current:next;
 }
 
+function bindStripDrag(s){
+  if(!s||s.dataset?.dragBound||typeof s.addEventListener!=='function')return;
+  s.dataset.dragBound='1';
+  let down=false,moved=false,startX=0,startScroll=0,pid=0,suppress=false;
+  s.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'||e.button!==0)return;
+    down=true;moved=false;startX=e.clientX;startScroll=s.scrollLeft;pid=e.pointerId;
+  });
+  s.addEventListener('pointermove',e=>{
+    if(!down)return;
+    const dx=e.clientX-startX;
+    if(!moved&&Math.abs(dx)>6){moved=true;s.classList.add('dragging');s.setPointerCapture?.(pid)}
+    if(moved)s.scrollLeft=startScroll-dx;
+  });
+  const end=()=>{
+    if(!down)return;
+    down=false;
+    if(moved){
+      s.classList.remove('dragging');
+      try{s.releasePointerCapture?.(pid)}catch{}
+      suppress=true;
+      setTimeout(()=>{suppress=false},0);
+    }
+  };
+  s.addEventListener('pointerup',end);
+  s.addEventListener('pointercancel',end);
+  s.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation()}},true);
+  s.addEventListener('wheel',e=>{
+    if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){s.scrollLeft+=e.deltaY;e.preventDefault()}
+  },{passive:false});
+}
+
 // The menu redraws after each change; keep both lists where the player left them.
 export function keepScroll(root){
   const strip=root.querySelector('.garageStrip'),side=root.querySelector('.garageSide');
@@ -35,6 +67,7 @@ export function keepScroll(root){
       const on=s.querySelector('[aria-current]');
       if(on)s.scrollLeft=on.offsetLeft-(s.clientWidth-on.offsetWidth)/2;
     }else s.scrollLeft=x;
+    bindStripDrag(s);
     if(d&&y)d.scrollTop=y;
   };
 }
