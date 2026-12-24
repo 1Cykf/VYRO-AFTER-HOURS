@@ -1123,3 +1123,64 @@ test("steering calms down at speed, and stays quick in town and on the handbrake
     setExpressway(false);
   `);
 });
+
+test("wrong-way driving, U-turns and camera views stay stable without self-steering or flipping",()=>{
+  runGame(`
+    // 1. Slow/medium wrong-way driving, mid-U-turn angles, and >2*PI yaw stay calm and do not tilt the handle.
+    setExpressway(true);
+    for(const [yaw,vel] of [[Math.PI,2],[Math.PI,30],[1.5,15],[2.0,15],[2*Math.PI,20],[2*Math.PI+0.1,20]]){
+      const car=new PR();car.select(3);car.reset(30000,"drive");
+      Object.assign(car,{run:{gates:false,expressway:true},started:true,wetness:0,trafficEnabled:false,yaw,vel});
+      for(let i=0;i<60;i++)car.tick({throttle:.3,brake:0,hand:0,turn:0},1/60);
+      assert.ok(Math.abs(car.steer)<.005,"steer "+car.steer+" at yaw="+yaw);
+      assert.ok(Math.abs(car.rot)<(yaw>6.2&&yaw!==2*Math.PI?.08:.02),"rot "+car.rot+" at yaw="+yaw);
+      assert.ok(Math.abs(car.yaw)<=Math.PI+1e-6,"wrapped yaw "+car.yaw);
+    }
+    setExpressway(false);
+
+    // 2. Chase, hood, bumper and cockpit cameras all stay aligned with the car at 0, 60 deg, and 180 deg wrong-way.
+    const cam=new nn();cam.aspect=16/9;
+    const dummyCar=Object.assign(new ye(),{
+      shell:new ye(),visible:true,data:{id:3},
+      params:{cabinClear:{value:0},paintRGB:{value:new ve()},coachFinish:{value:new Ut()},coatState:{value:new Ut()},sillState:{value:new B()}},
+      pose(){},updateAero(){},
+    });
+    const dummyRefl=Object.assign(new ye(),{params:{paintRGB:{value:new ve()},coachFinish:{value:new Ut()}},pose(){}});
+    const dummyCockpit={
+      prime(){},root:{visible:false},inside:false,own:()=>false,
+      update(t,a,car,f,ang){
+        const A=new xn(-.13-(t.pitch||0)*.59,N(-N(angDiff(t.camYaw??t.yaw??0,t.yaw||0),-.22,.22)*.33-ang*HEAD_TURN,-HEAD_LIMIT,HEAD_LIMIT),-.58*(t.roll||0),"YXZ");
+        a.quaternion.copy(car.quaternion).multiply(new je().setFromEuler(A));
+      }
+    };
+    const game={
+      camera:cam,camIndex:0,car:dummyCar,reflector:dummyRefl,look:new TC(),cockpit:dummyCockpit,
+      u:{eyePos:{value:new B()},playerPos:{value:new B()},playerDir:{value:new B()},brakePower:{value:0},lampsOn:{value:0},forest:{value:0},under:{value:0},dusk:{value:0},cityNight:{value:0},rainCloud:{value:0}},
+      showCabin(){},
+    };
+    for(const yaw of [0,1.05,Math.PI]){
+      const s=new PR();s.select(3);s.reset(1000);s.yaw=yaw;s.vel=20;
+      for(let i=0;i<60;i++)V7(s,1/60);
+      const carFwd=new B(Math.sin(roadHeading(s.d,s.l)+s.yaw),0,-Math.cos(roadHeading(s.d,s.l)+s.yaw));
+      for(const idx of [0,1,2,3,4]){
+        game.camIndex=idx;game.look.angle=0;game.look.enabled=false;
+        tR.prototype.updateCar.call(game,s,false);
+        tR.prototype.positionCamera.call(game,s,null);
+        const fwd=new B(0,0,-1).applyQuaternion(cam.quaternion);
+        assert.ok(fwd.dot(carFwd)>.9,"cam "+idx+" dot "+fwd.dot(carFwd)+" at yaw="+yaw);
+      }
+    }
+    // 3. Outer-lane look-around on Bay Expressway keeps chase distance and does not collapse onto the car, and inside look clears stale pitch.
+    setExpressway(true);
+    const s=new PR();s.select(3);s.reset(30000);s.l=6;s.vel=20;
+    for(let i=0;i<10;i++)V7(s,1/60);
+    game.camIndex=0;game.look.angle=.5;game.look.enabled=true;
+    tR.prototype.updateCar.call(game,s,false);
+    tR.prototype.positionCamera.call(game,s,null);
+    assert.ok(cam.position.distanceTo(dummyCar.position)>4);
+    VFC.pitch=.4;
+    game.look.update({look:0},.1,false,false,true);
+    assert.equal(VFC.pitch,0);
+    setExpressway(false);
+  `);
+});
