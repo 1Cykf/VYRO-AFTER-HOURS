@@ -50,6 +50,17 @@ test('Low can adapt on a small desktop viewport without reducing fixed quality',
   `);
 });
 
+test('Low at 1600x900 retains nearby detail and reduces reflection and scenery costs under load',()=>{
+  runGame(`
+    const low=$1[1], plan=Yb(low,1600,900,1,60);
+    const drive=Tp(1,plan.floor,false,true), fixed=Tp(1,plan.floor,false,false);
+    assert.ok(1600*drive.scale>=784 && 1600*drive.scale<960);
+    assert.ok(drive.view.probe<fixed.view.probe && drive.view.forest<fixed.view.forest);
+    assert.ok(drive.view.ahead>=450 && drive.view.crown>drive.view.limbs);
+    assert.equal(Tp(1,plan.floor,true,true).view,low);
+  `);
+});
+
 test('Ultra preserves fixed resolution and avoids an adaptive resolution spike on downgrade',()=>{
   runGame(`
     assert.equal(Tp(5,1,false,false).scale,$1[5].scale);
@@ -164,4 +175,26 @@ test('perfGuard steps Auto down to Medium (not Low), uses effectiveRate, and ign
   assert.equal(toasts[0],'Graphics set to Medium for smoother driving');
   globalThis.requestAnimationFrame=origRAF;
   globalThis.document=origDoc;
+});
+
+test('Auto recovers from repeated long frames and skips unfocused windows',t=>{
+  let frame,focused=false,updates=0;
+  const previous={document:globalThis.document,requestAnimationFrame:globalThis.requestAnimationFrame};
+  t.after(()=>Object.assign(globalThis,previous));
+  globalThis.requestAnimationFrame=fn=>{frame=fn};
+  globalThis.document={hidden:false,hasFocus:()=>focused};
+  const app={ready:true,menu:{},state:{started:true},prefs:{dynamic:true,quality:0},
+    plan:{floor:.6},autoScale:1,game:{view:{}},quality(){updates++;this.game.view.lightweight=true}};
+  installPerfGuard(app);
+  let now=performance.now()+12000;
+  const stall=()=>frame(now+=220);
+  for(let i=0;i<20;i++)stall();
+  assert.equal(updates,0);
+  focused=true;
+  stall();
+  assert.equal(app.autoScale,1);
+  for(let i=0;i<32;i++)stall();
+  assert.equal(app.autoScale,.6);
+  assert.equal(updates,1);
+  assert.equal(app.prefs.quality,0);
 });

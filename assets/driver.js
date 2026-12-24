@@ -227,7 +227,8 @@ export function installDriver(app){
   save();app.audio.musicPlay();
   dialog=driverDialog(app,cfg,save,toggleRadio);
   addEventListener('blur',clear);
-  return {key,pad,apply,clear,fire,dialog,release:code=>active.delete(code),begin:()=>padHeld.clear()};
+  return {key,pad,apply,clear,fire,dialog,
+    get mouseLook(){return cfg.lookSpeed/100*(cfg.invert?-1:1)},release:code=>active.delete(code),begin:()=>padHeld.clear()};
 }
 
 const buttonNames=['A / Cross','B / Circle','X / Square','Y / Triangle','LB / L1','RB / R1','LT / L2','RT / R2','View / Share','Menu / Options','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right'];

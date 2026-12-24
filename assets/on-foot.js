@@ -75,8 +75,8 @@ export function installWalking(app,point,heading,length){
   });
   addEventListener("pointermove",e=>{
     if(!walker||!drag||e.pointerId!==drag[0]||app.menu.page)return;
-    walker.yaw-=(e.clientX-drag[1])*.006;
-    walker.pitch=Math.max(-1.2,Math.min(1.15,walker.pitch+(e.clientY-drag[2])*.005));
+    walker.yaw+=(e.clientX-drag[1])*.006*(e.pointerType==="mouse"?(app.driver?.mouseLook??1):-1);
+    walker.pitch=Math.max(-1.2,Math.min(1.15,walker.pitch+(e.clientY-drag[2])*(e.pointerType==="mouse"?-.005:.005)));
     drag=[e.pointerId,e.clientX,e.clientY];
   });
   for(const event of ["pointerup","pointercancel","blur"])addEventListener(event,()=>{drag=null});
