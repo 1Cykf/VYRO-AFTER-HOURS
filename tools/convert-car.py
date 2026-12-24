@@ -293,6 +293,14 @@ def amber_glow(images, p):
     return codes
 
 
+def red_bands(images, p):
+    """lamp_glow for a sheet whose red light bands are drawn dark."""
+    codes = lamp_glow(images, p)
+    r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(2)))
+    codes[(r > .15) & (r > 2 * g) & (r > 2 * b)] = TAIL
+    return codes
+
+
 def flipped(read):
     """The same cut for a picture stored upside down."""
     return lambda images, p: read(images, p)[::-1]
@@ -1236,13 +1244,13 @@ CARS = {
     "mclaren-speedtail": studio(
         r"_Wheel1A_3D_3DWheel1", .38, src="2020_mclaren_speedtail.glb", rim_tag=GLOSS_BLACK, wheelbase=2.725,
         windows=lambda P: (P[:, 2] < -1.6) | (P[:, 2] > 1.2),
-        rules=[(r"CallipersWheel_Coloured", GLOSS_BLACK), (r"^METAL", METAL), (r"^BLACK_GLASS", GLOSS_BLACK), (r"^red_Glass", BRAKE)],
+        rules=[(r"CallipersWheel_Coloured|Carbon1_Material.*CalliperTextured", GLOSS_BLACK), (r"^METAL", METAL), (r"^BLACK_GLASS", GLOSS_BLACK), (r"^red_Glass", BRAKE)],
         retag=[(r"^red_Glass", lambda P: P[:, 2] > 2, DROP)]),
     "mclaren-senna": studio(
         r"_Wheel1A_3D_3DWheel1", .37, src="2019_mclaren_senna.glb", wheelbase=2.67,
         windows=lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.6),
         rules=[(r"^red_glass", None), (r"^cal_2", CALIPER)],
-        cut=[(r"\dTexturedB_", tones(dark=GLOSS_BLACK, grey=ORANGE, light=ORANGE, yellow=ORANGE, red=ORANGE, cream=CREAM), 3e-5)]),
+        cut=[(r"\dLightA_", glow(.25), 5e-5), (r"\dTexturedB_", tones(dark=GLOSS_BLACK, grey=ORANGE, light=ORANGE, yellow=ORANGE, red=ORANGE, cream=CREAM), 3e-5)]),
     "mclaren-765lt": studio(
         r"_Wheel1A_3D_3DWheel1", .38, src="2022_mclaren_765lt.glb", rim_tag=GLOSS_BLACK, wheelbase=2.67,
         cut=[(r"\dLightA_", glow(.25), 5e-5)],
@@ -1253,7 +1261,8 @@ CARS = {
         cut=[(r"\dPaintA_", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=CREAM, blue=PAINT, red=RED_LENS), 2e-5),
              (r"\dCarbon2Details", tones(dark=INTERIOR, grey=CREAM, light=CREAM, clear=99, blur=1), 1e-5),
              (r"\dBadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CREAM, blue=PAINT, clear=98, blur=1), 1e-5)],
-        rules=[(r"_Wheel1A_3DCarbon1", GLOSS_BLACK), (r"\dPaintA_", PAINT)]),
+        rules=[(r"_Wheel1A_3DCarbon1", GLOSS_BLACK), (r"\dPaintA_", PAINT)],
+        retag=[(r"\dGrille2A_", lambda P: (P[:, 2] > 1.2) & (np.abs(P[:, 0]) < .2), TAIL)]),  # the rain light
     "vw-golf-r": {
         "src": "2025_volkswagen_golf_r.glb",
         "front": "+z", "wheelbase": 2.628, "rim": 0.72, "budget": (330000, 34000),
@@ -1290,7 +1299,7 @@ CARS = {
         "rim_tris": [(-.897, -.5373, .27), (2.0032, -.5373, .27)],
         "cut": [(r"^HL_Texture", lamp_glow, 5e-3),
                 (r"^material_12", tones(dark=GLOSS_BLACK, grey=RED_LENS, light=TAIL, cream=TAIL, red=TAIL, blur=7), 3e-3)],
-        "plates": [{"text": "E-TRON GT", "at": (0, .70), "size": (.50, .11)}, {"text": "E-TRON GT", "at": (0, .49), "size": (.50, .11), "front": True}],
+        "plates": [{"text": "E-TRON", "at": (0, .70), "size": (.50, .11), "lift": .03}, {"text": "E-TRON", "at": (0, .49), "size": (.50, .11), "lift": .03, "front": True}],
         "rules": [
             (r"^Texture_Tire", TYRE),
             (r"^DISK_N", DISC),
@@ -1327,7 +1336,7 @@ CARS = {
         "src": "2021_mercedes-benz_s-class_maybach.glb",
         "front": "+z", "wheelbase": 3.396, "rim": 0.74, "budget": (330000, 34000),
         "wheel_parts": r"Material_212566309|Rim_?(Main|Badge)|rim_1",
-        "cut": [(r"^Mphong(11|19)SG1", lamp_glow, 5e-5),
+        "cut": [(r"^Mphong11SG1", red_bands, 5e-5), (r"^Mphong19SG1", lamp_glow, 5e-5),
                 (r"^Mphong(1|23)SG1", BADGE, 1e-5),
                 (r"^Mphong17SG1", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CHROME, clear=98), 2e-5)],
         "retag": [(r"^Mphong2SG1", lambda P: (P[:, 2] < -1.9) | (P[:, 2] > 2.2), DROP),
@@ -1356,7 +1365,8 @@ CARS = {
         "src": "gmc_yukon.glb",
         "front": "+z", "wheelbase": 3.071, "rim": 0.66, "budget": (330000, 34000),
         "wheel_parts": r"^(36|37|2[01])_",
-        "plates": [{"text": "YUKON", "at": (0, 1.122), "size": (.31, .155)}, {"text": "YUKON", "at": (0, .64), "size": (.31, .155), "front": True}],
+        "retag": [(r"^29_", lambda P: P[:, 2] < -1.9, HEADLAMP)],  # the light strips round the headlamps
+        "plates": [{"text": "YUKON", "at": (0, 1.122), "size": (.31, .155)}],
         "rules": [
             (r"^1[01]_Tire", TYRE),
             (r"^36_", GLOSS_BLACK),
@@ -1411,7 +1421,7 @@ CARS = {
         "src": "2024_gmc_hummer_ev_suv.glb",
         "front": "+z", "wheelbase": 3.218, "rim": 0.62, "budget": (330000, 34000),
         "wheel_tris": {"mat": r"^tire\||_suv_wheel|hummer_wheel", "hubs": [(1.7627, .4481, .5), (-1.531, .4481, .5)], "x": .55},
-        "cut": [(r"^plate", flipped(PLATE), 1e-3)],
+        "plates": [{"text": "HUMMER", "at": (0, .66), "size": (.31, .155)}],
         "rules": [
             (r"^tire\|", TYRE),
             (r"^Disk_BR", DISC),
@@ -1425,7 +1435,7 @@ CARS = {
             (r"^Windows1", GLASS),
             (r"^D_glass", GLOSS_BLACK),
             (r"^chaarge_light", CREAM),
-            (r"^plate", CREAM),
+            (r"^plate", None),
             (r"^(aluminium|Hev_alum|LineP_Alum)", METAL),
             (r"^(Chrome|SQ_Chrome)", CHROME),
             (r"^(Leather|Fabric|Gold_SH|Cerpet|Hev_Leather|floor)", "trim"),
@@ -1694,7 +1704,8 @@ def plate(P, T, spec):
     from PIL import ImageFont
     (cx, cy), (w, h) = spec["at"], spec["size"]
     im = Image.new("L", (1200, int(1200 * h / w)), 255); pen = ImageDraw.Draw(im); W, H = im.size
-    font = ImageFont.truetype("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", int(H * .82))
+    face = lambda k: ImageFont.truetype("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", int(H * k))
+    font = face(.82 * min(1, .9 * W / pen.textlength(" ".join(spec["text"]), font=face(.82))))
     pen.text((W / 2, H * .55), " ".join(spec["text"]), font=font, fill=0, anchor="mm")
     codes = np.where(np.asarray(im) < 128, GLOSS_BLACK, CREAM)
     # Depth and lean of the panel behind it, from the triangles across the middle.
@@ -1707,7 +1718,7 @@ def plate(P, T, spec):
         return (A[ok, 2] + u * (B[ok, 2] - A[ok, 2]) + v * (C[ok, 2] - A[ok, 2]))[on].max()
     lo, hi = depth(cy - h / 2), depth(cy + h / 2)
     n = np.array([0, lo - hi, h]); n = n / np.linalg.norm(n)
-    q = np.array([[cx + sx * w / 2, cy + sy * h / 2, (hi if sy > 0 else lo) + .012] for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    q = np.array([[cx + sx * w / 2, cy + sy * h / 2, (hi if sy > 0 else lo) + spec.get("lift", .012)] for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
     p, t = decal_cut.cut({"pos": q, "nrm": np.tile(n, (4, 1)), "uv": np.array([[0, .999], [.999, .999], [.999, 0], [0, 0]]), "tri": np.array([[0, 1, 2], [0, 2, 3]])}, codes, .0012, None, .02)
     back = q - n * .01   # its thickness
     rim, ed = [], np.array([[0, 1], [1, 2], [2, 3], [3, 0]])
@@ -2055,7 +2066,8 @@ def convert(name, cfg, outdir, lite=None):
         own = slab[T].all(1)
         lamps.append(framed(P, T[own & (P[T][:, :, 0].min(1) > 0)], fr_))
         T, tri_b, tri_w = T[~own], tri_b[~own], tri_w[~own]
-    singles = [plate(P, T[tri_b], s) for s in cfg.get("plates", [])]
+    singles = []
+    signs = [plate(P, T[tri_b], s) for s in cfg.get("plates", [])]  # added after the reduction, which would eat the lettering
     for bl in cfg.get("bold", []):   # thin strips made wider with shifted copies
         hit = np.zeros(len(P), bool)
         hit[:len(LAB)] = np.array([bool(re.search(bl["mat"], l)) for l in labels])[LAB] & bl["test"](P[:len(LAB)])
@@ -2241,6 +2253,8 @@ def convert(name, cfg, outdir, lite=None):
         tri_b = np.where(tri_b)[0]; tri_b = tri_b[outside(P, T[tri_b])]
     for suffix, bb, bw, nb in sizes:
         (bp, bn, bt, btag), (wp, wn, wt, wtg) = build(bb, bw, nb)
+        for p, n, t, g in signs:
+            bt = np.vstack([bt, t + len(bp)]); bp, bn, btag = np.vstack([bp, p]), np.vstack([bn, n]), np.concatenate([btag, g])
         data = header + pack(bp, bn, bt, btag, k) + pack(wp, wn, wt, wtg, k)
         path = os.path.join(outdir, name + suffix + ".car")
         open(path, "wb").write(data)
