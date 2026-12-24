@@ -41,6 +41,8 @@ RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, BLUE, AMBER = 7, 8, 9, 10, 11, 12, 13
 INTERIOR, RIM, CALIPER, DISC = 14, 15, 16, 17
 TRIM_GREY, TRIM_BLACK, TRIM_TAN, TRIM_NAVY = 18, 19, 20, 21
 ORANGE = 24
+SMOKED = 26   # see-through red lid of a tail lamp
+HOLLOW = 27   # the dark inside of a tail lamp
 
 
 
@@ -939,14 +941,16 @@ CARS = {
                 (r"m4car_grill|^phong11", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, cream=CHROME, blue=BLUE, clear=98, blur=1), 1e-5),
                 (r"m4car_emissive", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, mid=.3), 4e-5)],
         "retag": [(r"m4car_glass", lambda P: P[:, 2] < 1.2, RED_LENS, (TAIL,)),
-                  # The dark red lid hides three light threads: leave it off the tail lamps.
-                  (r"m4car_glass", lambda P: (P[:, 2] > 1.7) & (P[:, 1] < .96) & (np.abs(P[:, 0]) > .25), DROP),
+                  # The smoked lid sits a few centimetres over the hollow with its three light threads.
+                  (r"m4car_glass", lambda P: (P[:, 2] > 1.7) & (P[:, 1] < .96) & (np.abs(P[:, 0]) > .25), SMOKED),
+                  (r"m4car_(bodykit_)?plast", lambda P: (P[:, 2] > 1.7) & (P[:, 1] > .76) & (P[:, 1] < .96), HOLLOW, (RED_LENS,)),
                   (r"m4car_(bodykit_)?plast", lambda P: P[:, 2] > 1.7, HEADLAMP, (97,)),
                   (r"m4car_(bodykit_)?plast", lambda P: P[:, 2] <= 1.7, CHROME, (97,)),
                   (r"m4car_glass", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP, (GLASS,))],
         "detail": [(lambda P: (P[:, 2] > 1.75) & (P[:, 1] > .68) & (P[:, 1] < .96), .5)],
-        # The threads are 4 mm wide in the source and vanish behind a moving car.
-        "bold": [{"mat": r"m4car_emissive", "test": lambda P: (P[:, 2] > 1.6) & (P[:, 1] > .8), "by": .0034, "out": .003}],
+        # The threads are 4 mm wide in the source and vanish behind a moving car. On the
+        # boot lid they lie 9 mm apart, so there they keep their width and stay three.
+        "bold": [{"mat": r"m4car_emissive", "test": lambda P: (P[:, 2] > 1.6) & (P[:, 1] > .78) & (np.abs(P[:, 0]) > .592), "by": .0023, "out": .002}],
         "plates": [{"text": "M4 COMP", "at": (0, .755), "size": (.44, .105)}],
         "rules": [
             (r"TireBlur", TYRE),

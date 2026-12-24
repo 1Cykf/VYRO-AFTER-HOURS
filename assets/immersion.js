@@ -1,4 +1,4 @@
-import {installTour} from './tour.js?v=6';
+import {installTour} from './tour.js?v=9';
 
 export const garage={
   power:['Engine stage', ['Stock','1','2','3']], turbo:['Turbo',['Stock','Street','Race']],
@@ -44,14 +44,14 @@ export function installTourSettings(app,T){
   try{saved=JSON.parse(localStorage.getItem('vyro.tour')||'{}')||{}}catch{}
   const cars=saved.cars||{},slots=saved.slots||{},tanks=saved.tanks||{};
   const s=app.state, f=s.tour={...initial,...saved.options,transmission:app.prefs.gearbox?(saved.options?.transmission===2?2:1):0,
-    clutch:0,lug:0,boost:0,litres:65,fold:0,door:0};
+    clutch:0,lug:0,boost:0,litres:65};
   let id=-1;
   const toast=m=>app.hud.toast(m,2);
   function sync(){
     if(id===s.carId)return;
     if(id>=0)tanks[id]=f.litres;
     id=s.carId;f.car=cars[id]={...base,...cars[id]};f.litres=tanks[id]??65;
-    f.stalled=f.off=f.open=f.folded=false;f.lug=f.door=f.fold=f.boost=0;
+    f.stalled=f.off=false;f.lug=f.boost=0;
   }
   sync();
   function save(){
@@ -146,11 +146,7 @@ export function installTourSettings(app,T){
     sync();
     if(key==='tour')show();
     else if(key==='replay')tour.play();
-    else if(key==='fold'){f.folded=!f.folded;toast(f.folded?'Mirrors folded':'Mirrors extended')}
-    else if(key==='door'){
-      if(Math.abs(s.vel)>.4)toast('Stop to open the door');
-      else f.open=!f.open;
-    }else if(key==='service'){
+    else if(key==='service'){
       if(!f.fuel)return toast('Enable fuel simulation in Immersion');
       if(Math.abs(s.vel)>.4)return toast('Stop to refuel');
       if(Math.abs(s.d-1000*Math.round(s.d/1000))<24&&Math.abs(s.l)>4){f.litres=65;save();toast('Tank full')}

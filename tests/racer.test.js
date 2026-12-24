@@ -31,9 +31,9 @@ test("the visor looks ahead",()=>{
   assert.ok(visor([0,0,1])<0);
   assert.ok(visor([0,1,0])<0);
 });
-test("getting out of the car leaves the doors shut",()=>{
-  for(const file of ["../assets/tour.js","../assets/on-foot.js"]){
-    const source=readFileSync(new URL(file,import.meta.url),"utf8");
-    assert.doesNotMatch(source,/open=(walking|true)/,file);
+test("the car has no door to open and no mirrors to fold",()=>{
+  for(const file of ["driver","immersion","tour","accessories","on-foot"]){
+    const source=readFileSync(new URL(`../assets/${file}.js`,import.meta.url),"utf8");
+    assert.doesNotMatch(source,/open=(walking|true)|f\.(open|door)\b|'door'|Backslash|fold|BracketRight/,file);
   }
 });
