@@ -296,7 +296,7 @@ CARS = {
         "rules": [(r"basea0031", PAINT), (r"caddy1", LEATHER, gain(1.06, .008)), (r"windowa0051|roofa0071", METAL), (r"roofa0051", PLASTIC), (r".", PLASTIC)],
     },
     "nissan-gtr-pandem": {
-        "whole": True, "eye": (-.3715, 1.08, .3), "wheel": (150, (-.3715, .821, -.2225), .187),
+        "whole": True, "round": r"^baseM_(Interior|Opaque_Plastic|Opaque_Chrome)", "eye": (-.3715, 1.08, .3), "wheel": (150, (-.3715, .821, -.2225), .187),
         "twin": lambda c, x: (("baseM_Interior" in x) & (c[:, 0] > .68) & (c[:, 2] > -.66), ("Interior" in x or "CarPaint" in x or "SmoothBlack" in x) & (c[:, 0] < -.68) & (c[:, 2] > -.66) & (c[:, 2] < .68) & (c[:, 0] > -.95) & (c[:, 1] < 1.03)),
         "screens": [(DIALS, (-.3745, .853, -.4535), (.255, .114, .243)), (MAP, (-.05, .863, -.339), None), (MIRROR, (0, 1.17, -.265), None),
                     (WING, (-.9, .95, -.28), (r"GlassOpaque_Mirror", .14)), (WING, (.9, .95, -.28), (r"GlassOpaque_Mirror", .14))],
@@ -533,6 +533,14 @@ def build(name, C):
         P, N = np.concatenate([P, P[v] * flip]), np.concatenate([N, N[v] * flip])
         U, d["C"], d["TAG"], L = (np.concatenate([a, a[v]]) for a in (U, d["C"], d["TAG"], L))
         T = np.concatenate([T[~bad], new.astype(T.dtype)])
+    if cfg.get("round"):  # a coarse steering wheel: round off its rim, as the car converter does
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("convert_car", os.path.join(HERE, "convert-car.py"))
+        cc = importlib.util.module_from_spec(spec); spec.loader.exec_module(cc)
+        on = np.array([bool(re.search(cfg["round"], x)) for x in d["labels"]])[L]
+        far = np.linalg.norm(P - np.array(cfg["wheel"][1]), axis=1); on &= (far > .1) & (far < .23)   # the rim: the hub carries a flat badge
+        P, N, T, src, U = cc.rounded(P, N, T, 2, on, U)
+        d["C"], d["TAG"], L = d["C"][src], d["TAG"][src], L[src]
     if cfg.get("drop"):
         T = T[~cfg["drop"](P[T].mean(1), L[T[:, 0]])]
     glass = d["TAG"][T[:, 0]] == 1

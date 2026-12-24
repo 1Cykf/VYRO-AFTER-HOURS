@@ -1,4 +1,4 @@
-import {installTour} from './tour.js?v=5';
+import {installTour} from './tour.js?v=6';
 
 export const garage={
   power:['Engine stage', ['Stock','1','2','3']], turbo:['Turbo',['Stock','Street','Race']],

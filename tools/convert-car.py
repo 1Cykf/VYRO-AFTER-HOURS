@@ -23,7 +23,9 @@ import struct
 import sys
 
 import numpy as np
-from PIL import ImageFilter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decal_cut  # noqa: E402
@@ -175,6 +177,21 @@ def whitewall(images, p):
     return np.where((v > .305) & (v < .39), CREAM, 99)
 
 
+def gtr_headlamp(images, p):
+    """R35 headlamp sheet: satin reflectors, the lightning-shaped daytime strip as the
+    lit part, the indicator bowl as clear lens. The projectors are turned separately."""
+    im = _picture(images, p)
+    r, g, b = _rgb(im.convert("RGB").filter(ImageFilter.GaussianBlur(3)))
+    lum = .3 * r + .59 * g + .11 * b; h, w = lum.shape
+    codes = np.where(lum > .42, METAL, GLOSS_BLACK)
+    draw = Image.new("L", (w, h)); pen = ImageDraw.Draw(draw); at = lambda pts: [(x * w, y * h) for x, y in pts]
+    pen.line(at([(.632, .345), (.62, .37), (.665, .505), (.72, .585), (.845, .70), (.86, .80), (.875, .97)]), fill=1, width=int(.032 * w), joint="curve")
+    pen.polygon(at([(.145, .49), (.19, .59), (.265, .845), (.205, .895), (.14, .87), (.135, .64)]), fill=2)
+    mark = np.asarray(draw)
+    codes[mark == 1] = HEADLAMP; codes[mark == 2] = CREAM
+    return codes
+
+
 def exorcist_lamps(images, p):
     """The white light bars glow; the ribbed panels behind them are only lens (97)."""
     r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(4)))
@@ -224,6 +241,14 @@ def bmw_glass(images, p):
     return codes
 
 
+def m4_plastic(images, p):
+    """The M4's small-parts sheet; the clear reversing lamp gets its own code (97)."""
+    codes = tones(dark=MATTE_BLACK, grey=GLOSS_BLACK, light=CHROME, cream=CHROME, red=RED_LENS, blue=BLUE, high=.5, blur=1)(images, p)
+    h, w = codes.shape
+    codes[int(.045 * h):int(.082 * h), int(.182 * w):int(.348 * w)] = 97
+    return codes
+
+
 def wheel_sheet(tyre, stripe=99, letters=False):
     """Wheels drawn flat on one square picture: the tyre wall and the brake disc
     are rings about its middle, the spokes use what is left."""
@@ -248,6 +273,54 @@ def wheel_sheet(tyre, stripe=99, letters=False):
             codes[(b > .4) & (r < .35) & (b > r * 1.8)] = BLUE
         return codes
     return read
+
+
+def amber_glow(images, p):
+    """lamp_glow for a sheet that also carries an orange indicator lens."""
+    codes = lamp_glow(images, p)
+    r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(3)))
+    codes[(r > .4) & (g > r * .25) & (g < r * .75) & (b < r * .35)] = AMBER
+    return codes
+
+
+def flipped(read):
+    """The same cut for a picture stored upside down."""
+    return lambda images, p: read(images, p)[::-1]
+
+
+PLATE = tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1)
+BADGE = tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98)
+
+
+def studio(wheel, tyre, windows=lambda P: P[:, 1] < 0, cut=(), rules=(), retag=(), **more):
+    """Settings shared by the cars whose materials are named Paint, Carbon, LightA and so
+    on. `tyre` is the radius of the tyre on the square wheel sheet, `windows` finds the
+    window glass that only covers a lamp."""
+    return dict({
+        "front": "+z", "rim": 0.76, "budget": (330000, 34000),
+        "cut": [*cut,
+                (r"\dLightA_", lamp_glow, 5e-5),
+                (r"Badge[AB]_", BADGE, 1.5e-5),
+                (r"ManufacturerPlate", PLATE, 1e-5),
+                (r"\dGrille", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.1, high=.4, clear=98), 5e-5),
+                (wheel, wheel_sheet(tyre, RED_LENS, True), 5e-5)],
+        "retag": [(r"\d(Coloured|Interior[AB]|EngineA|SeatBelt|Textured\w+)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"\dWindow_", windows, DROP), *retag],
+        "rules": [*rules,
+                  (wheel, "wheel"),
+                  (r"CalliperBadge", None),
+                  (r"Calliper|Caliper", CALIPER),
+                  (r"\dPaint_", PAINT),
+                  (r"\dCarbon", INTERIOR),
+                  (r"\dWindow", GLASS),
+                  (r"\dLightA_", "lamp"),
+                  (r"\dInterior[AB]_|Tilling", "trim"),
+                  (r"SeatBelt", TRIM_BLACK),
+                  (r"\d(Coloured|EngineA|Textured\w+)_", "auto"),
+                  (r"Badge", CHROME),
+                  (r"ManufacturerPlate", CREAM),
+                  (r".", MATTE_BLACK)],
+    }, **more)
 
 
 DROP = -9
@@ -761,7 +834,15 @@ CARS = {
                 (r"_2018Grille[1289]A", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.07, high=.4), 4e-5),
                 (r"_Wheel1A_3D_3DWheel2", wheel_sheet(.385, RED_LENS, True), 5e-5)],
         "retag": [(r"_2018(Coloured|InteriorA|EngineA|SeatBelt)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
-                  (r"_2018Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP)],
+                  (r"_2018Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP),
+                  # Low red strips are reflectors, the clear lamp in the diffuser is for reversing.
+                  (r"^RED_GLASS", lambda P: P[:, 1] < .5, RED_LENS),
+                  (r"_2018LightA_", lambda P: (P[:, 1] < .45) & (P[:, 2] > 1.7), GLOSS_BLACK),
+                  (r"_2018LightA_", lambda P: (P[:, 1] < .38) & (P[:, 2] > 2.2), HEADLAMP),
+                  (r"_2018LightA_", lambda P: (P[:, 1] > .6) & (P[:, 1] < .7) & (P[:, 2] > 2.2), CREAM),
+                  (r"_2018LightA_", lambda P: (P[:, 1] > 1.2) & (P[:, 2] > .8), BRAKE)],
+        "framed": [{"mat": r"^RED_GLASS", "test": lambda P: P[:, 1] > .6, "view": (.38, .12, .92),
+                    "bar": .013, "line": .0035, "flutes": .009}],
         "rules": [
             (r"_Wheel1A_3D_3DWheel2", "wheel"),
             (r"^(material|RIM_B)\|", GLOSS_BLACK),
@@ -846,11 +927,18 @@ CARS = {
         "wheel_parts": r"^rimRim|BrakeDisc",
         "cut": [(r"^rimRim", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=METAL, cream=METAL, blue=BLUE, high=.45, blur=1), 2e-5),
                 (r"m4car_glass", bmw_glass, 3e-5),
-                (r"m4car_(bodykit_)?plast", tones(dark=MATTE_BLACK, grey=GLOSS_BLACK, light=CHROME, cream=CHROME, red=TAIL, blue=BLUE, high=.5, blur=1), 2.5e-5),
+                (r"m4car_(bodykit_)?plast", m4_plastic, 2.5e-5),
                 (r"m4car_grill|^phong11", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, cream=CHROME, blue=BLUE, clear=98, blur=1), 1e-5),
                 (r"m4car_emissive", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, mid=.3), 4e-5)],
-        "retag": [(r"m4car_(bodykit_)?plast|m4car_glass", lambda P: P[:, 2] < 1.2, RED_LENS, (TAIL,)),
+        "retag": [(r"m4car_glass", lambda P: P[:, 2] < 1.2, RED_LENS, (TAIL,)),
+                  # The dark red lid hides three light threads: leave it off the tail lamps.
+                  (r"m4car_glass", lambda P: (P[:, 2] > 1.7) & (P[:, 1] < .96) & (np.abs(P[:, 0]) > .25), DROP),
+                  (r"m4car_(bodykit_)?plast", lambda P: P[:, 2] > 1.7, HEADLAMP, (97,)),
+                  (r"m4car_(bodykit_)?plast", lambda P: P[:, 2] <= 1.7, CHROME, (97,)),
                   (r"m4car_glass", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP, (GLASS,))],
+        # The threads are 4 mm wide in the source and vanish behind a moving car.
+        "bold": [{"mat": r"m4car_emissive", "test": lambda P: (P[:, 2] > 1.6) & (P[:, 1] > .8), "by": .0034, "out": .003}],
+        "plates": [{"text": "M4 COMP", "at": (0, .755), "size": (.44, .105)}],
         "rules": [
             (r"TireBlur", TYRE),
             (r"BrakeDisc", DISC),
@@ -867,7 +955,14 @@ CARS = {
     },
     "cadillac-eldorado-68": {
         "src": "cadillac_eldorado_1968_mk4_fleetwood.glb",
-        "front": "+z", "wheelbase": 3.048, "rim": 0.76, "budget": (330000, 38000),
+        "front": "+z", "wheelbase": 3.048, "rim": 0.76, "budget": (400000, 38000),
+        # the lamps and both ends finer; the underside and what is only seen through the windows coarser
+        "detail": [(lambda P: (P[:, 2] > 2.4) & (np.abs(P[:, 0]) > .76) & (P[:, 1] > .54), .35),
+                   (lambda P: (P[:, 2] < -2.5) & (P[:, 1] > .58) & (P[:, 1] < .84), .6),
+                   (lambda P: (P[:, 1] < .32) & (np.abs(P[:, 2]) < 2.3) & (np.abs(P[:, 0]) < .93), 6),
+                   (lambda P: (np.abs(P[:, 0]) < .84) & (np.abs(P[:, 2]) < 1.6) & (P[:, 1] < .98), 3.5)],
+        # the real headlamps sit behind the outer grille; the fender-tip lens is the turn signal
+        "round_lamps": [{"c": (.54, .688, -2.5743), "r": .066}, {"c": (.70, .688, -2.5743), "r": .066}],
         "wheel_parts": r"_67/|^Elastic_Rubber|^Tire_text|^Metal-Felge|^Logo1",
         "rules": [
             (r"^(Procedural_Tyre|Car_rubber|Tire_text)", TYRE),
@@ -878,7 +973,7 @@ CARS = {
             (r"^Material\.016", CHROME),
             (r"^Material\.(002|014)", None),
             (r"^material\|", PAINT),
-            (r"^Carlight_shingle", HEADLAMP),
+            (r"^Carlight_shingle", CREAM),
             (r"^Carlight_triangle", TAIL),
             (r"^Material\.007", AMBER),
             (r"^Material\.008", CREAM),
@@ -921,9 +1016,34 @@ CARS = {
     },
     "cadillac-biarritz-59": {
         "src": "cadillac_el_dorado_biarritz__www.vecarz.com.glb",
-        "front": "+z", "off_centre": True, "wheelbase": 3.302, "rim": 0.62, "budget": (330000, 30000),
-        "cut": [(r"roofa0031", biarritz_lamps, .12),
-                (r"^Tire1", whitewall, .05),
+        "front": "+z", "off_centre": True, "wheelbase": 3.302, "rim": 0.62, "budget": (400000, 30000), "round": 2,
+        "calm": lambda P: (P[:, 2] < -2.15) & (P[:, 1] < .52),
+        # the source's lamps are flat pictures: turned glass, bullets and collars take their place
+        "retag": [(r"roofa0031", lambda P: P[:, 1] > -9, DROP),
+                  (r"frontwindowa0051", lambda P: (np.abs(P[:, 0]) < .22) & (np.abs(P[:, 2]) > 2.6) & (P[:, 1] < .5), CREAM),   # plates
+                  (r"basea0031", lambda P: (P[:, 2] < -2.6) & (P[:, 1] < .56), CHROME)],
+        "lens_part": r"roofa0031",
+        "lenses": [
+            {"box": ((.59, .51, -2.80), (.75, .66, -2.70)), "z": -2.757, "face": -1, "smooth": 1, "steps": 5, "ribs": .0135, "grow": .97,
+             "ring": [(0, .024, HEADLAMP), (.35, .0215, HEADLAMP), (.7, .0135, HEADLAMP), (.93, .002, HEADLAMP), (1, 0, CHROME), (1.04, -.004, CHROME)]},
+            {"box": ((.81, .51, -2.80), (.97, .66, -2.70)), "z": -2.762, "face": -1, "smooth": 1, "steps": 5, "ribs": .0135, "grow": .97,
+             "ring": [(0, .024, HEADLAMP), (.35, .0215, HEADLAMP), (.7, .0135, HEADLAMP), (.93, .002, HEADLAMP), (1, 0, CHROME), (1.04, -.004, CHROME)]},
+            {"box": ((.60, .24, -2.83), (.745, .34, -2.75)), "flat": True, "face": -1, "smooth": 1, "steps": 4, "ribs": .012,
+             "ring": [(0, .014, CREAM), (.5, .011, CREAM), (.86, .003, CREAM), (.88, .006, CHROME), (1, .001, CHROME)]},
+            {"box": ((.82, .24, -2.83), (.962, .345, -2.75)), "flat": True, "face": -1, "smooth": 1, "steps": 4, "ribs": .012,
+             "ring": [(0, .014, CREAM), (.5, .011, CREAM), (.86, .003, CREAM), (.88, .006, CHROME), (1, .001, CHROME)]},
+            {"box": ((.768, .775, 2.71), (.843, .854, 2.86)), "z": 2.755, "face": 1, "smooth": 1, "steps": 6, "rings": .013,
+             "ring": [(0, .125, TAIL), (.14, .12, TAIL), (.4, .094, TAIL), (.7, .055, TAIL), (.92, .015, TAIL), (1, 0, TAIL)]},
+            {"box": ((.861, .775, 2.71), (.935, .853, 2.86)), "z": 2.755, "face": 1, "smooth": 1, "steps": 6, "rings": .013,
+             "ring": [(0, .125, TAIL), (.14, .12, TAIL), (.4, .094, TAIL), (.7, .055, TAIL), (.92, .015, TAIL), (1, 0, TAIL)]},
+            {"box": ((.768, .775, 2.71), (.843, .854, 2.86)), "z": 2.755, "face": 1, "steps": 2, "grow": 1.2,
+             "ring": [(.82, .001, CHROME), (.86, .008, CHROME), (.95, .006, CHROME), (1, -.004, CHROME), (1.01, -.075, CHROME)]},
+            {"box": ((.861, .775, 2.71), (.935, .853, 2.86)), "z": 2.755, "face": 1, "steps": 2, "grow": 1.2,
+             "ring": [(.82, .001, CHROME), (.86, .008, CHROME), (.95, .006, CHROME), (1, -.004, CHROME), (1.01, -.075, CHROME)]},
+            {"box": ((.75, .355, 2.81), (.955, .536, 2.82)), "z": 2.817, "face": 1, "smooth": 1, "steps": 5, "power": 2.5, "ribs": .011,
+             "ring": [(0, .02, CREAM), (.55, .019, CREAM), (.56, .001, TAIL), (.75, .011, TAIL), (.98, 0, TAIL)]},
+        ],
+        "cut": [(r"^Tire1", whitewall, .05),
                 (r"^Cap1", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CHROME, mid=.12), .06),
                 (r"basea0071", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CHROME, mid=.2), .12)],
         "rules": [
@@ -941,17 +1061,39 @@ CARS = {
     },
     "nissan-gtr-pandem": {
         "src": "2016_pandem_-_nissan_gtr_r35_v2_with_duck_tail.glb",
-        "front": "+z", "wheelbase": 2.78, "rim": 0.8, "budget": (330000, 38000),
+        "front": "+z", "wheelbase": 2.78, "rim": 0.8, "budget": (400000, 38000), "round": 2,
+        "round_tags": (PAINT, CHROME, METAL, GLOSS_BLACK, INTERIOR),
+        "detail": [(lambda P: (P[:, 1] < .5) & (np.abs(P[:, 0]) < .8) & (np.abs(P[:, 2]) < 2), 3)],   # engine and floor
         "wheel_parts": r"^Rim_C|^rim_Badges",
-        "cut": [(r"^(baseM_LBucket|pandemM_LightBucket)", gtr_lamps, 5e-5),
+        # projectors, corner markers and the four ringed tail lamps, turned instead of flat pictures
+        "lens_part": r"^(baseM_LGlass_OuterRed|pandemM_LightBucket)",
+        "lenses": [
+            *({"c": c, "r": r, "face": -1, "smooth": 1, "steps": 4,
+               "ring": [(0, .4 * r, HEADLAMP), (.45, .34 * r, HEADLAMP), (.8, .1 * r, HEADLAMP), (.84, .12 * r, CHROME), (.94, .22 * r, CHROME), (1, .1 * r, GLOSS_BLACK), (1.06, -.1 * r, GLOSS_BLACK)]}
+              for c, r in (((.633, .6115, -1.962), .0315), ((.702, .635, -1.914), .027), ((.764, .645, -1.866), .0265))),
+            *({"box": ((x - .02, y - .02, -2.2), (x + .02, y + .02, -2.05)), "flat": True, "face": -1, "smooth": 1, "steps": 3,
+               "ring": [(0, .005, HEADLAMP), (.6, .0035, HEADLAMP), (.84, .001, HEADLAMP), (.88, .003, METAL), (1, 0, METAL)]}
+              for x, y in ((.592, .4465), (.636, .4505), (.6805, .4545), (.725, .4585), (.769, .4625))),
+            {"box": ((.59, .70, 2.06), (.79, .89, 2.17)), "flat": True, "face": 1, "steps": 4, "ribs": .009, "ribbed": (AMBER,),
+             "ring": [(0, -.004, AMBER), (.2, -.007, AMBER), (.42, -.016, AMBER), (.43, -.004, CHROME), (.5, 0, CHROME), (.52, -.004, TAIL), (.66, .003, TAIL), (.8, -.004, TAIL), (.82, -.006, GLOSS_BLACK), (1, -.012, GLOSS_BLACK)]},
+            {"box": ((.40, .70, 2.16), (.56, .85, 2.25)), "flat": True, "face": 1, "steps": 4, "ribs": .009, "ribbed": (CHROME,),
+             "ring": [(0, -.004, CHROME), (.2, -.007, CHROME), (.42, -.016, CHROME), (.43, -.004, METAL), (.5, 0, METAL), (.52, -.004, TAIL), (.66, .003, TAIL), (.8, -.004, TAIL), (.82, -.006, GLOSS_BLACK), (1, -.012, GLOSS_BLACK)]},
+        ],
+        "cut": [(r"^baseM_LBucket", gtr_headlamp, 2.5e-5),
+                (r"^pandemM_LightBucket", gtr_lamps, 5e-5),
                 (r"^(baseM_Badge|rim_Badges)", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, cream=CHROME, clear=98, blur=1), 1.5e-5),
                 (r"^NNissan\w*CalliperBadge", tones(dark=CREAM, grey=CREAM, light=CREAM, clear=98, blur=1), 1.5e-5),
                 (r"^pandemM_Grille", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=GLOSS_BLACK, clear=98), 4e-5),
                 (r"^baseM_(Engine|Chassis)", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=METAL, cream=METAL, mid=.25), 5e-5),
                 (r"^NNissan\w*_Wheel1A_3D_3DWheel1", wheel_sheet(.375, RED_LENS, True), 5e-5)],
         "retag": [(r"^baseM_LGlass_OuterClear", lambda P: P[:, 2] < 1.5, DROP),
+                  (r"^baseM_Interior", lambda P: P[:, 1] > -9, TRIM_TAN, (AMBER,)),   # orange leather, not a lamp
+                  # the rear lamp pictures and glasses that the turned lamps replace
+                  (r"^baseM_(LGlass|LBucket)", lambda P: (np.abs(P[:, 0]) > .3) & (np.abs(P[:, 0]) < .8) & (P[:, 1] > .69) & (P[:, 2] > 1.9), DROP),
                   (r"^baseM_LGlass_OuterClear", lambda P: P[:, 2] >= 1.5, CREAM),
-                  (r"^baseM_LGlass_OuterRed", lambda P: (np.abs(P[:, 0]) < .8) & (P[:, 1] > .6), DROP)],
+                  (r"^pandemM_LightBucket", lambda P: P[:, 2] < 0, DROP),
+                  (r"^baseM_LBucket", lambda P: (P[:, 2] < 0) & (np.hypot(np.abs(P[:, 0]) - .7665, P[:, 1] - .7365) < .0125), AMBER),
+                  (r"^baseM_Opaque_PlasticRough", lambda P: (P[:, 2] > 2.29) & (np.abs(P[:, 0]) < .155) & (P[:, 1] > .46) & (P[:, 1] < .625), CREAM)],
         "rules": [
             (r"^NNissan\w*_Wheel1A_3D_3DWheel1", TYRE),
             (r"^Rim_C1", CHROME),
@@ -1041,6 +1183,230 @@ CARS = {
             (r".", "auto"),
         ],
     },
+    "lamborghini-diablo-gt": studio(
+        r"_Wheel1A_3D_3DWheel1", .376, src="2000_lamborghini_diablo_gt.glb", wheelbase=2.65,
+        cut=[(r"\dLightA_", amber_glow, 5e-5)],
+        rules=[(r"^Light_glass", None), (r"^Red_glass", TAIL), (r"^Orange_Glass", AMBER)],
+        retag=[(r"^Red_glass", lambda P: P[:, 1] > .9, BRAKE)]),
+    "mclaren-gt": {
+        "src": "2020_mclaren_gt.glb",
+        "front": "+z", "wheelbase": 2.675, "rim": 0.76, "budget": (330000, 34000),
+        "cut": [(r"MMAT_Lights1", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, red=TAIL, yellow=AMBER, mid=.4), 5e-5),
+                (r"MMAT_Glass1", bmw_glass, 3e-5),
+                (r"Details_EXT1", BADGE, 1e-5),
+                (r"Details_Grid", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.13, high=.4, clear=98), 4e-5),
+                (r"^wheel", wheel_sheet(.365, RED_LENS, True), 5e-5)],
+        "wheel_parts": r"MMAT_(Details_Hub|Disk)",
+        "retag": [(r"Details_(MAT1|INT1)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"MMAT_Lights1", lambda P: P[:, 2] < 0, HEADLAMP, (TAIL,)),
+                  (r"MMAT_Glass", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 2.0), DROP)],
+        "rules": [
+            (r"^wheel", TYRE),
+            (r"Details_Hub", METAL),
+            (r"MMAT_Disk", DISC),
+            (r"MMAT_Tire_Brake", CALIPER),
+            (r"Mclaren_GT_Base", PAINT),
+            (r"MMAT_Glass", GLASS),
+            (r"MMAT_Lights1", "lamp"),
+            (r"Details_INT1", "trim"),
+            (r"Details_MAT1", "auto"),
+            (r"Details_EXT1", CHROME),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "mclaren-elva": studio(
+        r"_Wheel1A_3D_3DWheel1", .365, src="2021_mclaren_elva.glb", wheelbase=2.67,
+        rules=[(r"\dWindow_|^RED_GLASS", None), (r"^CUERO_INT", TRIM_TAN)]),
+    "mclaren-speedtail": studio(
+        r"_Wheel1A_3D_3DWheel1", .38, src="2020_mclaren_speedtail.glb", wheelbase=2.725,
+        windows=lambda P: (P[:, 2] < -1.6) | (P[:, 2] > 1.2),
+        rules=[(r"^METAL", METAL), (r"^BLACK_GLASS", GLOSS_BLACK), (r"^red_Glass", BRAKE)],
+        retag=[(r"^red_Glass", lambda P: P[:, 2] > 2, DROP)]),
+    "mclaren-senna": studio(
+        r"_Wheel1A_3D_3DWheel1", .37, src="2019_mclaren_senna.glb", wheelbase=2.67,
+        windows=lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.6),
+        rules=[(r"^red_glass", None), (r"^cal_2", CALIPER)],
+        cut=[(r"\dTexturedB_", tones(dark=GLOSS_BLACK, grey=ORANGE, light=ORANGE, yellow=ORANGE, red=ORANGE, cream=CREAM), 3e-5)]),
+    "mclaren-765lt": studio(
+        r"_Wheel1A_3D_3DWheel1", .38, src="2022_mclaren_765lt.glb", wheelbase=2.67,
+        windows=lambda P: (P[:, 2] < -1.4) | (P[:, 2] > 1.6)),
+    "vw-id-r": studio(
+        r"_Wheel1A_3D_3DWheel1", .40, src="2019_volkswagen_id._r.glb", wheelbase=2.65,
+        wheel_parts=r"_Wheel1A_3DCarbon1",
+        cut=[(r"\dPaintA_", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=CREAM, blue=PAINT, red=RED_LENS), 2e-5),
+             (r"\dCarbon2Details", tones(dark=98, grey=CREAM, light=CREAM, clear=98, blur=1), 1e-5),
+             (r"\dBadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CREAM, blue=PAINT, clear=98, blur=1), 1e-5)],
+        rules=[(r"_Wheel1A_3DCarbon1", GLOSS_BLACK), (r"\dPaintA_", PAINT)]),
+    "vw-golf-r": {
+        "src": "2025_volkswagen_golf_r.glb",
+        "front": "+z", "wheelbase": 2.628, "rim": 0.72, "budget": (330000, 34000),
+        "wheel_parts": r"Rim_",
+        "retag": [(r"^(atlas|Leather|leather)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"^Glow", lambda P: P[:, 2] > 1.5, CREAM)],
+        "rules": [
+            (r"^tire", TYRE),
+            (r"^rotor", DISC),
+            (r"Brake.*Cal", CALIPER),
+            (r"Rim_", "auto"),
+            (r"^CarPaint", PAINT),
+            (r"^windows", GLASS),
+            (r"^D_glass", GLOSS_BLACK),
+            (r"^(glass_light|red_glass)", None),
+            (r"^red_glow", TAIL),
+            (r"^red_", RED_LENS),
+            (r"^(Glow|Light)\|.*Int_|SteeringWhe", CREAM),
+            (r"^(Glow|Light)\|", "lamp"),
+            (r"^blue", BLUE),
+            (r"^(Reflector|chrome|tripes_chrom|mirror)", CHROME),
+            (r"^atlas\|.*Int_", "trim"),
+            (r"^atlas", "auto"),
+            (r"^(leather|Leather|fabric|Carpet|seatb)", "trim"),
+            (r"^Carbon", INTERIOR),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "audi-rs-etron-gt": {
+        "src": "2022_audi_rs_e-tron_gt.glb",
+        "front": "+z", "wheelbase": 2.9, "rim": 0.74, "budget": (330000, 34000),
+        "rim_tris": [(-.897, -.5373, .27), (2.0032, -.5373, .27)],
+        "cut": [(r"^HL_Texture", lamp_glow, 5e-5),
+                (r"^material_12", tones(dark=GLOSS_BLACK, grey=RED_LENS, light=TAIL, cream=TAIL, red=TAIL), 3e-5),
+                (r"^Plate", PLATE, 1e-5)],
+        "rules": [
+            (r"^Texture_Tire", TYRE),
+            (r"^DISK_N", DISC),
+            (r"^EXT_AO_Red", CALIPER),
+            (r"^(EXT_AO_CP|CAR_PAINT|INT_AO_CP)", PAINT),
+            (r"^(HL_Texture|Emiss_Light)", "lamp"),
+            (r"^(RED_GLASS|gLAS_L)", None),
+            (r"^(TL_Emiss|material_12)", TAIL),
+            (r"^WINDOWS", GLASS),
+            (r"^(Glass_surr|roof|Black_Chrome|EXT_AO_Plastic)", GLOSS_BLACK),
+            (r"^(EXT_AO_Chrome|EXT_AO_Metal|METAL)", METAL),
+            (r"^CHROME", CHROME),
+            (r"^Blue", BLUE),
+            (r"^Texture_Light", "auto"),
+            (r"^Plate", CREAM),
+            (r"^Carbon", INTERIOR),
+            (r"^(Seat|DASH|INT_|IN_AO|DOOR|Leather|COSTURA|plastic_Grey)", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "audi-r8-green-hell": studio(
+        r"^wpolySurface442SG1", .40, src="2021_audi_r8_green_hell_edition.glb", wheelbase=2.65,
+        windows=lambda P: (P[:, 2] < -1.4) | (P[:, 2] > 1.75) | (np.abs(P[:, 0]) > .85),
+        rules=[(r"^wpolySurface443", DISC), (r"^wCalliper|^wpolySurface539", CALIPER), (r"^red_glass", BRAKE), (r"^color_2", GLOSS_BLACK)],
+        retag=[(r"^red_glass", lambda P: P[:, 1] < 1, DROP)]),
+    "audi-rs7": studio(
+        r"_Wheel1A_3D_3DWheel", .385, src="2020_audi_rs7_sportback.glb", wheelbase=2.926,
+        windows=lambda P: (P[:, 2] < -1.5) | (P[:, 2] > 2.2) | (np.abs(P[:, 0]) > .88),
+        rules=[(r"^phong2", DISC), (r"^red_glass", BRAKE)],
+        retag=[(r"^red_glass", lambda P: (P[:, 1] > .6) & (P[:, 1] < 1.2), DROP), (r"^red_glass", lambda P: P[:, 1] < .6, RED_LENS)]),
+    "mercedes-maybach-s": {
+        "src": "2021_mercedes-benz_s-class_maybach.glb",
+        "front": "+z", "wheelbase": 3.396, "rim": 0.74, "budget": (330000, 34000),
+        "wheel_parts": r"Material_212566309|Rim_?(Main|Badge)|rim_1",
+        "cut": [(r"^Mphong(11|19)SG1", lamp_glow, 5e-5),
+                (r"^Mphong(1|23)SG1", BADGE, 1e-5),
+                (r"^Mphong17SG1", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, clear=98), 2e-5),
+                (r"^Mphong12SG1.*LicensePlate", PLATE, 1e-5)],
+        "rules": [
+            (r"^Material_2125663091", TYRE),
+            (r"^Material_2125663092", DISC),
+            (r"^Material_2125663093", METAL),
+            (r"^Mphong21SG1", METAL),
+            (r"^(Mphong22SG1|rim_1|Mphong23SG1)", CHROME),
+            (r"^Mphong4SG1", PAINT),
+            (r"^Mphong6SG1", CREAM),
+            (r"^Mphong(7|20|1|17)SG1", CHROME),
+            (r"^Mphong(11|19)SG1", "lamp"),
+            (r"^Mphong3SG1", TAIL),
+            (r"^Mphong2SG1.*LGlass", None),
+            (r"^Mphong2SG1", GLASS),
+            (r"^Mphong(14|18)SG1", TRIM_TAN),
+            (r"^Mphong12SG1.*LicensePlate", CREAM),
+            (r"^Mphong(5|9|10|12|13|16)SG1", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "gmc-yukon": {
+        "src": "gmc_yukon.glb",
+        "front": "+z", "wheelbase": 3.071, "rim": 0.66, "budget": (330000, 34000),
+        "wheel_parts": r"^(36|37|2[01])_",
+        "rules": [
+            (r"^1[01]_Tire", TYRE),
+            (r"^36_", RIM),
+            (r"^20_", DISC),
+            (r"^35_", CALIPER),
+            (r"^37_", RED_LENS),
+            (r"^0_vehicle", PAINT),
+            (r"^32_", TAIL),
+            (r"^31_", BRAKE),
+            (r"^12_amber", AMBER),
+            (r"^(24_|33_|1_taillight|3_emis)", None),
+            (r"^27_", RED_LENS),
+            (r"^5_sabreturbo", "lamp"),
+            (r"^22_", CREAM),
+            (r"^(64_|59_)", GLASS),
+            (r"^62_", GLOSS_BLACK),
+            (r"^58_plate", CREAM),
+            (r"^(29|40|60)_", CHROME),
+            (r"^(23|44|13)_", GLOSS_BLACK),
+            (r"^(52|54|49|53|55|57|6|7|17)_", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "gmc-sierra-at4x": {
+        "src": "2024_gmc_sierra_1500_at4x.glb",
+        "front": "+z", "wheelbase": 3.745, "rim": 0.62, "budget": (330000, 34000),
+        "wheel_parts": r"18inch|hummer_wheel",
+        "cut": [(r"^plate", flipped(PLATE), 1e-5),
+                (r"^(Sierra_Logo|AT4X_Logo|GMC_RED)", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, red=RED_LENS, clear=98), 1e-5)],
+        "rules": [
+            (r"^Tyre", TYRE),
+            (r"^Breaks", DISC),
+            (r"^CarPaint", PAINT),
+            (r"^BlackPaint", GLOSS_BLACK),
+            (r"^emiss", "lamp"),
+            (r"^red_glass.*brakelight", BRAKE),
+            (r"^red_glass", None),
+            (r"chromered.*|taillights_chro", TAIL),
+            (r"^glass_clear", None),
+            (r"^glass\|", GLASS),
+            (r"Frontlight_chromeorange", AMBER),
+            (r"^GMC_RED", RED_LENS),
+            (r"^plate", CREAM),
+            (r"^alum_brush", TRIM_GREY),
+            (r"^(chrome|Chrome|Chome)", CHROME),
+            (r"Int_|^(leather|Plastic_Leather|Seatbe|Fabric)", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "gmc-hummer-ev": {
+        "src": "2024_gmc_hummer_ev_suv.glb",
+        "front": "+z", "wheelbase": 3.218, "rim": 0.62, "budget": (330000, 34000),
+        "wheel_tris": {"mat": r"^tire\||_suv_wheel|hummer_wheel", "hubs": [(1.7627, .4481, .5), (-1.531, .4481, .5)], "x": .55},
+        "cut": [(r"^plate", flipped(PLATE), 1e-5)],
+        "rules": [
+            (r"^tire\|", TYRE),
+            (r"^Disk_BR", DISC),
+            (r"^CarPaint", PAINT),
+            (r"^blackpaint1", GLOSS_BLACK),
+            (r"^Light_glass1", None),
+            (r"^red_glass.*boot", BRAKE),
+            (r"^red_glass|chromered", TAIL),
+            (r"^(orange_Glass_Light|SQ_Orange)", AMBER),
+            (r"^Light_Cold", "lamp"),
+            (r"^Windows1", GLASS),
+            (r"^D_glass", GLOSS_BLACK),
+            (r"^chaarge_light", CREAM),
+            (r"^plate", CREAM),
+            (r"^(aluminium|Hev_alum|LineP_Alum)", METAL),
+            (r"^(Chrome|SQ_Chrome)", CHROME),
+            (r"^(Leather|Fabric|Gold_SH|Cerpet|Hev_Leather|floor)", "trim"),
+            (r".", MATTE_BLACK),
+        ],
+    },
 }
 
 
@@ -1085,6 +1451,8 @@ def classify_colour(rgba, metal, rough):
 class COARSE:
     """Grid cell multipliers: tyre tread, cabin trim and the underside can be
     simplified harder than paint, lamps, grille and rims."""
+    regions = []   # a car's own (test on position, multiplier) pairs, for its body only
+
     @staticmethod
     def get_scale(tags, P, N):
         m = np.ones(len(tags))
@@ -1093,6 +1461,8 @@ class COARSE:
         if N is not None:
             m[(P[:, 1] < 0.42) & (N[:, 1] < -0.3)] = 3.0
         m[np.isin(tags, (HEADLAMP, TAIL, BRAKE, AMBER, CHROME, RED_LENS))] = 0.6
+        for test, scale in COARSE.regions:
+            m[test(P)] *= scale
         return m
 
 
@@ -1139,6 +1509,184 @@ def face_normals(P, T):
     for k in range(3):
         np.add.at(N, T[:, k], fn)
     return N
+
+
+def rounded(P, N, T, passes=2, only=None, U=None):
+    """Split curved edges and bulge them to follow the vertex normals (point-normal
+    triangles), so that a coarse model gets round outlines and clean reflections.
+    Creases, seams and flat parts stay as they are, and so does what "only"
+    (a test per vertex) leaves out. Returns P, N, T and each
+    vertex's original index, plus the texture coordinates if they are given."""
+    src = np.arange(len(P))
+    for _ in range(passes):
+        _, at = np.unique(np.round(P * 5000).astype(np.int64), axis=0, return_inverse=True); at = at.ravel()
+        E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])
+        flip = at[E[:, 0]] > at[E[:, 1]]; E[flip] = E[flip][:, ::-1]
+        _, first, key, count = np.unique(at[E[:, 0]] * (at.max() + 1) + at[E[:, 1]], return_index=True, return_inverse=True, return_counts=True); key = key.ravel()
+        a, b = P[E[:, 0]], P[E[:, 1]]; na, nb = N[E[:, 0]], N[E[:, 1]]; d = b - a; length = np.linalg.norm(d, axis=1)
+        turn = (na * nb).sum(1); ref = first[key]
+        same = ((na * na[ref]).sum(1) > .999) & ((nb * nb[ref]).sum(1) > .999)
+        good = (turn < .9986) & (turn > .3) & (length > .004) & same
+        if only is not None: good &= only[src[E]].all(1)
+        curved = (np.bincount(key, good) == count) & (count == 2)
+        half = (a + b) / 2 + np.clip(((d * nb).sum(1) / 8), -.1 * length, .1 * length)[:, None] * nb - np.clip(((d * na).sum(1) / 8), -.1 * length, .1 * length)[:, None] * na
+        bend = na + nb - (2 * (d * (na + nb)).sum(1) / np.maximum(length ** 2, 1e-12))[:, None] * d
+        unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+        mid_n = unit(unit(na + nb) + unit(bend))
+        n0, cut = len(P), np.where(curved[key])[0]
+        new = np.full(len(E), -1); new[cut] = n0 + np.arange(len(cut))
+        if U is not None: U = np.vstack([U, (U[E[cut, 0]] + U[E[cut, 1]]) / 2])
+        P, N, src = np.vstack([P, half[cut]]), np.vstack([N, mid_n[cut]]), np.concatenate([src, src[E[cut, 0]]])
+        m = new.reshape(3, -1).T; out = [T[(m < 0).all(1)]]; k = (m >= 0).sum(1)
+        for turn_ in range(3):
+            order = [turn_, (turn_ + 1) % 3, (turn_ + 2) % 3]; t, q = T[:, order], m[:, order]
+            s = (k == 1) & (q[:, 0] >= 0); out += [np.c_[t[s, 0], q[s, 0], t[s, 2]], np.c_[q[s, 0], t[s, 1], t[s, 2]]]
+            s = (k == 2) & (q[:, 2] < 0); out += [np.c_[q[s, 0], t[s, 1], q[s, 1]], np.c_[t[s, 0], q[s, 0], q[s, 1]], np.c_[t[s, 0], q[s, 1], t[s, 2]]]
+        s = k == 3; t, q = T[s], m[s]
+        T = np.vstack(out + [np.c_[t[:, 0], q[:, 0], q[:, 2]], np.c_[q[:, 0], t[:, 1], q[:, 1]], np.c_[q[:, 2], q[:, 1], t[:, 2]], q])
+    return (P, N, T, src) if U is None else (P, N, T, src, U)
+
+
+def calmed(P, N, T, on, rounds=8):
+    """Even out lumpy normals on the chosen vertices, so chrome mirrors in clean
+    sweeps. Normals further than about 50 degrees apart are an edge and stay so."""
+    _, at = np.unique(np.c_[np.round(P * 5000), np.round(N * 12)].astype(np.int64), axis=0, return_inverse=True); at = at.ravel()
+    n = at.max() + 1; M = np.zeros((n, 3)); np.add.at(M, at, N); M /= np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)
+    free = np.bincount(at, on, n) > 0
+    E = np.unique(np.concatenate([at[T[:, [0, 1]]], at[T[:, [1, 2]]], at[T[:, [2, 0]]]]), axis=0); E = np.concatenate([E, E[:, ::-1]]); E = E[free[E[:, 0]]]
+    for _ in range(rounds):
+        k = (M[E[:, 0]] * M[E[:, 1]]).sum(1) > .64; S = M.copy()
+        for c in range(3): S[:, c] += np.bincount(E[k, 0], M[E[k, 1], c], n)
+        M = S / np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-9)
+    N = N.copy(); N[on] = M[at[on]]
+    return N
+
+
+def lens(P, spec):
+    """A turned lamp in place of a flat one. "box" (low corner, high corner) holds the
+    source lamp, whose centre, outline and tilt it takes; "ring" is a list of
+    (fraction of the radius, height, tag) from the middle out; "ribs" is the spacing
+    of the moulded flutes. Mirrored left and right by the caller."""
+    if "c" in spec:   # placed by hand instead: centre and radius
+        Q = np.array(spec["c"]) + np.array([[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0]]) * spec["r"]; lo, hi = Q.min(0), Q.max(0)
+        spec = dict(spec, z=spec["c"][2], box=(lo, hi)); P = Q
+    lo, hi = map(np.array, spec["box"]); Q = P[((P >= lo) & (P <= hi)).all(1)]
+    c = (Q.min(0) + Q.max(0)) / 2; r = (Q.max(0) - Q.min(0))[:2] / 2 * spec.get("grow", 1)
+    if spec.get("flat"):   # a tilted flat lamp: height follows its plane
+        slope = np.linalg.lstsq(np.c_[Q[:, 0] - c[0], Q[:, 1] - c[1], np.ones(len(Q))], Q[:, 2], rcond=None)[0]
+    else:
+        slope = np.array([0, 0, spec["z"]])
+    face, power, seg = spec["face"], spec.get("power", 2), 80
+    prof = spec["ring"]; us, hs = np.array([p[0] for p in prof]), np.array([p[1] for p in prof])
+    pts, nrm, tris, tags = [], [], [], []
+    a = np.arange(seg) * 2 * np.pi / seg; ca, sa = np.cos(a), np.sin(a)
+    x = np.sign(ca) * np.abs(ca) ** (2 / power); y = np.sign(sa) * np.abs(sa) ** (2 / power)
+    base = 0
+    for i in range(len(prof) - 1):
+        steep = (hs[i + 1] - hs[i]) / max(1e-6, (us[i + 1] - us[i]) * r.mean()); n = max(1, spec.get("steps", 3))
+        for u, h in zip(np.linspace(us[i], us[i + 1], n + 1), np.linspace(hs[i], hs[i + 1], n + 1)):
+            X, Y = x * r[0] * u, y * r[1] * u
+            pts.append(np.c_[c[0] + X, c[1] + Y, slope[2] + slope[0] * X + slope[1] * Y + face * h])
+            s = spec.get("smooth"); st = np.interp(u, (us[:-1] + us[1:]) / 2, np.diff(hs) / np.maximum(1e-6, np.diff(us) * r.mean())) if s and prof[i][2] == prof[max(0, i - 1)][2] else steep
+            nx, ny = -st * ca, -st * sa
+            if spec.get("ribs") and prof[i][2] in spec.get("ribbed", (HEADLAMP, CREAM)): nx = nx + .45 * np.sin(X / spec["ribs"] * 2 * np.pi)
+            if spec.get("rings") and prof[i][2] == TAIL: w = .35 * np.sin(h / spec["rings"] * 2 * np.pi); nx, ny = nx + w * ca, ny + w * sa
+            nrm.append(np.c_[nx, ny, np.full(seg, float(face))]); tags.append(np.full(seg, prof[i][2]))
+        j, k = np.arange(seg), (np.arange(seg) + 1) % seg
+        for q in range(base, base + n * seg, seg):
+            f = np.vstack([np.c_[q + j, q + seg + j, q + seg + k], np.c_[q + j, q + seg + k, q + k]]); tris.append(f if face > 0 else f[:, ::-1])
+        base += (n + 1) * seg
+    pts, nrm, tris, tags = np.vstack(pts), np.vstack(nrm), np.vstack(tris), np.concatenate(tags)
+    return pts, nrm / np.linalg.norm(nrm, axis=1, keepdims=True), tris, tags
+
+
+def components(P, T):
+    _, w = np.unique(np.round(P * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    t = w.ravel()[T]
+    n = t.max() + 1
+    g = coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n))
+    return connected_components(g, False)[1][t[:, 0]]
+
+
+def framed(P, T, spec):
+    """Plain red slabs cut into lamps with a light bar round the edge, a thin black
+    line and a fluted red middle. Each loose piece is one lamp; "view" is the direction
+    it is looked at from, "bar" and "line" the two widths."""
+    d = np.array(spec["view"], float); d /= np.linalg.norm(d)
+    U = np.cross([0, 1, 0], d); U /= np.linalg.norm(U); W = np.cross(d, U)
+    comp = components(np.round(P, 4), T); pts, nrm, tags = [], [], []
+
+    def split(poly, n, c):
+        """The parts of a polygon where n.x < c and where n.x > c."""
+        s = poly @ n - c; low, high = [], []
+        for i in range(len(poly)):
+            a, b, sa, sb = poly[i], poly[(i + 1) % len(poly)], s[i], s[(i + 1) % len(poly)]
+            (low if sa <= 0 else high).append(a)
+            if sa * sb < 0:
+                m = a + (b - a) * sa / (sa - sb); low.append(m); high.append(m)
+        return [np.array(q) if len(q) > 2 else None for q in (low, high)]
+
+    def put(poly, n, tag):
+        for i in range(1, len(poly) - 1):
+            pts.extend((poly[0], poly[i], poly[i + 1])); nrm.extend([n] * 3); tags.extend([tag] * 3)
+
+    for c in np.unique(comp):
+        tri = T[comp == c]; q = P[np.unique(tri)]; flat = sorted(map(tuple, np.c_[q @ U, q @ W]))
+        hull = []
+        for seq in (flat, flat[::-1]):   # monotone chain, counter-clockwise
+            h = []
+            for a in seq:
+                while len(h) > 1 and (h[-1][0] - h[-2][0]) * (a[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (a[0] - h[-2][0]) <= 1e-9: h.pop()
+                h.append(a)
+            hull += h[:-1]
+        edges = []
+        for a, b in zip(hull, hull[1:] + hull[:1]):
+            e = np.subtract(b, a); L = np.hypot(*e)
+            if L > 1e-4: n = (U * e[1] - W * e[0]) / L; edges.append((n, a[0] * (n @ U) + a[1] * (n @ W)))
+        for t in tri:
+            n = np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]); area = np.linalg.norm(n)
+            if area < 1e-10: continue
+            n /= area; todo = P[t]
+            for width, tag in ((spec["bar"], TAIL), (spec["line"], GLOSS_BLACK)):
+                inset = spec["bar"] + (0 if tag == TAIL else spec["line"])
+                for m, c0 in edges:
+                    if todo is None: break
+                    todo, rim = split(todo, m, c0 - inset)
+                    if rim is not None: put(rim, n, tag)
+            pitch = spec["flutes"]; i = int(np.floor((todo @ W).min() / pitch)) if todo is not None else 0
+            while todo is not None:
+                i += 1; strip, todo = split(todo, W, i * pitch)
+                if strip is not None: g = n + W * (.45 if i % 2 else -.25); put(strip, g / np.linalg.norm(g), RED_LENS)
+    return np.array(pts), np.array(nrm), np.arange(len(pts)).reshape(-1, 3), np.array(tags)
+
+
+def plate(P, T, spec):
+    """A number plate with raised lettering, laid on the rear bodywork at (x, y)."""
+    from PIL import ImageFont
+    (cx, cy), (w, h) = spec["at"], spec["size"]
+    im = Image.new("L", (1200, int(1200 * h / w)), 255); pen = ImageDraw.Draw(im); W, H = im.size
+    pen.rounded_rectangle((14, 14, W - 15, H - 15), 26, outline=0, width=9)
+    font = ImageFont.truetype("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf", int(H * .82))
+    pen.text((W / 2, H * .55), " ".join(spec["text"]), font=font, fill=0, anchor="mm")
+    codes = np.where(np.asarray(im) < 128, GLOSS_BLACK, CREAM)
+    # Depth and lean of the panel behind it, from the triangles across the middle.
+    def depth(y):
+        A, B, C = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+        d = (B[:, 0] - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (B[:, 1] - A[:, 1]); ok = np.abs(d) > 1e-12
+        u = ((cx + .02 - A[ok, 0]) * (C[ok, 1] - A[ok, 1]) - (C[ok, 0] - A[ok, 0]) * (y - A[ok, 1])) / d[ok]
+        v = ((B[ok, 0] - A[ok, 0]) * (y - A[ok, 1]) - (cx + .02 - A[ok, 0]) * (B[ok, 1] - A[ok, 1])) / d[ok]
+        on = (u >= 0) & (v >= 0) & (u + v <= 1)
+        return (A[ok, 2] + u * (B[ok, 2] - A[ok, 2]) + v * (C[ok, 2] - A[ok, 2]))[on].max()
+    lo, hi = depth(cy - h / 2), depth(cy + h / 2)
+    n = np.array([0, lo - hi, h]); n = n / np.linalg.norm(n)
+    q = np.array([[cx + sx * w / 2, cy + sy * h / 2, (hi if sy > 0 else lo) + .012] for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    p, t = decal_cut.cut({"pos": q, "nrm": np.tile(n, (4, 1)), "uv": np.array([[0, .999], [.999, .999], [.999, 0], [0, 0]]), "tri": np.array([[0, 1, 2], [0, 2, 3]])}, codes, .0012)
+    back = q - n * .01   # its thickness
+    rim, ed = [], np.array([[0, 1], [1, 2], [2, 3], [3, 0]])
+    for a, b in ed: rim += [q[a], back[a], back[b], q[a], back[b], q[b]]
+    rim = np.array(rim); rn = np.repeat(np.cross(rim[1::3] - rim[::3], rim[2::3] - rim[::3]), 3, 0)
+    pts = np.vstack([p["pos"], rim])
+    return pts, np.vstack([p["nrm"], rn / np.linalg.norm(rn, axis=1, keepdims=True)]), np.arange(len(pts)).reshape(-1, 3), np.concatenate([t, np.full(len(rim), CREAM)])
 
 
 def reduce_to(P, N, T, tags, target, lo=0.0005, hi=0.6, nbins=3):
@@ -1467,6 +2015,51 @@ def convert(name, cfg, outdir, lite=None):
         T = np.vstack([T, np.array(tris) + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)])
         tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
 
+    was = np.array([bool(re.search(cfg.get("lens_part", "^$"), l)) for l in labels])[LAB]
+    lamps = [lens(P[:len(LAB)][was], s) for s in cfg.get("lenses", [])]
+    for fr_ in cfg.get("framed", []):
+        slab = np.zeros(len(P), bool)
+        slab[:len(LAB)] = np.array([bool(re.search(fr_["mat"], l)) for l in labels])[LAB] & fr_["test"](P[:len(LAB)])
+        own = slab[T].all(1)
+        lamps.append(framed(P, T[own & (P[T][:, :, 0].min(1) > 0)], fr_))
+        T, tri_b, tri_w = T[~own], tri_b[~own], tri_w[~own]
+    singles = [plate(P, T[tri_b], s) for s in cfg.get("plates", [])]
+    for bl in cfg.get("bold", []):   # thin strips made wider with shifted copies
+        hit = np.zeros(len(P), bool)
+        hit[:len(LAB)] = np.array([bool(re.search(bl["mat"], l)) for l in labels])[LAB] & bl["test"](P[:len(LAB)])
+        t = T[hit[T].all(1)]
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (0, 0)):
+            out = np.array([0, 0, bl["out"]]) + np.array([np.sign(P[t.ravel(), 0]) * dx, np.full(t.size, dy), np.full(t.size, -dx * .7)]).T * bl["by"]
+            singles.append((P[t.ravel()] + out, N[t.ravel()], np.arange(t.size).reshape(-1, 3), np.full(t.size, TAIL)))
+    if cfg.get("round"):   # a coarse source: round off its bodywork
+        P, N, T_, src = rounded(P, N, T[tri_b], cfg["round"], np.isin(TAG, cfg.get("round_tags", (CHROME,))))
+        TAG, wtag, WP, body = TAG[src], wtag[src], WP[src], body[src]; LAB = LAB[src] if len(LAB) == len(WHEEL) else LAB
+        if cfg.get("calm"): N = calmed(P, N, T_, (TAG == CHROME) & cfg["calm"](P))
+        T = np.vstack([T_, T[tri_w]]); tri_b = np.arange(len(T)) < len(T_); tri_w = ~tri_b
+
+    for p, n, t, g in singles + lamps + [(p * [-1, 1, 1], n * [-1, 1, 1], t[:, ::-1], g) for p, n, t, g in lamps]:
+        n0 = len(P); P, N, T = np.vstack([P, p]), np.vstack([N, n]), np.vstack([T, t + n0])
+        TAG, body = np.concatenate([TAG, g]), np.concatenate([body, np.ones(len(p), bool)])
+        WP = np.vstack([WP, np.zeros((len(p), 3))]); wtag = np.concatenate([wtag, np.full(len(p), GLOSS_BLACK)])
+        tri_b, tri_w = np.concatenate([tri_b, np.ones(len(t), bool)]), np.concatenate([tri_w, np.zeros(len(t), bool)])
+
+    # Round headlamps the source lacks: a chrome rim and a domed lens facing forward,
+    # mirrored left and right (game space).
+    for hl in cfg.get("round_lamps", []):
+        x, y, z = hl["c"]; r = hl["r"]; seg = 40
+        rings = [(0, 0), (.45, .3), (.8, .6), (.88, .7)]
+        for sx in (1, -1):
+            for lo, hi, tag in ((0, 4, HEADLAMP), (4, 6, CHROME)):
+                rs = (rings + [(.88, .2), (1, .9)])[lo:hi]; a = np.arange(seg) * 2 * np.pi / seg
+                pts = np.vstack([np.c_[sx * x + r * u * np.cos(a), y + r * u * np.sin(a), np.full(seg, z - .0004 * (1 - u))] for u, _ in rs])
+                nrm = np.vstack([np.c_[v * np.cos(a), v * np.sin(a), np.full(seg, -(1 - v * v) ** .5)] for _, v in rs])
+                i, j = np.arange(seg), (np.arange(seg) + 1) % seg
+                tris = np.vstack([np.vstack([np.c_[b + i, b + seg + j, b + seg + i], np.c_[b + i, b + j, b + seg + j]]) for b in range(0, seg * (len(rs) - 1), seg)])
+                n0 = len(P); P = np.vstack([P, pts]); N = np.vstack([N, nrm]); own = np.ones(len(pts), bool)
+                TAG = np.concatenate([TAG, np.full(len(pts), tag)]); body = np.concatenate([body, own])
+                WP = np.vstack([WP, np.zeros((len(pts), 3))]); wtag = np.concatenate([wtag, np.full(len(pts), GLOSS_BLACK)])
+                T = np.vstack([T, tris + n0]); tri_b = np.concatenate([tri_b, np.ones(len(tris), bool)]); tri_w = np.concatenate([tri_w, np.zeros(len(tris), bool)])
+
     # Lamp strips the source lacks: polylines in game space (x, y) on the rear face,
     # mirrored left and right, laid just proud of the rearmost body surface there.
     for st in cfg.get("rear_strips", []):
@@ -1592,7 +2185,9 @@ def convert(name, cfg, outdir, lite=None):
         TAG, wtag = np.concatenate([TAG, TAG[v] if wheel else own]), np.concatenate([wtag, own if wheel else wtag[v]])
 
     def build(budget_body, budget_wheel, nbins):
+        COARSE.regions = [] if lite else cfg.get("detail", [])
         b = reduce_to(P, N, T[tri_b], TAG, budget_body, nbins=nbins)
+        COARSE.regions = []
         if lite and cfg.get("lite_wheel"):  # wire spokes must not use up the tyre's share
             tw = T[tri_w]; tyre = (wtag[tw] == TYRE).all(1); a, c = cfg["lite_wheel"]
             t = reduce_to(WP, N, tw[tyre], wtag, a, nbins=nbins)
@@ -1636,7 +2231,7 @@ if __name__ == "__main__":
     for n in names:
         if CARS[n].get("cut"):  # cut pictures for the full car, whole panels for the light one
             info = convert(n, CARS[n], out, lite=False)
-            whole = dict(CARS[n], cut=[(c[0], c[1], 1.0) for c in CARS[n]["cut"]],
+            whole = dict(CARS[n], framed=[], bold=[], plates=[], cut=[(c[0], c[1], 1.0) for c in CARS[n]["cut"]],
                          rules=CARS[n].get("lite_rules", []) + CARS[n]["rules"])
             info["stats"].update(convert(n, whole, out, lite=True)["stats"])
         else:

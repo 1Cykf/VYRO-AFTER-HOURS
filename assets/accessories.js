@@ -62,11 +62,13 @@ export function accessories(T){
       const rear=body.boundingBox.max.z;
       plate.position.set(0,car.data.id===9?.55:.65,rear+.012);
     }
-    const {signalFront,signalRear}=car.params,height=car.shell.position.y;
+    const {signalFront,signalRear,signalMode}=car.params,height=car.shell.position.y;
     turns.forEach((m,n)=>{
       const left=n<2,lens=(n%2?signalRear:signalFront).value;
       m.visible=(left?signalFront:signalRear).value.w>.5;
-      if(m.visible)m.position.set(lens.x*(left?-1.04:1.04),lens.y+height,lens.z+(n%2?.11:-.11));
+      if(!m.visible)return;
+      m.position.set(lens.x*(left?-1.04:1.04),lens.y+height,lens.z+(n%2?.11:-.11));
+      if(n%2&&(signalMode?.value.y===3||signalMode?.value.y===5))m.material.uniforms.tint.value.setRGB(1,.06,.03);
     });
     car.tourHeight=c.height*.001;
     const y=car.shell.position.y=(car.stanceY||0)+car.tourHeight;

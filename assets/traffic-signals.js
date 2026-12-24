@@ -4,6 +4,10 @@
 
 // Lens centres in local metres, measured from the front and rear lamp
 // materials of each variant. The fragment shader lights the shell itself.
+// A fourth number limits the light to the whole lens, never the trim round it:
+// 2 flashes amber, 3 flashes the red tail lamp, as American cars of the 1960s do,
+// 4 flashes only the amber or clear bowl and leaves the lamps beside it alone,
+// 5 lights three red bars at the rear one after another, as American Mustangs do.
 const lenses=[
   [[.87,1.10,-2.65],[.90,1.19,2.76]],
   [[.84,1.18,-2.68],[.89,1.15,2.73]],
@@ -56,14 +60,14 @@ const lenses=[
   [[.79,.625,-1.79],[.68,.72,2.12]],
   [[.77,.56,-1.76],[.64,.74,2.13]],
   [[.76,.64,-1.97],[.66,.86,2.17]],
-  [[.76,.60,-2.05],[.72,.78,2.18]],
+  [[.705,.447,-2.11],[.61,.83,2.13,5]],
   [[.76,.69,-1.98],[.66,.77,2.27]],
   [[.77,.56,-2.08],[.70,.75,2.13]],
   [[.72,.66,-2.05],[.72,.84,2.10]],
-  [[.88,.71,-2.64],[.83,.70,2.60]],
+  [[.892,.705,-2.63,2],[.84,.725,2.60,3]],
   [[.76,.50,-1.95],[.76,.80,2.08]],
-  [[.78,.29,-2.77],[.84,.80,2.80]],
-  [[.76,.71,-1.66],[.58,.78,2.08]]
+  [[.892,.294,-2.80,2],[.852,.815,2.80,3]],
+  [[.745,.735,-1.72,4],[.69,.797,2.12,4]]
 ];
 
 // Keep a short tap visible across relay polling intervals. Bits 0–1 select
@@ -79,18 +83,25 @@ export function beamLevel(code,ambient){
 export function signalUniforms(variant,Vector4){
   const [front,rear]=lenses[variant];
   return {
-    signalFront:{value:new Vector4(...front,0)},
-    signalRear:{value:new Vector4(...rear,0)}
+    signalFront:{value:new Vector4(...front.slice(0,3),0)},
+    signalRear:{value:new Vector4(...rear.slice(0,3),0)},
+    // X and Y: how the front and rear flash. Z and W: left and right switched on.
+    signalMode:{value:new Vector4(front[3]??1,rear[3]??1,0,0)}
   };
 }
 
 // W stores the left and right switches respectively. Reset both on reuse.
 export function signalLamps(model,car,lampsOn,time=performance.now()/1000){
   const on=!car.remote&&(car.blinkOn??(time*1.5)%1<.55);
-  const {signalFront,signalRear}=model.params;
+  const {signalFront,signalRear,signalMode}=model.params;
   if(signalFront){
-    signalFront.value.w=on&&(car.hazard||car.signal<0)?1:0;
-    signalRear.value.w=on&&(car.hazard||car.signal>0)?1:0;
+    const left=!car.remote&&(car.hazard||car.signal<0),right=!car.remote&&(car.hazard||car.signal>0);
+    // From 1 at the start of a flash to 2 once the last of a row of bars is lit.
+    if(!on)model.flashAt=null;else model.flashAt??=time;
+    const lit=on?1+Math.min(1,Math.max(0,(time-model.flashAt)/.27)):0;
+    signalFront.value.w=left?lit:0;
+    signalRear.value.w=right?lit:0;
+    if(signalMode){signalMode.value.z=left?1:0;signalMode.value.w=right?1:0}
   }
   if(car.remote)return beamLevel(car.beamCode??0,lampsOn);
   if(!(car.flashT>0))return lampsOn;
