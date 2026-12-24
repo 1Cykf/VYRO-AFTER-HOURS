@@ -258,6 +258,67 @@
   box-shadow:0 0 28px #ffaf5477;color:#0e0b06;
 }
 #overlay .hints kbd {border:1px solid #ffffff52;border-radius:5px;background:#ffffff0c}
+/* Editorial Carbon — The Route (#overlay.route) */
+#overlay.route {
+  background:linear-gradient(90deg,#06070bf2 0%,#07080dd9 28%,#090a1055 48%,transparent 68%);
+}
+#overlay.route .panel {
+  width:clamp(390px,34vw,540px);margin-left:max(2.5vw,16px);padding-top:3vh;
+}
+#overlay.route .panelHead {margin:0 0 1.6vh;height:2.4vh}
+#overlay.route .panel>h1 {
+  font-size:clamp(26px,min(4.2vh,3.1vw),48px);letter-spacing:.15em;margin-bottom:1.2vh;
+}
+#overlay.route .kicker {
+  display:flex;align-items:center;gap:10px;
+  font:600 max(10px,1.12vh) var(--ui-font);letter-spacing:.26em;color:#ffd896;margin:0 0 .8vh;
+}
+#overlay.route .kicker:before {content:"";width:12px;height:2px;background:#ffd896;border-radius:1px}
+#overlay.route #routeMap {
+  display:block;width:100%;height:clamp(82px,12.5vh,145px);margin:.4vh 0 1.4vh;padding:8px 10px;
+  background:linear-gradient(180deg,#0b0d14eb,#08090ff2);
+  border:1px solid #ffd89636;border-radius:12px;
+  box-shadow:inset 0 1px 0 #ffffff14,0 8px 24px #00000055;
+}
+#overlay.route .stack {scrollbar-width:none;padding:2px 4px 12px 2px}
+#overlay.route .stack::-webkit-scrollbar {display:none}
+#overlay.route .panel .row {
+  min-height:clamp(38px,4.5vh,48px);padding:0 1em;margin:0 0 4px;border-radius:9px;
+  font-size:clamp(13px,1.55vh,16px);
+  background:linear-gradient(115deg,#191a24cc,#0c0d14e6);
+  border:1px solid #ffffff1c;box-shadow:none;
+}
+#overlay.route .panel .row:is(.selected,:focus-visible) {
+  color:#fff2d6;background:linear-gradient(90deg,#ffd69426,#ffd6940a 72%,transparent);
+  border-color:#ffd69477;box-shadow:inset 3px 0 0 #ffd896,0 0 16px #f29d4128;
+}
+#overlay.route .panel .row:hover:not(.selected) {
+  color:#fff;background:#ffffff10;border-color:#ffffff30;box-shadow:none;
+}
+#overlay.route .panel .row[data-action=bookmark] {
+  border-color:#ffd89644;background:linear-gradient(95deg,#3b2613b8,#14131ce0 65%);
+}
+#overlay.route .panel .row[data-action=cityStart] {--route-thumb:url('./bay-menu.jpg')}
+#overlay.route .panel .row[data-action=sakuraStart] {--route-thumb:url('./sakura-menu.jpg')}
+#overlay.route .panel .row[data-action=valleyStart] {--route-thumb:url('./valley-menu.jpg')}
+#overlay.route .panel .row:is([data-action=cityStart],[data-action=sakuraStart],[data-action=valleyStart]) {
+  min-height:clamp(46px,5.4vh,58px);
+  background-image:linear-gradient(92deg,#11121af5 46%,#11121a33 74%,#11121ae8 98%),var(--route-thumb);
+  background-position:center,right center;background-size:cover,42% 100%;background-repeat:no-repeat;
+}
+#overlay.route .panel .row:is([data-action=cityStart],[data-action=sakuraStart],[data-action=valleyStart]):is(.selected,:focus-visible) {
+  background-image:linear-gradient(92deg,#4c2d15f2 42%,#20161033 74%,#161213e8 98%),var(--route-thumb);
+}
+#overlay.route .panel .row .ordinal {
+  width:auto;min-width:1.9em;padding:.16em .42em;border-radius:5px;text-align:center;
+  font:600 .78em var(--ui-font);letter-spacing:.08em;
+  background:#ffd89614;border:1px solid #ffd89633;color:#ffe1a3;
+}
+#overlay.route .panel .row .end {
+  font:600 .8em var(--ui-font);letter-spacing:.06em;color:#cfc9d8;
+  padding:.18em .55em;border-radius:5px;background:#07080dbb;border:1px solid #ffffff1c;
+}
+#overlay.route .detail {font-size:12px;color:#9d98a8;margin-top:8px}
 :is(#driverPanel,#tourPanel)[open] {
   background:linear-gradient(125deg,#1c1921fa,#090a11fc);
   border-color:#ffe0b440;border-radius:12px;box-shadow:0 20px 70px #000b;
