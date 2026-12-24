@@ -16,7 +16,7 @@ export const actions=[
   ['next','Next song','KeyN',''],['previous','Previous built-in track','KeyI',''],['sound','Mute all sound','KeyM',''],
   ['camera','Camera','KeyC','b3'],['lookLeft','Look left','Comma','a2-'],
   ['lookRight','Look right','Period','a2+'],['back','Look back','KeyB','a3+'],
-  ['recover','Recover / repair','KeyP','b2'],['onFoot','Walk / enter car','KeyG',''],
+  ['recover','Recover / repair','KeyR','b2'],['onFoot','Walk / enter car','KeyG',''],
   ['hud','Show / hide HUD','KeyH',''],
   ['full','Fullscreen','KeyF',''],['pause','Pause','Escape','b9'],
   ['driver','Driver settings','F2','']
@@ -47,7 +47,7 @@ export function padValue(pad,code,rest){
   return Math.min(1,Math.max(0,(pad.axes[index]-zero)*sign/Math.max(.05,1-zero*sign)));
 }
 export function readConfig(){
-  const settings={...defaults,recoveryKeys:1,signalKeys:1,key:defaultMap('key'),pad:defaultMap('pad')};
+  const settings={...defaults,recoveryKeys:2,signalKeys:1,key:defaultMap('key'),pad:defaultMap('pad')};
   try{
     const saved=JSON.parse(localStorage.getItem(storage));
     if(!saved)return settings;
@@ -62,7 +62,9 @@ export function readConfig(){
     // Saves from before Q / E became the indicators: swap them over once,
     // unless the player had already chosen their own keys.
     const k=settings.key;
-    if(!saved.recoveryKeys && k.recover==='KeyR' && saved.key?.photo==='KeyP')bind(k,'recover','KeyP');
+    // Recover was on P for a while: bring it back to R once, unless the player
+    // has put something else there.
+    if(!(saved.recoveryKeys>=2)&&k.recover==='KeyP'&&!Object.values(k).includes('KeyR'))k.recover='KeyR';
     if(!saved.signalKeys&&k.lookLeft==='KeyQ'&&k.lookRight==='KeyE'&&k.leftSignal==='Comma'&&k.rightSignal==='Period'){
       bind(k,'leftSignal','KeyQ');bind(k,'rightSignal','KeyE');
     }
@@ -79,12 +81,23 @@ export function installDriver(app){
   arrowsHud.id='turnArrows';arrowsHud.hidden=true;arrowsHud.setAttribute('aria-hidden','true');
   arrowsHud.innerHTML='<svg viewBox="0 0 16 14"><path d="M1.2 7L8 1.5V4.8H14.5V9.2H8V12.5Z"/></svg><svg viewBox="0 0 16 14"><path d="M14.8 7L8 1.5V4.8H1.5V9.2H8V12.5Z"/></svg>';
   document.body.append(arrowsHud);
+  // The hazard button sits in the icon row at the top right.
+  const hazardButton=document.createElement('button');
+  hazardButton.type='button';hazardButton.className='hazardButton';
+  hazardButton.setAttribute('aria-label','Hazard lights');hazardButton.setAttribute('aria-pressed','false');
+  hazardButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2 21.6 20H2.4Z"/><path d="M12 9.6 16 16.7H8Z"/></svg>';
+  hazardButton.addEventListener('click',event=>{
+    event.stopPropagation();hazardButton.blur();app.audio.start();fire('hazard');
+  });
+  const quick=app.hud.root.querySelector('.quick');
+  quick?.insertBefore(hazardButton,quick.querySelector('#sound'));
   const toast=text=>app.hud.toast?.(text);
   function save(){
     try{localStorage.setItem(storage,JSON.stringify(cfg))}catch{toast('Settings available for this session only')}
     app.state.driverSettings=cfg;
     app.audio.radioOff=!cfg.radio;
     app.input.feedback.strength=cfg.rumble/100;
+    hazardButton.title='Hazard lights'+(cfg.key.hazard?' · '+label(cfg.key.hazard,'key').replace('Slash','/'):'');
     keys.clear();
     for(const [id] of actions)if(cfg.key[id])keys.set(cfg.key[id],id);
     for(const [code,id] of Object.entries(arrows))if(!keys.has(code))keys.set(code,id);
@@ -99,6 +112,7 @@ export function installDriver(app){
   function signal(value){
     indicator=indicator===value?0:value;turned=false;lastBlink=false;blinkStart=performance.now();app.state.blinkOn=false;
     app.state.signal=indicator===2?0:indicator;app.state.hazard=indicator===2;
+    hazardButton.setAttribute('aria-pressed',indicator===2);hazardButton.classList.remove('lit');
     app.invalidate();
   }
   function fire(id){
@@ -201,6 +215,7 @@ export function installDriver(app){
     if(blink!==lastBlink){
       if(indicator&&cfg.click)app.audio.cue('tap');
       lastBlink=blink;app.invalidate();
+      hazardButton.classList.toggle('lit',blink&&indicator===2);
       arrowsHud.children[0].classList.toggle('on',blink&&indicator!==1);
       arrowsHud.children[1].classList.toggle('on',blink&&indicator!==-1);
     }

@@ -130,6 +130,14 @@ def lamp_glow(images, p):
     return np.where(.3 * r + .59 * g + .11 * b > .4, 99, GLOSS_BLACK)
 
 
+def zonda_lamps(images, p):
+    """The plate that carries the round lamp units is metal, not a lamp."""
+    codes = lamp_glow(images, p)
+    h, w = codes.shape
+    codes[int(.85 * h):, int(.85 * w):] = METAL
+    return codes
+
+
 def db5_lamps(images, p):
     """Ribbed lenses on a chrome sheet: clear and white ones light up."""
     im = _picture(images, p)
@@ -509,26 +517,29 @@ CARS = {
     "pagani-zonda-revolucion": {
         "src": "2013_pagani_zonda_revolucion.glb",
         "front": "+z", "wheelbase": 2.785, "rim": 0.72, "budget": (330000, 34000),
-        "cut": [(r"_2013LightA_", lamp_glow, 5e-5),
+        "cut": [(r"_2013LightA_", zonda_lamps, 5e-5),
                 (r"_2013BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 2.5e-5),
                 (r"_2013TexturedA_", tones(dark=GLOSS_BLACK, grey=CREAM, light=CREAM), 4e-5),
                 (r"_2013Grille[1]A_", tones(mid=.07, high=.3, clear=98), 5e-5),
                 (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
         "retag": [(r"_2013(Coloured|InteriorA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
-                  (r"_2013Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.9), DROP)],
+                  (r"_2013LightA_", lambda P: P[:, 2] > 1.5, RED_LENS, (METAL,)),
+                  (r"ZondaG_Light", lambda P: P[:, 2] < 1.5, DROP),
+                  (r"_2013Window_Material1\|", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.9), DROP)],
+        "lite_rules": [(r"ZondaG_Light", None), (r"Zondared_glass", TAIL)],
         "rules": [
             (r"_Wheel1A_3D_3DWheel1", "wheel"),
-            (r"CalliperBadge|ZondaG_Light", None),
+            (r"CalliperBadge|Zondared_glass", None),   # the red cover would hide the round lamps
+            (r"ZondaG_Light", TAIL),
             (r"Calliper|Zondaphong4", CALIPER),
             (r"_2013Paint_", PAINT),
             (r"_2013Carbon1M_", INTERIOR),
             (r"_2013Window_", GLASS),
-            (r"Zondared_glass", TAIL),
             (r"_2013LightA_", "lamp"),
             (r"Zondared_Interior", RED_LENS),
             (r"_2013InteriorA_", "trim"),
             (r"_2013Coloured_", "auto"),
-            (r"Grille3A", AMBER),
+            (r"Grille3A", MATTE_BLACK),
             (r".", MATTE_BLACK),
         ],
     },
@@ -1467,7 +1478,8 @@ if __name__ == "__main__":
     for n in names:
         if CARS[n].get("cut"):  # cut pictures for the full car, whole panels for the light one
             info = convert(n, CARS[n], out, lite=False)
-            whole = dict(CARS[n], cut=[(c[0], c[1], 1.0) for c in CARS[n]["cut"]])
+            whole = dict(CARS[n], cut=[(c[0], c[1], 1.0) for c in CARS[n]["cut"]],
+                         rules=CARS[n].get("lite_rules", []) + CARS[n]["rules"])
             info["stats"].update(convert(n, whole, out, lite=True)["stats"])
         else:
             info = convert(n, CARS[n], out)

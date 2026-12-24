@@ -244,3 +244,9 @@
 @media(max-width:620px){#roadChoice .rcRow{grid-template-columns:1fr 56px 1fr;gap:8px}#roadChoice .rcRoad,#roadChoice .rcRoad:last-child{flex-direction:column;gap:4px;padding:10px 8px;text-align:center}#roadChoice .rcRoad b{font-size:16px}#roadChoice .rcRoad svg{width:28px;height:28px}#roadChoice .rcCount{width:56px;height:56px}#roadChoice strong{font-size:24px}}
 @keyframes rcIn{from{opacity:0;transform:translate(-50%,-10px)}}
 @media(prefers-reduced-motion:reduce){#roadChoice{animation:none}}
+
+/* Hazard lights button: amber while on, blinking with the lamps */
+#hud .quick .hazardButton[aria-pressed=true]{color:#ff9d2e}
+#hud .quick .hazardButton[aria-pressed=true] svg{opacity:.45}
+#hud .quick .hazardButton.lit svg{opacity:1}
+#hud .quick .hazardButton:focus-visible{outline:2px solid var(--gold);outline-offset:-4px;border-radius:50%}
