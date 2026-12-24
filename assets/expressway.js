@@ -4,27 +4,29 @@ export const mile=1609.344, length=52*mile;
 export const districts=["Harbour East","Glass Mile","Canal Ward","Central Heights","Port Azure","Skyline Bay"];
 export const district=d=>Math.max(0,Math.min(5,Math.floor(6*d/length)));
 export const merges=[3,9,15,22,28,33,39,46,50].map(x=>x*mile);
+// Two lanes each way with a hard shoulder, in metres from the centre line. At a
+// merge the outer lanes close and the shoulder stays.
+export const LANE=4.5,SHOULDER=2.2,FULL=2*LANE+SHOULDER,NARROW=LANE+SHOULDER;
 // The road narrows to the width of the tunnels at either end.
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 export function width(d){
-  if(d<0)return 5.9+2.7*ease((d-cityTube.mouth)/160);
-  if(d>length)return 8.6-4.1*ease((d-length-20)/(cityTube.exit-length-30));
+  if(d<0)return 5.9+(FULL-5.9)*ease((d-cityTube.mouth)/160);
+  if(d>length)return FULL-(FULL-4.5)*ease((d-length-20)/(cityTube.exit-length-30));
   for(const start of merges){
     const u=Math.min(d-start,start+1420-d);
     if(u>=0){
-      const t=Math.min(1,u/420);
-      return 8.6-3.9*t*t*(3-2*t);
+      return FULL-(FULL-NARROW)*ease(u/490);
     }
   }
-  return 8.6;
+  return FULL;
 }
 
 // Reserve the inside through lane for passing. Both outside lanes move
 // progressively inwards before each taper, and back out when it opens.
 function lane(t,station){
-  if(!t.outer)return 1.95;
-  const space=Math.max(0,Math.min(3.9,width(station)-4.7));
-  return t.flow*(1.95+space);
+  if(!t.outer)return LANE/2;
+  const space=Math.max(0,Math.min(LANE,width(station)-NARROW));
+  return t.flow*(LANE/2+space);
 }
 // Flash, then sound the horn at a player who holds up the lane, and warn with
 // hazard lights when stopping short.
@@ -91,8 +93,8 @@ export function highwayTraffic(car,spawn){
   // Reserve the destination before another driver can pick the same gap.
   for(const t of cars){
     if(t.flow<0 || t.wrecked || t.speed<12 || car.time<t.changeAfter ||
-       width(t.d)<8.59 || width(t.d+260)<8.59 || Math.abs(t.l-lane(t,t.d))>.4)continue;
-    const destination=t.laneIntent==null?(t.outer?1.95:5.85):lane({...t,outer:t.laneIntent},t.d);
+       width(t.d)<FULL-.01 || width(t.d+260)<FULL-.01 || Math.abs(t.l-lane(t,t.d))>.4)continue;
+    const destination=t.laneIntent==null?LANE*(t.outer?.5:1.5):lane({...t,outer:t.laneIntent},t.d);
     const clear=(gap,speed)=>gap>0?gap>16+Math.max(0,t.speed-speed)*3:
       -gap>17+Math.max(0,speed-t.speed)*3;
     if(Math.abs(car.l-destination)<3 && !clear(car.d-t.d,car.vel))continue;
@@ -134,7 +136,7 @@ export function highwayTraffic(car,spawn){
     for(const ahead of cars){
       const gap=ahead.d-t.d;
       if(ahead===t || gap<=0 || gap>105 || ahead.flow!==t.flow)continue;
-      const merging=width(t.d+140)<8.59 || width(t.d)<8.59;
+      const merging=width(t.d+140)<FULL-.01 || width(t.d)<FULL-.01;
       if(t.outer!==ahead.outer&&!merging&&Math.abs(t.l-ahead.l)>2.85)continue;
       t.targetSpeed=Math.min(t.targetSpeed,Math.max(0,ahead.speed+.53*(gap-9-t.speed*.66)));
     }
@@ -238,7 +240,7 @@ export function expressway(T,game,shown=true){
         }else
         if(tag<.5){
           if(passId>.5&&passId<1.5)discard;
-          float edge=st.x,ax=abs(x),lane=abs(mod(x,3.9)-1.95);
+          float edge=st.x,ax=abs(x),lane=abs(mod(x,${LANE})-${LANE/2});
           mat2 turn=mat2(.829,.559,-.559,.829);
           // Two turned samples hide the repeat of the aggregate texture.
           float blend=smoothstep(.42,.58,texture2D(fields,P.xz*.037).g);
@@ -247,7 +249,7 @@ export function expressway(T,game,shown=true){
           vec4 stone=texture2D(slate,P.xz*.138);
           float grit=mix(texture2D(chip,P.zx*turn*1.31).b,texture2D(chip,turn*turn*P.xz*.91).b,.5);
           grit=mix(grit,.5,smoothstep(7.,26.,dist)*.85);
-          float poolRadius=pow(abs(ax-edge+2.46)*.126,2.)+station*station*.009;
+          float poolRadius=pow(abs(ax-edge+3.4)*.11,2.)+station*station*.009;
           float lampPool=exp(-poolRadius)*lampOn;
           lit+=warm*lampPool*(.59+cityNight*.68);
           float scuff=texture2D(slate,vec2(x*.34,d*.019)).r;
@@ -255,7 +257,7 @@ export function expressway(T,game,shown=true){
           float grain=texture2D(chip,P.xz*.042).g;
           float tracks=smoothstep(.13,.45,abs(lane-.79+.12*(worn-.5)));
           float dash=1.-smoothstep(1.85,2.,abs(mod(d,12.)-6.));
-          float line=max(stripe(x,.09),stripe(ax-3.9,.09)*smoothstep(5.3,8.35,edge))*dash;
+          float line=max(stripe(x,.09),stripe(ax-${LANE},.09)*smoothstep(7.4,10.9,edge))*dash;
           float joint=stripe(mod(d,100.)-50.,.035);
           float paving=texture2D(chip,vec2(x*.026,d*.008)).b;
           // The same asphalt mix as the mountain roads, seen in the same light.
@@ -268,9 +270,9 @@ export function expressway(T,game,shown=true){
           float large=(top.r-.5)*.55+(shape.z-.5)*.45;
           float gritMask=smoothstep(.26,.76,rock.r*.62+coarse.g*.38);
           float resurface=smoothstep(.51,.57,shape.z*.7+top.r*.3);
-          float wheel=(1.-smoothstep(.09,.48,abs(abs(abs(mod(x,3.9)-1.95)+.18*(shape.x-.5))-.71)+.13*large));
+          float wheel=(1.-smoothstep(.09,.48,abs(abs(abs(mod(x,${LANE})-${LANE/2})+.18*(shape.x-.5))-.71)+.13*large));
           float fw=max(.002,fwidth(x));
-          float tarSeam=(1.-smoothstep(.009,.024+fw,abs(abs(mod(x,3.9)-1.95)-1.84-.057*large-.018*speck)))*near*(1.-smoothstep(.035,.33,fw));
+          float tarSeam=(1.-smoothstep(.009,.024+fw,abs(abs(mod(x,${LANE})-${LANE/2})-${LANE/2-.11}-.057*large-.018*speck)))*near*(1.-smoothstep(.035,.33,fw));
           tarSeam*=smoothstep(.37,.57,top.g);
           base=vec3(.237,.246,.263)+large*.104+speck*.185+(gritMask-.5)*.054*near;
           base*=1.-.085*resurface-.33*tarSeam-.155*wheel-.28*joint;
@@ -279,11 +281,14 @@ export function expressway(T,game,shown=true){
           float detail=(1.-smoothstep(9.,48.,dist))*(1.-.54*damp);
           base*=1.-.3*cityNight;
           float border=edge-ax;
-          float hatch=step(4.25,ax)*step(ax,edge-.66)*step(edge,8.45)*stripe(mod(d-ax*2.,5.)-2.5,.36);
+          // The edge line runs inside the shoulder, and meets the tunnel's own line at each end.
+          float rim=d<0.||d>float(${length})?edge-mix(.62,${SHOULDER},smoothstep(5.9,8.,edge)):edge-${SHOULDER};
+          float edgeLine=stripe(ax-rim,.11);
+          float hatch=step(4.85,ax)*step(ax,rim-.04)*step(edge,11.05)*stripe(mod(d-ax*2.,5.)-2.5,.36);
           base=mix(base,vec3(.8,.81,.764)*(.74+grit*.35),max(line,hatch*.76));
-          base=mix(base,x<0.?vec3(.98,.58,.073):vec3(.92),stripe(border-.62,.11));
+          base=mix(base,x<0.?vec3(.98,.58,.073):vec3(.92),edgeLine);
           float flecks=1.-smoothstep(.18,.42,fine*.6+grit*.4);
-          base*=1.-.23*detail*flecks*max(line,stripe(border-.62,.11));
+          base*=1.-.23*detail*flecks*max(line,edgeLine);
           if(abs(d-${length})<1.2)base=mix(vec3(.04),vec3(.94),mod(floor(x/.6)+floor(d/.6),2.));
           base*=smoothstep(-.68,1.27,border);
           // Drainage follows the road crown. Tyres clear the film first after rain.
@@ -294,9 +299,9 @@ export function expressway(T,game,shown=true){
           vec4 basin=texture2D(fields,metres*vec2(.044,.018));
           float depth=.83*runoff.g+.44*basin.y+.09*(fine-.5)+.14*shoulder+.064*rain;
           float pool=smoothstep(.59,.81,depth)*film;
-          float enamel=max(max(line,hatch*.76),stripe(border-.62,.11));
+          float enamel=max(max(line,hatch*.76),edgeLine);
           base*=1.-(.36*film+.23*pool)*(1.-.77*enamel);
-          float studs=stripe(abs(mod(x,3.9)-1.95)-1.91,.036)*stripe(mod(d,12.)-3.4,.076)*(1.-smoothstep(40.,98.,dist));
+          float studs=stripe(abs(mod(x,${LANE})-${LANE/2})-${LANE/2-.04},.036)*stripe(mod(d,12.)-3.4,.076)*(1.-smoothstep(40.,98.,dist));
           emission+=studs*vec3(.95,.92,.76)*(.3+.7*max(lampsOn,lampOn))*step(ax,edge-.65);
           vec2 v=P.xz-playerPos.xz;
           float contact=dot(v,playerDir.xz),side=dot(v,vec2(playerDir.z,-playerDir.x));
@@ -325,7 +330,7 @@ export function expressway(T,game,shown=true){
           vec3 reflectedRay=reflect(ray,asphaltN);
           float glint=pow(sat(dot(reflectedRay,sun)),18.+62.*damp)*smoothstep(.015,.24,sun.y);
           emission+=sh*keyLight*glint*(.047+.14*damp)*(.51+.85*polish+.32*grit);
-          vec3 lampRay=normalize(vec3(sign(x)*(edge-2.46)-x,8.46,station));
+          vec3 lampRay=normalize(vec3(sign(x)*(edge-3.4)-x,8.46,station));
           float streak=pow(sat(dot(reflectedRay,lampRay)),13.+24.*damp);
           emission+=warm*lampOn*streak*(.048+.23*damp)*(.32+polish)*exp(-abs(station)*.14);
           float fres=pow(1.-abs(ray.y),3.16);
@@ -359,7 +364,7 @@ export function expressway(T,game,shown=true){
             emission+=reflected*reflectivity;
           }
           emission+=warm*lampPool*.023;
-          emission+=warm*damp*lampOn*.046*exp(-abs(ax-edge+2.46)*.86)*(.46+scuff)*(.38+.62*lampPool);
+          emission+=warm*damp*lampOn*.046*exp(-abs(ax-edge+3.4)*.86)*(.46+scuff)*(.38+.62*lampPool);
           if(film>.005 && passId<.5 && dist<70.){
             float height=max(.35,cameraPosition.y-P.y);
             vec2 sight=relativePoint.xz/max(.01,length(relativePoint.xz));
@@ -381,7 +386,7 @@ export function expressway(T,game,shown=true){
               // Find the lamp on the reflected ray, which can be several poles ahead.
               float ratio=height/(height+8.46);
               vec2 atLight=cameraPosition.xz+relativePoint.xz/ratio;
-              vec2 offset=vec2(abs(atLight.x)-(edge-2.46),mod(atLight.y+30.,40.)-20.)*ratio;
+              vec2 offset=vec2(abs(atLight.x)-(edge-3.4),mod(atLight.y+30.,40.)-20.)*ratio;
               offset+=bump*.13+drops*.16;
               float spread=mix(.39,.19,pool)+.006*dist;
               vec2 spot=offset/vec2(spread,span*1.38);
@@ -467,9 +472,9 @@ export function expressway(T,game,shown=true){
           emission=base*(.21+.31*lampOn);
         }else if(tag<4.5){
           vec2 wall=vec2(d,P.y);
-          if(abs(x)<11. && P.y<4.)lit+=warm*lampOn*.69*exp(-poolDistance*.095);
+          if(abs(x)<14. && P.y<4.)lit+=warm*lampOn*.69*exp(-poolDistance*.095);
           base*=.54+.53*texture2D(chip,wall*.37+P.xy*.14).r+.29*texture2D(slate,wall*.076).r;
-          if(abs(x)<9.2 && P.y<.92){
+          if(abs(x)<12. && P.y<.92){
             base*=.64+.36*smoothstep(.05,.7,P.y);
             base*=1.-.42*stripe(mod(d,5.)-2.5,.019);
             base*=1.-.44*stripe(P.y-.27,.013);
@@ -544,7 +549,7 @@ export function expressway(T,game,shown=true){
       const nearest=Math.round((d-10)/40)*40+10;
       for(let i=-1;i<=2;i++){
         const station=nearest+40*i;
-        for(const side of [-1,1])u.streetCenters.value.set([side*(width(station)-2.46),6.7,-station],3*count++);
+        for(const side of [-1,1])u.streetCenters.value.set([side*(width(station)-3.4),6.7,-station],3*count++);
       }
     }
     u.streetCount.value=count;
@@ -625,8 +630,8 @@ export function expressway(T,game,shown=true){
           // Bent outreach arm, cast aluminium housing and a recessed diffuser.
           beam(pole,7.5,d,pole-.18*s,8.04,d,.072,galvanized);
           beam(pole-.18*s,8.04,d,pole-.63*s,8.42,d,.068,galvanized);
-          beam(pole-.63*s,8.42,d,pole-2.55*s,8.64,d,.058,galvanized);
-          const lamp=x-2.46*s;
+          beam(pole-.63*s,8.42,d,pole-3.5*s,8.64,d,.058,galvanized);
+          const lamp=x-3.4*s;
           box(lamp,8.53,d,1.04,.135,.44,steel);
           box(lamp,8.665,d,.66,.048,.32,dark);
           box(lamp,8.459,d,.925,.075,.369,bulb);
@@ -802,15 +807,15 @@ export function expressway(T,game,shown=true){
         for(const dx of [-10,10])beam(x,33,d,x+dx,25,d,.14,steel);
         for(let k=0;k<12;k++)box(s*17,-13,start+k*16,7,9,14,[.15+.37*random(),.13,.12+.27*random(),4]);
       }
-      if((zone===0||zone===2||zone===5)&&id%6===0&&!covered&&width(start+110)>8.5){
-        const x=s*11,d=start+110;
-        box(x,-2,d,3,2,198,concrete);
+      if((zone===0||zone===2||zone===5)&&id%6===0&&!covered&&width(start+110)>FULL-.1){
+        const x=s*13.9,d=start+110;
+        box(x,-2,d,2.8,2,198,concrete);
         box(x,-14,d,2.4,78,3.2,concrete);
         box(x,64,d,2.5,.3,3.3,red);
         beam(x,60,d,0,42,d,.86,concrete);
         box(x,11,d,2.65,.28,3.33,ice);
         for(let k=1;k<=10;k++)for(const dir of [-1,1])
-          beam(x,38+k*2,d,s*9.48,.1,d+dir*k*9,.078,concrete);
+          beam(x,38+k*2,d,s*12.55,.1,d+dir*k*9,.078,concrete);
       }
     }
     const g=new Geometry();
@@ -907,7 +912,7 @@ export function highwayPilot(car){
     const gap=t.d-car.d;
     const approach=Math.min(12,gap/Math.max(4,v-t.speed));
     const future=t.d+t.speed*approach;
-    const merging=t.flow<0 && (width(future)<7.97 || width(future+150)<7.97 || width(t.d)<7.97);
+    const merging=t.flow<0 && (width(future)<FULL-.63 || width(future+150)<FULL-.63 || width(t.d)<FULL-.63);
     if(Math.abs(t.l-car.l)>2.95 && !merging)continue;
     const pace=Math.max(0,t.speed);
     const space=Math.max(0,gap-16-.28*v);
@@ -915,7 +920,7 @@ export function highwayPilot(car){
   }
   car.cruiseTarget=target;
   // Keep left to pass, then to the right for the two-way road beyond the end.
-  car.cruiseLane=car.run?.highway&&car.d>length-250?1.95:-1.95;
+  car.cruiseLane=car.run?.highway&&car.d>length-250?LANE/2:-LANE/2;
   const turn=Math.max(-.48,Math.min(.48,((car.cruiseLane-car.l)*.28-car.lat*.14)/(1+v*v/4500)));
   const off=target-v;
   return {turn,hand:0,throttle:Math.max(0,Math.min(1,.45+.55*off)),brake:Math.max(0,Math.min(1,-off*.32))};
