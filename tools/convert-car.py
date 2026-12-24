@@ -155,6 +155,50 @@ def db5_lamps(images, p):
     return codes
 
 
+def biarritz_lamps(images, p):
+    """Sealed beams, bumper lamps and rocket tail lamps on one dark sheet."""
+    im = _picture(images, p)
+    r, g, b = _rgb(im.convert("RGB").filter(ImageFilter.GaussianBlur(4)))
+    h, w = r.shape
+    y, x = np.mgrid[0:h, 0:w]; x, y = x / w, y / h
+    codes = np.where((.3 * r + .59 * g + .11 * b > .17) | ((y > .36) & (x < .895)), 99, GLOSS_BLACK)
+    codes[(r > .12) & (g < r * .55)] = TAIL
+    codes[(x > .895) & (y > .645)] = AMBER
+    codes[(np.abs(x - .75) < .135) & (np.abs(y - .22) < .105)] = CREAM  # reversing lamp
+    return codes
+
+
+def whitewall(images, p):
+    """A white band painted round a plain tyre whose picture runs across the tread."""
+    h, w = _rgb(_picture(images, p)).shape[1:]
+    v = np.broadcast_to((np.arange(h)[:, None] + .5) / h, (h, w))
+    return np.where((v > .305) & (v < .39), CREAM, 99)
+
+
+def exorcist_lamps(images, p):
+    """The white light bars glow; the ribbed panels behind them are only lens (97)."""
+    r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(4)))
+    lum = .3 * r + .59 * g + .11 * b
+    return np.where(lum > .765, 99, np.where(lum > .36, 97, GLOSS_BLACK))
+
+
+def sp3_lamps(images, p):
+    """Ribbed strips read as whole strips."""
+    r, g, b = _rgb(_picture(images, p).convert("RGB").filter(ImageFilter.GaussianBlur(7)))
+    return np.where(.3 * r + .59 * g + .11 * b > .27, 99, GLOSS_BLACK)
+
+
+def gtr_lamps(images, p):
+    """Lamp buckets: silver reflectors light up, red rims glow, amber bowls stay amber."""
+    im = _picture(images, p)
+    r, g, b = _rgb(im.convert("RGB").filter(ImageFilter.GaussianBlur(3)))
+    lum = .3 * r + .59 * g + .11 * b
+    codes = np.where(lum > .42, 99, GLOSS_BLACK)
+    codes[(r > .4) & (g < r * .4)] = TAIL
+    codes[(r > .45) & (g > r * .4) & (b < r * .5)] = AMBER
+    return codes
+
+
 def bronze_sheet(tyre):
     """wheel_sheet for magnesium wheels in a warm bronze."""
     sheet = wheel_sheet(tyre, RED_LENS, True)
@@ -577,6 +621,8 @@ CARS = {
                 (r"DB5MI_Logo1", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, clear=98), 1.5e-5)],
         "wheel_parts": r"_(Wheel_[FB]L|Disc_Scale_[FB]R)\d*_",
         "hide": r"Engine",
+        # The small domes under the headlights are the side lamps and indicators.
+        "retag": [(r"DB5MI_Light1", lambda P: (P[:, 2] < -2.1) & (np.hypot(abs(P[:, 0]) - .66, P[:, 1] - .53) < .044), HEADLAMP, (CHROME,))],
         "rules": [
             (r"Classic_Tyre", TYRE),
             (r"ChangeA_Rim", CHROME),
@@ -678,12 +724,15 @@ CARS = {
         "src": "2018_hennessey_the_exorcist_camaro_zl1.glb", "rim_tag": GLOSS_BLACK,
         "front": "+z", "wheelbase": 2.812, "rim": 0.74, "budget": (330000, 34000), "hide": r"Engine",
         "cut": [(r"_2017Paint_", tones(dark=99, grey=99, light=99, cream=99, clear=99), 1.5e-5),
-                (r"_2017LightA_", lamp_glow, 5e-5),
+                (r"_2017LightA_", exorcist_lamps, 4e-5),
                 (r"_2017BadgeB_", tones(dark=CHROME, grey=CHROME, light=CHROME, blue=BLUE, clear=98, blur=1), 6e-6),
-                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 1e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.6, blur=1), 3e-6, None, 1.2e-4),
                 (r"_2017Grille[1-46]A", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, mid=.11, high=.3), 4e-5),
                 (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.37, RED_LENS, True), 5e-5)],
-        "retag": [(r"_2017(Coloured|InteriorA|EngineB)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+        "retag": [(r"^phong1", lambda P: (np.abs(P[:, 0]) > .25) & (P[:, 1] > .8), DROP),  # a solid red lid over the light bars
+                  (r"_2017LightA_", lambda P: P[:, 2] < 0, HEADLAMP, (97,)),
+                  (r"_2017LightA_", lambda P: P[:, 2] >= 0, RED_LENS, (97,)),
+                  (r"_2017(Coloured|InteriorA|EngineB)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
                   (r"_2017Window_", lambda P: (P[:, 2] < -1.45) | (P[:, 2] > 1.95), DROP)],
         "rules": [
             (r"_Wheel1A_3D_3DWheel1", "wheel"),
@@ -813,6 +862,115 @@ CARS = {
             (r"m4car_interior", "trim"),
             (r"m4car_spoiler", GLOSS_BLACK),
             (r"^phong23", None),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "cadillac-eldorado-68": {
+        "src": "cadillac_eldorado_1968_mk4_fleetwood.glb",
+        "front": "+z", "wheelbase": 3.048, "rim": 0.76, "budget": (330000, 38000),
+        "wheel_parts": r"_67/|^Elastic_Rubber|^Tire_text|^Metal-Felge|^Logo1",
+        "rules": [
+            (r"^(Procedural_Tyre|Car_rubber|Tire_text)", TYRE),
+            (r"^Elastic_Rubber", CREAM),
+            (r"^Jante", RIM),
+            (r"^(Metal-Felge|Logo1)", None),
+            (r"^Material\.(006)", GLASS),
+            (r"^Material\.016", CHROME),
+            (r"^Material\.(002|014)", None),
+            (r"^material\|", PAINT),
+            (r"^Carlight_shingle", HEADLAMP),
+            (r"^Carlight_triangle", TAIL),
+            (r"^Material\.007", AMBER),
+            (r"^Material\.008", CREAM),
+            (r"^Material\.009", AMBER),
+            (r"^Material\.010", RED_LENS),
+            (r"^Material\.011", BLUE),
+            (r"^Material\.001", METAL),
+            (r"^(material_1\||material_16|material_17|Material\.013|Licence_plate_metal)", CHROME),
+            (r"^License_plate", CREAM),
+            (r"^Scene_-_Root", TRIM_BLACK),
+            (r"^Grille1A", RED_LENS),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "ferrari-daytona-sp3": {
+        "src": "2022_ferrari_daytona_sp3.glb",
+        "front": "+z", "wheelbase": 2.651, "rim": 0.76, "budget": (330000, 38000),
+        "cut": [(r"_2022LightA_", sp3_lamps, 5e-5),
+                (r"_2022BadgeA_", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, blur=1), 1.5e-5),
+                (r"_2022EngineA_", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=METAL, cream=METAL), 4e-5),
+                (r"ManufacturerPlate", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=CREAM, high=.75, blur=1), 6e-6, None, 1.2e-4),
+                (r"_2022Grille", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=TRIM_GREY, mid=.1, high=.4), 4.5e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.385, RED_LENS, True), 5e-5)],
+        "retag": [(r"_2022(Coloured|InteriorA)_", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"_2022Window_", lambda P: (P[:, 2] < -1.3) | (P[:, 2] > 1.9), DROP)],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", "wheel"),
+            (r"LightEmissive", None),
+            (r"Calliper", CALIPER),
+            (r"_2022Paint_", PAINT),
+            (r"_2022Carbon1", INTERIOR),
+            (r"_2022Window_", GLASS),
+            (r"_2022LightA_", "lamp"),
+            (r"_2022InteriorA_", "trim"),
+            (r"_2022Coloured_", "auto"),
+            (r"SeatBelt", TRIM_GREY),
+            (r"ManufacturerPlate", CREAM),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "cadillac-biarritz-59": {
+        "src": "cadillac_el_dorado_biarritz__www.vecarz.com.glb",
+        "front": "+z", "off_centre": True, "wheelbase": 3.302, "rim": 0.62, "budget": (330000, 30000),
+        "cut": [(r"roofa0031", biarritz_lamps, .12),
+                (r"^Tire1", whitewall, .05),
+                (r"^Cap1", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CHROME, mid=.12), .06),
+                (r"basea0071", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CHROME, mid=.2), .12)],
+        "rules": [
+            (r"basea0041|frontwindowa0061", None),   # a second skin over the chrome, and the clock's glass
+            (r"^Cap1", RIM),
+            (r"^Tire1", TYRE),
+            (r"basea0031", PAINT),
+            (r"^Meshescaddy1", TRIM_BLACK),
+            (r"roofa0011", GLASS),
+            (r"roofa0031", "lamp"),
+            (r"roofa0071|frontwindowa0051", CHROME),
+            (r"basea0071", CHROME),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "nissan-gtr-pandem": {
+        "src": "2016_pandem_-_nissan_gtr_r35_v2_with_duck_tail.glb",
+        "front": "+z", "wheelbase": 2.78, "rim": 0.8, "budget": (330000, 38000),
+        "wheel_parts": r"^Rim_C|^rim_Badges",
+        "cut": [(r"^(baseM_LBucket|pandemM_LightBucket)", gtr_lamps, 5e-5),
+                (r"^(baseM_Badge|rim_Badges)", tones(dark=GLOSS_BLACK, grey=METAL, light=CHROME, cream=CHROME, clear=98, blur=1), 1.5e-5),
+                (r"^NNissan\w*CalliperBadge", tones(dark=CREAM, grey=CREAM, light=CREAM, clear=98, blur=1), 1.5e-5),
+                (r"^pandemM_Grille", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=GLOSS_BLACK, clear=98), 4e-5),
+                (r"^baseM_(Engine|Chassis)", tones(dark=MATTE_BLACK, grey=TRIM_GREY, light=METAL, cream=METAL, mid=.25), 5e-5),
+                (r"^NNissan\w*_Wheel1A_3D_3DWheel1", wheel_sheet(.375, RED_LENS, True), 5e-5)],
+        "retag": [(r"^baseM_LGlass_OuterClear", lambda P: P[:, 2] < 1.5, DROP),
+                  (r"^baseM_LGlass_OuterClear", lambda P: P[:, 2] >= 1.5, CREAM),
+                  (r"^baseM_LGlass_OuterRed", lambda P: (np.abs(P[:, 0]) < .8) & (P[:, 1] > .6), DROP)],
+        "rules": [
+            (r"^NNissan\w*_Wheel1A_3D_3DWheel1", TYRE),
+            (r"^Rim_C1", CHROME),
+            (r"^(Rim_C2|rim_Badges)", GLOSS_BLACK),
+            (r"^NNissan\w*CalliperBadge", CREAM),
+            (r"^NNissan\w*Callipers", AMBER),
+            (r"^pandemM_CarPaint_Trim_CarbonA", INTERIOR),
+            (r"^baseM_CarPaint_Trim_Plastic", GLOSS_BLACK),
+            (r"^baseM_CarPaint_Max1", PAINT),
+            (r"^baseM_LGlass_InnerClear", None),
+            (r"^baseM_LGlass_InnerRed", TAIL),
+            (r"^baseM_LGlass_OuterRed", TAIL),
+            (r"^baseM_LGlass_OuterClear", GLASS),
+            (r"^baseM_Glass_WindowFront", GLASS),
+            (r"^baseM_(GlassOpaque_Mirror|Opaque_ChromeSmooth)", CHROME),
+            (r"^baseM_Opaque_Nickel", METAL),
+            (r"^(baseM_LBucket|pandemM_LightBucket)", "lamp"),
+            (r"^baseM_Interior", "trim"),
+            (r"^\w*(SmoothBlack|WindowSurround|AluminumSmooth)", GLOSS_BLACK),
             (r".", MATTE_BLACK),
         ],
     },

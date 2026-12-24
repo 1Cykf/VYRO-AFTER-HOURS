@@ -270,6 +270,73 @@ def db5(add, aspect=2.4):
         add.live(q, np.broadcast_to(n, q.shape), np.stack([np.broadcast_to([u, 1 - 196 / 384], (48, 2)), uv[:-1], uv[1:]], 1), DIALS)
 
 
+def disc(at, rx, ry, tilt=0., n=48):
+    """Oval face towards +z, with picture coordinates (v down)."""
+    a = np.linspace(0, 2 * np.pi, n + 1); e = np.stack([np.cos(a), np.sin(a)], 1); m = np.array([0, np.sin(tilt), np.cos(tilt)])
+    p = np.array(at) + np.stack([e[:, 0] * rx, e[:, 1] * ry * np.cos(tilt), -e[:, 1] * ry * np.sin(tilt)], 1); w = .5 + e * [.5, -.5]
+    q = np.stack([np.broadcast_to(np.array(at, float), (n, 3)), p[:-1], p[1:]], 1)
+    return q, np.broadcast_to(m, q.shape), np.stack([np.full((n, 2), .5), w[:-1], w[1:]], 1)
+
+
+def eldorado(add, aspect=2.4):
+    """What the 1968 Eldorado's source leaves out: instruments, floor, pedals,
+    inside mirror, roof lining and door furniture."""
+    chrome, wine, carpet, black = (.74, .75, .76), (.40, .085, .07), (.21, .045, .042), (.03, .031, .033)
+    W = 384 * aspect; r = min(158, W * .2); at = max(r + 34, W / 2 - 390)
+    for cx, u in ((-.5595, at), (-.3385, W - at)):  # live speedometer and rev counter
+        q, n, uv = disc((cx, .8645, -.5488), .0605, .0425, .12)
+        uv = np.stack([u + (uv[..., 0] - .5) * 2 * r * 1.03 * .0605 / .0425, 196 + (uv[..., 1] - .5) * 2 * r * 1.03], -1) / [W, 384]
+        add.live(q, n, np.clip(np.stack([uv[..., 0], 1 - uv[..., 1]], -1), .002, .998), DIALS)
+    def small(name, lo, hi, a0):
+        def draw(d, w, h):
+            f = ImageFont.truetype(next(x for x in FONT if __import__("os").path.exists(x)), 34)
+            for k in range(9):
+                a = np.radians(210 + k * 15); c, s_ = np.cos(a), np.sin(a); r0 = .36 if k % 4 else .31
+                d.line([(w * (.5 + r0 * c), h * (.72 + r0 * 1.3 * s_)), (w * (.5 + .41 * c), h * (.72 + .41 * 1.3 * s_))], fill=(236, 232, 220), width=7 if k % 4 == 0 else 3)
+            a = np.radians(a0); d.line([(w * .5, h * .72), (w * (.5 + .36 * np.cos(a)), h * (.72 + .36 * 1.3 * np.sin(a)))], fill=(226, 84, 34), width=8)
+            d.ellipse([w * .46, h * .66, w * .54, h * .78], fill=(180, 182, 184))
+            for t, x, y in ((lo, .13, .72), (hi, .87, .72), (name, .5, .9)): d.text((w * x, h * y), t, fill=(236, 232, 220), font=f, anchor="mm")
+        return sign("", 360, 252, bg=(12, 12, 13), draw=draw)
+    for x, t in ((-.6635, ("FUEL", "E", "F", 308)), (-.449, ("TEMP", "C", "H", 262)), (-.235, ("AMP", "D", "C", 274))):
+        add.photo(disc((x, .9235, -.5948), .0345, .0242), small(*t), GLOSS)
+        a = np.linspace(0, 2 * np.pi, 49); add(tube(np.stack([x + .0352 * np.cos(a), .9235 + .0249 * np.sin(a), np.full(49, -.5945)], 1), .0022, 8), chrome, METAL)
+    for x in (-.5595, -.3385):
+        a = np.linspace(0, 2 * np.pi, 65); add(tube(np.stack([x + .0625 * np.cos(a), .8645 + .0445 * np.sin(a), -.5455 - .0445 * np.sin(a) * .12], 1), .0028, 8), chrome, METAL)
+    # Floor: carpet with a tunnel and ribbed mats
+    add(turn(box(1.72, .03, 2.3, .004), (0, .305, .38)), carpet, FABRIC)
+    t = np.linspace(0, np.pi, 13); add(extrude_z(np.stack([.19 * np.cos(t), .32 + .085 * np.sin(t) ** .8], 1), -.74, .62), carpet, FABRIC)
+    for x in (-.45, .45):
+        add(turn(box(.44, .012, .5, .005), (x, .325, -.42)), (.10, .028, .027), PLASTIC)
+        for k in range(9): add(turn(box(.38, .006, .012, .003, 3), (x, .333, -.6 + k * .045)), (.15, .04, .038), PLASTIC)
+    # Pedals
+    for x, w, h, y, z in ((-.47, .15, .07, .46, -.63), (-.25, .06, .2, .43, -.66)):
+        add(turn(box(w + .01, h + .01, .012, .005), (x, y, z), -.6), chrome, METAL)
+        add(turn(box(w, h, .016, .005), (x, y + .002, z + .003), -.6), black, PLASTIC)
+        for k in range(-2, 3): add(turn(box(w * .86, .005, .004, .002, 3), (x, y + .006 + k * h * .15, z + .012 - k * h * .1), -.6), (.08, .08, .085), PLASTIC)
+    add(tube([(-.47, .47, -.645), (-.47, .62, -.72)], .011), black, PLASTIC)
+    # Inside mirror in a chrome shell, hung from the header rail
+    o = np.array([0, 1.225, -.27]); add(turn(box(.25, .066, .026, .012), o, .07, -.3), chrome, METAL)
+    q, n, uv = plate(.232, .05, (0, 0, .0138)); q, n = turn((q, n), o, .07, -.3); add.live(q, n, np.stack([uv[..., 0], 1 - uv[..., 1]], -1), MIRROR)
+    add(tube([o + [0, .01, -.008], o + [0, .045, -.012], o + [0, .09, .0]], .007), chrome, METAL)
+    # Sun visors
+    for x in (-.40, .40): add(turn(box(.44, .13, .014, .006), (x, 1.338, -.13), -1.5), (.80, .76, .68), FABRIC)
+    # Door furniture: bright strip, armrest, winder and handle
+    for s in (-1, 1):
+        for y, h in ((.80, .012), (.585, .02)): add(turn(box(.012, h, 1.08, .004, 3), (s * .684, y, .02)), chrome, METAL)
+        add(turn(box(.075, .055, .5, .022), (s * .655, .69, .1)), wine, LEATHER)
+        add(turn(box(.079, .012, .46, .005), (s * .655, .665, .1)), chrome, METAL)
+        add(tube([(s * .69, .74, -.33), (s * .652, .74, -.33), (s * .645, .735, -.23)], .008), chrome, METAL)
+        add(turn(lathe([(0, 0), (.018, 0), (.018, .02), (.013, .026), (0, .026)], 24), (s * .645, .735, -.23), 0, -s * np.pi / 2), black, GLOSS)
+        add(tube([(s * .688, .755, -.06), (s * .66, .755, -.06), (s * .66, .755, .07), (s * .688, .755, .07)], .007), chrome, METAL)
+
+
+def extrude_z(outline, z0, z1):
+    """Smooth (x, y) outline carried along z."""
+    q = np.array(outline, float); t = np.gradient(q, axis=0); n = np.stack([t[:, 1], -t[:, 0]], 1); n /= np.linalg.norm(n, axis=1, keepdims=True)
+    p = np.stack([np.concatenate([q, np.full((len(q), 1), z)], 1) for z in np.linspace(z0, z1, 6)])
+    return surface(p, np.broadcast_to(np.concatenate([n, np.zeros((len(q), 1))], 1), p.shape))
+
+
 def jesko(add):
     """What the source leaves blank: the rear-view mirror, vent vanes, the dash
     clock, the wheel's badge, touch pads and stitching, seams and the console."""

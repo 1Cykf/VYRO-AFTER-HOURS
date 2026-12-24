@@ -52,7 +52,7 @@ test('the indicators of the race cars sit on their real lamps, front and rear',a
     }
     return area;
   };
-  for(const [id,name] of [[43,'bugatti-bolide'],[44,'pagani-zonda-revolucion'],[37,'ferrari-599xx']]){
+  for(const [id,name] of [[43,'bugatti-bolide'],[44,'pagani-zonda-revolucion'],[37,'ferrari-599xx'],[46,'aston-db5'],[55,'cadillac-eldorado-68'],[56,'ferrari-daytona-sp3'],[57,'cadillac-biarritz-59'],[58,'nissan-gtr-pandem']]){
     const {signalFront,signalRear}=signalUniforms(id,Vec);
     assert.ok(lit(name,signalFront.value)>15,name+' front');
     assert.ok(lit(name,signalRear.value)>80,name+' rear');

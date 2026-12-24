@@ -462,8 +462,8 @@ test("the pass eases its bends but keeps bridges, tunnels and villages in place"
   `);
 });
 
-test("all fifty-two vehicle meshes keep their wheels on the road at both detail levels",()=>{
-  for(const name of ["hennessey-venom-f5","hennessey-exorcist","mustang-gt","mustang-gtd","bmw-m4-gt3","bmw-m4-competition","bugatti-bolide","pagani-zonda-revolucion","ford-gt-heritage","aston-db5","aston-valkyrie-spider","aston-valhalla","amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
+test("all fifty-six vehicle meshes keep their wheels on the road at both detail levels",()=>{
+  for(const name of ["cadillac-eldorado-68","ferrari-daytona-sp3","cadillac-biarritz-59","nissan-gtr-pandem","hennessey-venom-f5","hennessey-exorcist","mustang-gt","mustang-gtd","bmw-m4-gt3","bmw-m4-competition","bugatti-bolide","pagani-zonda-revolucion","ford-gt-heritage","aston-db5","aston-valkyrie-spider","aston-valhalla","amg-g63","amg-gt3","apollo-evo","aston-valiant","aston-valour","aventador-svj","bentley-batur","bentley-continental-gt","bmw-m3-gtr","challenger-hellcat","charger-f9","chevelle-recoil","corvette-c8","defender-130","ferrari-599xx","ferrari-f40-lm","koenigsegg-jesko","lamborghini-veneno","viper-acr","delorean-bttf","ford-bronco","g700","koenigsegg-one1","ktm-xbow-gtx","land-cruiser-300","mazda-rx7-tcp","mb-770k","pagani-huayra-r-evo","peugeot-9x8","pontiac-gto","porsche911","ram-trx","raptor-r","rolls-royce-ghost","shelby-cobra","skyline-r33-lm","sl300-roadster","supra-bomex","trans-am","wrangler"]){
     for(const suffix of ["","-lite"]){
       const file=readFileSync("models/"+name+suffix+".car");
       const scale=file.readUInt32LE()===827479124?10000:12000;
@@ -867,7 +867,8 @@ test("every per-car table covers the whole garage",()=>{
     assert.equal(ei[43].name,"Bugatti Bolide Concept");
     assert.equal(ei[48].name,"Aston Martin Valhalla");
     assert.equal(ei[54].name,"BMW M4 Competition");
-    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12],[43,16],[44,12],[45,6],[46,6],[47,12],[48,8],[49,8],[50,8],[51,8],[52,8],[53,6],[54,6]]){
+    assert.equal(ei[58].name,"Pandem Nissan GT-R R35");
+    for(const [id,cylinders] of [[38,8],[39,10],[40,8],[41,8],[42,12],[43,16],[44,12],[45,6],[46,6],[47,12],[48,8],[49,8],[50,8],[51,8],[52,8],[53,6],[54,6],[55,8],[56,12],[57,8],[58,6]]){
       const sound=rP(48000)[id];
       for(const list of [sound.spacing,sound.gain,sound.mountArm])assert.equal(list.length,cylinders,ei[id].name);
       if(sound.bank)assert.equal(sound.bank.length,cylinders,ei[id].name);
