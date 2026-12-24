@@ -168,7 +168,7 @@ test("Bay Expressway drives all six districts without a gap, collision or unwant
         peakTraffic=Math.max(peakTraffic,car.traffic.length);
         assert.ok(car.traffic.length<=52);
         assert.ok(car.traffic.every(t=>t.sign===1));
-        assert.ok(Math.abs(car.l)<cityWidth(car.d)-1);
+        assert.ok(Math.abs(car.l)<far().width(car.d)-1);
         if(car.d>1000)assert.ok(Math.abs(car.lat)<.3);
         count++;
       }
@@ -184,9 +184,41 @@ test("Bay Expressway drives all six districts without a gap, collision or unwant
   `);
 });
 
-test("the torii road and the highway exit are the only forks, and events keep them shut",()=>{
+test("Aurora Pass bends gently, climbs gently and is walled by its canyon",async()=>{
+  const aurora=await import("../assets/aurora.js");
+  let last=aurora.heading(0);
+  for(let d=2;d<aurora.length;d+=2){
+    const turn=aurora.heading(d);
+    assert.ok(Math.abs(turn-last)/2<1/235,"bend at "+d);
+    last=turn;
+    assert.ok(Math.abs(aurora.height(d+1)-aurora.height(d-1))/2<.085,"slope at "+d);
+    assert.ok(aurora.width(d)>4.5);
+  }
+  assert.equal(aurora.length,18000);
+});
+
+test("a car drives Aurora Pass from its exit in the valley, round to the valley start",()=>{
+  runGame(`
+    setExpressway("aurora");
+    const car=new PR();
+    car.run={gates:true,highway:true};car.select(5);car.reset();
+    car.wetness=0;car.toggleCruise();
+    let traffic=0,step=0;
+    for(;step<50000 && car.d<farTube("aurora").exit-60;step++){
+      car.tick(CR,1/60);
+      if(step%60===0)traffic=Math.max(traffic,car.traffic.length);
+    }
+    assert.ok(step<50000 && !car.wrecked,"stopped at "+car.d);
+    assert.equal(car.bodyWear,0);
+    assert.ok(traffic>=4,"traffic "+traffic);
+    setExpressway(false);
+    assert.equal(Nt,24000);
+  `);
+});
+
+test("the torii road and the two exits are the only forks, and events keep them shut",()=>{
   const open={run:{gates:true,highway:true}},shut={run:{}};
-  assert.equal(gates.length,2);
+  assert.equal(gates.length,3);
   for(let d=0;d<24000;d+=20)if(!gates.some(([a,b])=>d>=a&&d<=b))assert.equal(offset(d),0);
   for(const cut of gates){
   const [a,b]=cut;
@@ -212,8 +244,10 @@ test("the torii road and the highway exit are the only forks, and events keep th
   assert.ok(hit&&hit.nx>.99);
   }
   // The two cars of a private drive share one road, so the exit stays shut.
-  const exit=gates[1],pair={d:exit[0]+100,l:offset(exit[0]+100,exit),run:{gates:true,highway:false}};
-  assert.ok(!forksOpen(pair)&&forkLane(pair)===0&&forkHint(pair)===null);
+  for(const exit of gates.slice(1)){
+    const pair={d:exit[0]+100,l:offset(exit[0]+100,exit),run:{gates:true,highway:false}};
+    assert.ok(!forksOpen(pair)&&forkLane(pair)===0&&forkHint(pair)===null);
+  }
 });
 
 test("the torii road is built from adjacent rows and shown only while it is open",()=>{
@@ -234,7 +268,7 @@ test("the torii road is built from adjacent rows and shown only while it is open
   const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
     chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
   update({d:840,run:{gates:true}});
-  assert.ok(groups.length===2&&groups[0].visible&&!groups[1].visible&&game.u.openCuts.value===1);
+  assert.ok(groups.length===3&&groups[0].visible&&!groups[1].visible&&!groups[2].visible&&game.u.openCuts.value===1);
   update({d:840,run:{}});
   assert.ok(!groups[0].visible&&game.u.openCuts.value===0);
 });
@@ -306,7 +340,7 @@ test("the highway tunnels have no signal either, from the turn to the far side",
   for(let d=cut[0]-50;d<cut[1]+50;d+=5)assert.ok(!noSignal({run,d,l:1.9,yaw:0}),"main road at "+d);
   for(let d=cut[0]+75;d<cut[1];d+=5)assert.ok(at(d)&&!at(d,.46,{gates:true}),"exit at "+d);
   assert.ok(at(cut.portal+5,Math.PI+.46)&&!at(cut.portal-5,Math.PI+.46));
-  valley.city=true;
+  valley.city="bay";
   for(const [d,lost] of [[-320,1],[-201,1],[-199,0],[0,0],[40000,0],[83999,0],[84001,1],[84119,1]])
     assert.equal(noSignal({run:city,d,l:0,yaw:0}),!!lost,"highway at "+d);
   assert.ok(!noSignal({run:{expressway:true,highway:false},d:-250,l:0}));
@@ -902,9 +936,9 @@ test("private Bay Expressway peers keep full distance, outer lanes and top speed
       assert.equal(car.nearby.length,1);
     }
     assert.equal(lapsApart(0,75000),0);
-    const car=cars[0];car.d=75000;car.l=cityWidth(car.d)+.5;
+    const car=cars[0];car.d=75000;car.l=far().width(car.d)+.5;
     assert.ok(v3(car.pair.frame(car,prefs,2e6,false)),"rounded guardrail contact");
-    car.l=cityWidth(car.d)+1.3;
+    car.l=far().width(car.d)+1.3;
     assert.equal(v3(car.pair.frame(car,prefs,2e6,false)),null);
   `);
 });
@@ -1060,7 +1094,7 @@ test("the route map can be opened inside every tunnel",()=>{
   runGame(`
     const ctx=new Proxy({},{get:(_,k)=>k==="createLinearGradient"?()=>({addColorStop(){}}):()=>{},set:()=>true});
     document.getElementById=()=>({getContext:()=>ctx});
-    for(const [city,stations] of [[false,[lapStart+1,0,Nt,Nt+lapEnd]],[true,[cityTube.arrive,0,cityLength,cityTube.leave]]]){
+    for(const [city,stations] of [[false,[lapStart+1,0,Nt,Nt+lapEnd]],...["bay","aurora"].map(kind=>{const tube=farTube(kind);return [kind,[tube.arrive,0,kind==="bay"?cityLength:18000,tube.leave]]})]){
       setExpressway(city);
       for(const d of stations)EP({d},true,d);
     }
