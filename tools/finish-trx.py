@@ -21,7 +21,7 @@ LIT = 231   # marks what this script added
 def tail_lights(V, fine):
     """The lamp seen from inside: rays outwards at every height and angle find
     its outer face. The lights are cut from a smooth sheet a little behind it."""
-    ny, na = (57, 97) if fine else (13, 13)
+    ny, na = (41, 61) if fine else (13, 13)
     ys, an = np.linspace(V[..., 1].min(), V[..., 1].max(), ny), np.linspace(-.12, 1.5, na); o = np.array([.80, 0, 2.60])
     a, e1, e2 = V[:, 0], V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]; far = np.full((ny, na), np.nan)
     for j, w in enumerate(an):
@@ -30,8 +30,9 @@ def tail_lights(V, fine):
             r = o + [0, y, 0] - a; u = (r * h).sum(1) / det; k = np.cross(r, e1); v = k @ d / det; t = (e2 * k).sum(1) / det
             ok = (u >= 0) & (v >= 0) & (u + v <= 1) & (t > .02)
             if ok.any(): far[i, j] = t[ok].max()
-    lit = ndimage.binary_opening(~np.isnan(far), iterations=2 if fine else 0) if fine else ~np.isnan(far)
-    near = ndimage.distance_transform_edt(~lit, return_distances=False, return_indices=True); far = ndimage.median_filter(far[tuple(near)], 5 if fine else 1)
+    lit = seen = ~np.isnan(far)
+    if fine: lit = ndimage.binary_opening(lit); lit = np.maximum.accumulate(lit, 1) & np.maximum.accumulate(lit[:, ::-1], 1)[:, ::-1]   # no gaps in a row
+    near = ndimage.distance_transform_edt(~seen, return_distances=False, return_indices=True); far = ndimage.median_filter(far[tuple(near)], 5 if fine else 1)
     far = ndimage.gaussian_filter(far, 1.5 if fine else .5)
     pos = lambda back: np.stack([o[0] + (far - back) * np.sin(an), np.tile(ys[:, None], na), o[2] + (far - back) * np.cos(an)], 2)
     F = pos(0); du, dv = np.gradient(F, axis=1), np.gradient(F, axis=0); N = np.cross(dv, du); N /= np.linalg.norm(N, axis=2, keepdims=True); N *= np.sign((N * (F - [o[0], 0, o[2]]) * [1, 0, 1]).sum(2))[..., None]

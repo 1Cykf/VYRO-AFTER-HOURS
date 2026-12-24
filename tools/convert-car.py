@@ -119,6 +119,43 @@ def raptor_marks(images, p):
     return codes
 
 
+def alpha_cut(tag):
+    """Only what the picture shows stays; the clear part round it is cut away."""
+    def read(images, p):
+        a = images[p["img"]].convert("RGBA").getchannel("A"); a = a.resize((max(a.width, 1024), max(a.height, 1024)), Image.BICUBIC)
+        return np.where(np.asarray(a) > 127, tag, 98)
+    return read
+
+
+def defender_tread(images, p):
+    """The tyre picture is white blocks between dark grooves."""
+    return np.where(np.asarray(images[p["img"]].convert("L"), float) > 185, TYRE, MATTE_BLACK)
+
+
+def defender_badges(images, p):
+    im = images[p["img"]].convert("RGB"); r, g, b = _rgb(im.resize((im.width * 2, im.height * 2), Image.BICUBIC))
+    return np.where((g > r * 1.35) & (g > .12), 22, METAL)
+
+
+def defender_plate(images, p):
+    """Chequer plate on the wings: raised diamonds on black."""
+    a = np.asarray(images[p["img"]].convert("L"), float)
+    return np.where(a > ndimage.uniform_filter(a, 21) + 3, TRIM_BLACK, GLOSS_BLACK)
+
+
+def defender_brake(images, p):
+    """Discs lie in the left half of the picture, calipers in the right."""
+    return np.tile(np.where(np.arange(64) < 32, DISC, CALIPER), (8, 1))
+
+
+def defender_square(lo, hi):
+    """Bands of the square tail lamps, measured from their centres outwards."""
+    def pick(P):
+        x = np.abs(np.abs(P[:, 0]) - .64); y = np.minimum(np.abs(P[:, 1] - .9615), np.abs(P[:, 1] - 1.144)); r = ((x / .058) ** 5 + (y / .060) ** 5) ** .2
+        return (r >= lo) & (r < hi) & (P[:, 2] > 1)
+    return pick
+
+
 def dark_mesh(limit, bar=GLOSS_BLACK, hole=MATTE_BLACK):
     """A grille that only exists as a small repeating picture of its bars."""
     def read(images, p):
@@ -1234,29 +1271,49 @@ CARS = {
     },
     "defender-130": {
         "src": "defender130/source/LandRover_Defender_130_Outbound_2024_owner_build_Sketchfab.glb",
-        "front": "+z", "wheelbase": 3.022, "rim": 0.68,
+        "front": "+z", "wheelbase": 3.022, "rim": 0.68, "budget": (300000, 20000), "once": r"^Red_Part",
         # tyres and rims share their materials with the tailgate spare: take the
         # road wheels by position (z, y, radius) in source space
         "wheel_tris": {"mat": r"^(Tyre|Blk_rim|wheel_rim|crome|bolt|badge)\|", "x": 0.6,
                        "hubs": [(-1.18, 0.386, 0.415), (1.84, 0.386, 0.415)]},
+        "cut": [(r"^Tyre\|", defender_tread, .007), (r"^(badges|Badge)\|", defender_badges, .0014), (r"^(badge|Defender_logo)\|", alpha_cut(METAL), .0014),
+                (r"^grill_hole_texture\|", alpha_cut(MATTE_BLACK), .003), (r"^23defender_VPLEP0517\|", alpha_cut(GLOSS_BLACK), .002),
+                (r"^front_black_tex\|", defender_plate, .003), (r"^caliper\|", defender_brake, .006),
+                (r"^(Indicator_lights|reflectors)", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=GLOSS_BLACK, red=RED_LENS, yellow=AMBER, warm=.22), .002),
+                (r"^Red_Part", lambda images, p: np.full((1, 1), 99), .001, None, .0018)],
+        "retag": [
+            # two square lamps each side: a light ring round a light square, dark between them
+            (r"^Red_Part", defender_square(0, 1.2), RED_LENS), (r"^Red_Part", defender_square(.60, .80), TAIL), (r"^Red_Part", defender_square(0, .44), TAIL),
+            (r"^Red_Part", defender_square(.44, .60), HOLLOW), (r"^Red_Part", defender_square(.80, .86), HOLLOW),
+            (r"^Red_Part", lambda P: np.abs(P[:, 0]) > .74, GLOSS_BLACK),
+            # the small pair: indicator above, reversing lamp below
+            (r"^tex\|", lambda P: (P[:, 2] > 1) & (P[:, 1] > .9695), AMBER), (r"^tex\|", lambda P: (P[:, 2] > 1) & (P[:, 1] <= .9695), HEADLAMP),
+        ],
         "rules": [
-            (r"^(Shadow|Top_Shadow|Defoggers|tex|badge|Grille_tex_plane|grill_hole_texture)\b", None),
+            (r"^(Shadow|Top_Shadow|Defoggers|car_make_tex)\b", None),
             (r"^Tyre\|", TYRE),
-            (r"^(Blk_rim|wheel_rim)\|", RIM),
-            (r"^(crome|bolt)\|", CHROME),
-            (r"^caliper\|", CALIPER),
+            (r"^(Blk_rim|wheel_rim)\|", GLOSS_BLACK),
+            (r"^crome\|", RIM),
+            (r"^bolt\|", METAL),
+            (r"^caliper\|", DISC),
             (r"^bodypaint", PAINT),
             (r"^interior\|", "trim"),
-            (r"^(Clear_glass|Dark_glass|Roof_gls|Glass|outerglass|IND_glass)\|", GLASS),
-            (r"^light ", METAL),  # the light-coloured skid plates, not lamps
+            (r"^outerglass\|", CLEAR_GLASS),
+            (r"^(Clear_glass|Dark_glass|Roof_gls|Glass|IND_glass)\|", GLASS),
+            (r"^light ", TRIM_GREY),  # the satin skid plates, not lamps
+            # headlamp: a ring of light round the projector, two bright cubes beside it
+            (r"^(crome_matte|side_reflectors)\|", CREAM),
             (r"^filmate\|", HEADLAMP),
-            (r"^(Red_Part|Rear_indicator)", TAIL),
-            (r"^Break_Light", BRAKE),
+            (r"^(reflector|housing)\|", CHROME),
+            (r"^Red_Part", RED_LENS),
+            (r"^Rear_indicator", RED_LENS),
+            (r"^Break_Light", TAIL),
             (r"^(Indicator_lights|reflectors)", AMBER),
-            (r"^(reflector|side_reflectors|housing|white_part|MR_glass|crm_frame|Crom|crom|Key|badges)\b", CHROME),
-            (r"^car_make_tex", CREAM),
-            (r"^(gloss_blk|Blk_shiny|blk_shiny_part|Blk_part|block_part|23defender_VPLEP0435|Camera|front_black_tex)\|", GLOSS_BLACK),
-            (r"^(23defender_VPLEP0434|23defender_VPLEP0447)\|", METAL),
+            (r"^(MR_glass|crm_frame|Key)\b", CHROME),
+            (r"^(white_part|Inner_Light_tex|Crom|crom|badges|Badge|badge|Defender_logo|ridges_tex|23defender_VPLEP0434|23defender_VPLEP0447)\|", METAL),
+            (r"^(gloss_blk|Blk_shiny|blk_shiny_part|Blk_part|block_part|23defender_VPLEP0435|23defender_VPLEP0517|Camera|front_black_tex)\|", GLOSS_BLACK),
+            (r"^(Grille_tex_plane|Roofbar)\|", TRIM_BLACK),
+            (r"^tex\|", CREAM),
             (r".", MATTE_BLACK),
         ],
     },
@@ -2140,6 +2197,7 @@ def convert(name, cfg, outdir, lite=None):
     if cfg.get("names"):
         parts = [dict(p, mat=cfg["names"](p["mat"])) for p in parts]
     rules = [(re.compile(rx), v) for rx, v in cfg["rules"]]
+    twice = set()
     for p in parts:
         label = p["mat"] + "|" + p["name"]
         action = MATTE_BLACK
@@ -2164,6 +2222,11 @@ def convert(name, cfg, outdir, lite=None):
                      uv=p["uv"][used] if p.get("uv") is not None else None)
             if p["rgba"] is None:
                 p.pop("rgba")
+        if cfg.get("once") and re.search(cfg["once"], label):   # laid double in the source
+            mark = (label.split("|")[0], np.round(p["pos"], 4).tobytes())
+            if mark in twice:
+                continue
+            twice.add(mark)
         cutter = next((c for c in cfg.get("cut", []) if re.search(c[0], label)), None)
         coded = None
         if cutter:
