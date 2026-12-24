@@ -88,7 +88,7 @@ function runGame(checks){
 
 import {gates,gateAt,forksOpen,forkLane,torii,passTorii,noSignal} from "../assets/branches.js";
 import {valley,setValley} from "../assets/valley.js";
-import {length as expresswayLength, mile, merges, width, expresswayTime} from "../assets/expressway.js";
+import {length as expresswayLength, mile, merges, width, expresswayTime, LANE, SHOULDER, FULL, NARROW} from "../assets/expressway.js";
 
 test("highway sky moves from day through dusk and night back to daylight",()=>{
   for(const [cityCycle,seconds] of [[1,360],[2,1200],[3,3600]]){
@@ -141,12 +141,14 @@ test("highway traffic models always produce a usable engine sound",()=>{
 test("Bay Expressway tapers leave the two centre lanes open across all 52 miles",()=>{
   assert.equal(expresswayLength,83685.888);
   for(const start of merges){
-    assert.equal(width(start),8.6);
-    assert.ok(Math.abs(width(start+700)-4.7)<.001);
-    assert.equal(width(start+1420),8.6);
+    assert.equal(width(start),FULL);
+    assert.ok(Math.abs(width(start+700)-NARROW)<.001);
+    assert.equal(width(start+1420),FULL);
   }
   for(let d=0;d<52*mile;d+=5){
-    assert.ok(width(d)>=4.69 && width(d)<=8.6);
+    assert.ok(width(d)>=NARROW-.01 && width(d)<=FULL);
+    // Room to sway: over two metres from the outside of any lane to the barrier.
+    assert.ok(width(d)-LANE>=SHOULDER-.01);
     assert.ok(Math.abs(width(d)-width(d+5))<.071);
   }
 });
@@ -886,7 +888,7 @@ test("private Bay Expressway peers keep full distance, outer lanes and top speed
     for(let i=0;i<120;i++){
       const now=1e6+i*1000/60;
       for(const [seat,car] of cars.entries()){
-        car.vel=144.44;car.yaw=0;car.l=seat?5.85:-5.85;
+        car.vel=144.44;car.yaw=0;car.l=seat?6.75:-6.75;
         car.tick({throttle:1,brake:0,hand:0,turn:0},1/60);
         if(i%3===0)assert.ok(cars[1-seat].pair.receive(car.pair.frame(car,prefs,now,false),now),"at "+car.d);
       }
@@ -897,9 +899,9 @@ test("private Bay Expressway peers keep full distance, outer lanes and top speed
       assert.equal(car.nearby.length,1);
     }
     assert.equal(lapsApart(0,75000),0);
-    const car=cars[0];car.d=75000;car.l=5.2;
+    const car=cars[0];car.d=75000;car.l=cityWidth(car.d)+.5;
     assert.ok(v3(car.pair.frame(car,prefs,2e6,false)),"rounded guardrail contact");
-    car.l=6;
+    car.l=cityWidth(car.d)+1.3;
     assert.equal(v3(car.pair.frame(car,prefs,2e6,false)),null);
   `);
 });
@@ -1082,13 +1084,39 @@ test("expressway drivers flash, sound the horn and go round a slow player",()=>{
     // With no room to pass, the driver waits behind, flashes and then honks.
     const stuck=new PR();stuck.reset(20000);stuck.started=true;
     const waiting=T0(stuck.trafficRandom,stuck.d-60,1);
-    Object.assign(waiting,{flow:-1,outer:true,l:-5.85,targetLane:-5.85,speed:26,desired:35,changeAfter:0,signalUntil:0,signal:0,laneIntent:null});
+    Object.assign(waiting,{flow:-1,outer:true,l:-6.75,targetLane:-6.75,speed:26,desired:35,changeAfter:0,signalUntil:0,signal:0,laneIntent:null});
     stuck.traffic=[waiting];
-    for(let i=0;i<60*12;i++){stuck.vel=6;stuck.l=-5.85;stuck.yaw=0;stuck.tick(CR,1/60);honked||=!!waiting.honk}
+    for(let i=0;i<60*12;i++){stuck.vel=6;stuck.l=-6.75;stuck.yaw=0;stuck.tick(CR,1/60);honked||=!!waiting.honk}
     assert.ok(honked,"horn");
     assert.ok(!waiting.wrecked&&!stuck.bodyWear&&waiting.d<stuck.d);
     waiting.wrecked=true;stuck.time+=1;for(let i=0;i<20;i++)stuck.tick(CR,1/60);
     assert.equal(waiting.hazard,true);
+    setExpressway(false);
+  `);
+});
+
+test("steering calms down at speed, and stays quick in town and on the handbrake",()=>{
+  runGame(`
+    setExpressway(true);
+    const drive=(mph,id=5)=>{
+      const car=new PR();car.select(id);car.reset(30000,"drive");
+      Object.assign(car,{run:{gates:false,expressway:true},started:true,wetness:0,trafficEnabled:false,vel:mph/2.237,l:2.25,yaw:0});
+      return car;
+    };
+    const steer=(car,turn,time,hand=0)=>{for(let i=0;i<time*60;i++){car.traffic.length=0;car.tick({throttle:.4,brake:0,hand,turn},1/60)}};
+    // Swing right, left and back at full lock, held for half a second and longer.
+    for(const id of [5,36])for(const mph of [120,160])for(const hold of [.25,.5]){
+      const car=drive(mph,id);let far=0;
+      for(const [turn,time] of [[1,hold],[-1,hold*2],[1,hold],[0,.6]])for(let i=0;i<time*60;i++){steer(car,turn,1/60);far=Math.max(far,Math.abs(car.l-2.25))}
+      assert.ok(far<(hold>.4?7:2),id+" at "+mph+" sways "+far);
+      assert.equal(car.bodyWear,0);
+    }
+    const after=(mph,hand)=>{const car=drive(mph);steer(car,1,.15,hand);return car.angle};
+    assert.ok(after(25,0)>.8);
+    assert.ok(after(120,0)<.55 && after(120,0)>.3);
+    assert.ok(after(120,1)>.6);
+    // Holding the key still reaches a firm turn.
+    const car=drive(100);steer(car,1,.4);assert.ok(car.angle>.6);
     setExpressway(false);
   `);
 });
