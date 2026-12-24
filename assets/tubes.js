@@ -8,6 +8,9 @@ export const lapEnd=80,lapStart=-224,lapMouth=-80;
 // from the exit off the valley road, the second leads to the start of that road.
 const cityEnd=52*1609.344;
 export const cityTube={arrive:-320,mouth:-200,exit:84000,leave:84120,end:cityEnd};
+// The same for Aurora Pass.
+export const auroraTube={arrive:-320,mouth:-200,exit:18320,leave:18440,end:18000};
+export const farTube=(city=valley.city)=>city==="aurora"?auroraTube:cityTube;
 
 // One entry per tunnel structure: {sakura, boxes:[{x,y,z,u,v,half,rise}], x,z,r}.
 // A box runs along (u,v); `half` is half its length and `rise` its gradient.
@@ -17,7 +20,7 @@ export const live={open:false,free:false,l:0,length:24000,mouth:0,inside:()=>-1/
 const ramp=x=>{x=Math.max(0,Math.min(1,(x+7)/16));return x*x*(3-2*x)};
 // How far into the tunnel's own light a station is, from 0 to 1.
 export function tubeShade(d,l=live.l){
-  if(valley.city)return Math.max(ramp(cityTube.mouth-d),ramp(d-cityTube.exit));
+  if(valley.city)return Math.max(ramp(farTube().mouth-d),ramp(d-farTube().exit));
   if(live.open&&d>live.length-9)return ramp(d-live.length);
   if(live.open&&d<lapMouth+9)return ramp(lapMouth-d);
   if(!live.free)return 0;

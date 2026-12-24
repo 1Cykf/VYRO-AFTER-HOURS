@@ -317,7 +317,7 @@ test("the highway tunnels have no signal either, from the turn to the far side",
 
 test("a car drives through the torii tunnel and back without touching anything",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=12";
+    import {offset as bridgeOffset} from "./branches.js?v=13";
     for(const speed of [14,24,34])for(const back of [false,true]){
       const seen=[],car=new PR((name,x)=>{
         if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
@@ -342,7 +342,7 @@ test("a car drives through the torii tunnel and back without touching anything",
 
 test("a car keeps its heading and its way through a joint on a bend",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=12";
+    import {offset as bridgeOffset} from "./branches.js?v=13";
     for(const stretch of [.9,1,1.2]){
       setValley(0);selectDriftRoad(false);
       const cut=gates[0],was=cut.stretch;cut.stretch=stretch;
@@ -1008,7 +1008,7 @@ test("the garage lists every drivable car and names its maker",()=>{
 
 test("the exit leads to the highway, back again, and round from its far end",()=>{
   runGame(`
-    import {offset as sideOffset} from "./branches.js?v=12";
+    import {offset as sideOffset} from "./branches.js?v=13";
     const exit=gates[1];
     function trip(start,speed,{back=false,city=false,l=back?-1.9:1.9},done,steps=3000){
       const seen=[],car=new PR((name,x)=>{if(["highway","arrived","finish","lap"].includes(name))seen.push([name,x]);if(name==="impact")seen.push(["impact",car.d])});

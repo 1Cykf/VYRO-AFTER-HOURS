@@ -1,4 +1,4 @@
-import {crown} from "./branches.js?v=12";
+import {crown} from "./branches.js?v=13";
 import {extraWidth} from "./road-width.js";
 
 // Local dimensions in metres. Build each span in one indexed mesh.

@@ -2,8 +2,8 @@ export function privateOptions(room, option, garage, button, icon, start, code) 
   const create = room.replace ? 'replace' : 'create'
   const invitation = room.replace ? 'Replace open drive' : 'Create Invitation'
   const road = room.road || (room.highway ? 'expressway' : 'valley')
-  const route = road === 'expressway' ? 'Bay Expressway' : road === 'sakura' ? 'Sakura Pass' : 'Autumn Valley'
-  const theme = road === 'expressway' ? 'bay' : road === 'sakura' ? 'sakura' : 'valley'
+  const route = road === 'expressway' ? 'Bay Expressway' : road === 'aurora' ? 'Aurora Pass' : road === 'sakura' ? 'Sakura Pass' : 'Autumn Valley'
+  const theme = road === 'expressway' ? 'bay' : road === 'aurora' ? 'aurora' : road === 'sakura' ? 'sakura' : 'valley'
   return `
     <div class="privateSetup ${theme}">
       ${button(create, invitation + '<small>Invite your friends to join</small>', 'duo')}
