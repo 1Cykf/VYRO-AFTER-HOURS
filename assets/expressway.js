@@ -1,5 +1,5 @@
 import {cityTube} from "./tubes.js";
-import {metro,viaduct,stations} from "./metro.js?v=1";
+import {metro,viaduct,stations} from "./metro.js?v=2";
 // Distances in metres along the centre of the deck, matching the driving survey.
 export const mile=1609.344, length=52*mile;
 export const districts=["Harbour East","Glass Mile","Canal Ward","Central Heights","Port Azure","Skyline Bay"];

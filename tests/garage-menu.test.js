@@ -32,7 +32,7 @@ test('every car sits in exactly one category',()=>{
 test('a category shows only its own cars, under a pressed tab',()=>{
   const m=garageMarkup({maker:'GMC',car:{name:'X',year:'2024',type:'V8'},stats:'',paints:[],paint:0,carClass:'suv',
     cars:carOrder.map(id=>({id,name:'Car '+id})),current:73,options:['',''],check:'✓'});
-  assert.deepEqual([...m.strip.matchAll(/data-action="car-(\d+)/g)].map(x=>+x[1]).sort((a,b)=>a-b),[0,1,2,10,11,25,26,32,71,72,73]);
+  assert.deepEqual([...m.strip.matchAll(/data-action="car-(\d+)/g)].map(x=>+x[1]).sort((a,b)=>a-b),[0,1,2,10,11,25,26,32,71,72,73,74,82,83]);
   assert.match(m.tabs,/data-action="class-suv" aria-pressed="true"/);
   assert.equal(m.tabs.match(/aria-pressed="true"/g).length,1);
   assert.ok(m.info.includes('SUVs &amp; Trucks'));

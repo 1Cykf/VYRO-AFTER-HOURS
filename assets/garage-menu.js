@@ -1,6 +1,6 @@
 // The garage screen: car details and Restore original at the top left, colours and customisation on
 // the right, and every car in a strip along the bottom.
-import {carClasses,classCars,classOf} from './car-classes.js?v=1';
+import {carClasses,classCars,classOf} from './car-classes.js?v=2';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // cars: every [{id,name}] in strip order; carClass picks which ones show. options: finished option rows, Colour first.

@@ -113,8 +113,11 @@ export function viaduct({quad,box,beam,tower},start,id){
     box(centre,top-.5,d,w,.5,half*2,pale);
     box(inner+s*.2,top,d,.34,.012,half*2,yellow);
     box(inner+s*.03,top,d,.06,.013,half*2,[.75,.75,.72,4]);
-    box(outer-s*.05,top,d,.1,1.12,half*2,teal);
-    box(outer-s*.05,top+1.12,d,.14,.07,half*2,steel);
+    // Open railings, so the trains can be seen from the road.
+    box(outer-s*.05,top,d,.1,.2,half*2,teal);
+    for(const y of [.42,.64,.86])box(outer-s*.05,top+y,d,.035,.035,half*2,steel);
+    box(outer-s*.05,top+1.1,d,.09,.07,half*2,steel);
+    for(let k=-half;k<=half;k+=2)box(outer-s*.05,top+.2,d+k,.06,.9,.06,steel);
     for(let k=0;k<7;k++){
       const at=d-60+k*20;
       // Under the platform a bracket carries the edge back to the girder.
@@ -308,7 +311,7 @@ export function metro(T,game,signs){
     vertexShader:`
       attribute vec2 panel;
       attribute vec4 look;
-      varying vec3 P,N,L,sight;
+      varying vec3 P,N,L,eyeRay;
       varying vec2 st;
       varying vec4 body;
       varying float turned;
@@ -317,14 +320,14 @@ export function metro(T,game,signs){
         turned=modelMatrix[0][0]<0.?-1.:1.;
         P=(modelMatrix*vec4(position,1.)).xyz;N=mat3(modelMatrix)*normal;
         L=position;st=panel;body=look;
-        sight=transpose(mat3(viewMatrix))*view.xyz;
+        eyeRay=transpose(mat3(viewMatrix))*view.xyz;
         gl_Position=projectionMatrix*view;
       }`,
     fragmentShader:T.light+T.air+`
       uniform sampler2D citySigns;
       uniform float cityNight;
       uniform vec2 trackSpan;
-      varying vec3 P,N,L,sight;
+      varying vec3 P,N,L,eyeRay;
       varying vec2 st;
       varying vec4 body;
       varying float turned;
@@ -386,8 +389,8 @@ export function metro(T,game,signs){
       void main(){
         // Nothing shows past the ends of the line or of the track that is drawn.
         if(-P.z<trackSpan.x||-P.z>trackSpan.y)discard;
-        float tag=body.a,dist=length(sight);
-        vec3 ray=sight/dist,n=normalize(N);
+        float tag=body.a,dist=length(eyeRay);
+        vec3 ray=eyeRay/dist,n=normalize(N);
         if(dot(n,ray)>0.)n=-n;
         float w=max(.004,.7*max(length(dFdx(st)),length(dFdy(st))));
         float fine=1.-smoothstep(.03,.12,w);

@@ -1698,7 +1698,7 @@ CARS = {
         rules=[(r"^SWindowInside|^SGlass_|^SNumberPlate", None), (r"^SManufacturerPlate", GLOSS_BLACK)]),
     "mclaren-x2": {
         "src": "2018_mclaren_x2.glb",
-        "front": "+z", "wheelbase": 3.2, "rim": .62, "budget": (330000, 34000),
+        "front": "+z", "wheelbase": 4.0, "rim": .62, "tyre_trim": 0, "budget": (330000, 34000),
         "wheel_parts": r"^wheel\|",
         "cut": [(r"^carpaint", tones(dark=GLOSS_BLACK, grey=PAINT, light=PAINT, cream=PAINT, blue=BLUE, red=RED_LENS, mid=.16), 5e-6),
                 (r"^material", tones(dark=INTERIOR, grey=TRIM_GREY, light=PAINT, cream=PAINT, blue=BLUE, red=RED_LENS), 5e-6),
@@ -2190,7 +2190,8 @@ def convert(name, cfg, outdir, lite=None):
     for qd in range(4):
         sel = wv & (quad == qd)
         t = P[tyre & (quad == qd)]
-        lo, hi = np.percentile(t, 0.2, axis=0), np.percentile(t, 99.8, axis=0)
+        trim = cfg.get("tyre_trim", 0.2)  # share of stray points; 0 where the tread itself is only a few
+        lo, hi = np.percentile(t, trim, axis=0), np.percentile(t, 100 - trim, axis=0)
         hub[qd] = (lo + hi) / 2, (hi[1] - lo[1]) / 2, sel
     if os.environ.get("CAR_HUBS"):
         for q in range(4):

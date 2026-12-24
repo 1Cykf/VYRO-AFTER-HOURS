@@ -278,6 +278,21 @@ def disc(at, rx, ry, tilt=0., n=48):
     return q, np.broadcast_to(m, q.shape), np.stack([np.full((n, 2), .5), w[:-1], w[1:]], 1)
 
 
+def gauges(*faces, mirror_at=None, aspect=2.4):
+    """Live speedometer (or rev counter) over the dials a car already has: each
+    face is (which, centre, radii, tilt), cut from the sheet the game draws. "arc" is the
+    single large dial of the cars whose sheet has one in the middle."""
+    def draw(add):
+        W = 384 * aspect; r = min(158, W * .2); at = max(r + 34, W / 2 - 390)
+        for which, centre, (rx, ry), tilt in faces:
+            u, v0, r0 = (W / 2, 206, 180) if which == "arc" else (at if which == "left" else W - at, 196, r)
+            q, n, uv = disc(centre, rx, ry, tilt)
+            uv = np.stack([u + (uv[..., 0] - .5) * 2 * r0 * 1.03, v0 + (uv[..., 1] - .5) * 2 * r0 * 1.03], -1) / [W, 384]
+            add.live(q, n, np.clip(np.stack([uv[..., 0], 1 - uv[..., 1]], -1), .002, .998), DIALS)
+        if mirror_at: mirror(add, **mirror_at)
+    return draw
+
+
 def eldorado(add, aspect=2.4):
     """What the 1968 Eldorado's source leaves out: instruments, floor, pedals,
     inside mirror, roof lining and door furniture."""
@@ -439,3 +454,45 @@ def jesko(add):
                 y = H * (.2 + k * .3); d.text((W * .1, y), t, fill=(232, 233, 235), font=f, anchor="lm"); d.rounded_rectangle([W * .68, y - H * .07, W * .92, y + H * .07], H * .07, fill=(226, 120, 36) if k == 0 else (70, 74, 82))
         add(turn(box(.05, .032, .006, .003), p + n * .001, **tilt), silver, METAL, **w)
         add.photo(plate(.046, .028, p + n * .0045, **tilt), sign("", 256, 156, bg=(10, 12, 15), draw=pad), GLOSS, **w)
+
+
+def x2(put):
+    """The McLaren X2's single seat: the source has the tub and the wheel. The
+    screen, switch panels, belts, pedals and mirrors are added here."""
+    # Laid out at four fifths of full size, then grown to fit the car
+    class Grown:
+        def __call__(self, mesh, *a, **k): put((mesh[0] * 1.25, *mesh[1:]), *a, **k)
+        def photo(self, panel, *a, **k): put.photo((panel[0] * 1.25, *panel[1:]), *a, **k)
+        def live(self, q, *a): put.live(q * 1.25, *a)
+    add = Grown()
+    ink, dark, silver, orange = (.06, .062, .066), (.022, .023, .025), (.6, .61, .62), (.86, .33, .05)
+    for s in (-1, 1):
+        # Switch panel ahead of the elbow
+        at = np.array([s * .158, .512, -.40]); yaw = -s * 1.2
+        add(turn(box(.12, .062, .012, .004), at, -.45, yaw), ink, GLOSS)
+        for k, t in enumerate(("BOOST", "MAP", "DIFF") if s < 0 else ("IGN", "START", "PIT")):
+            o = turn((np.array([[[-.038 + k * .038, .006, .006]] * 3]), np.zeros((1, 3, 3))), at, -.45, yaw)[0][0, 0]
+            add(turn(lathe([(.0095, 0), (.0095, .006), (.008, .008), (0, .008)], 24), o, -.45, yaw), orange if t in ("START", "BOOST") else silver, METAL)
+            o = turn((np.array([[[-.038 + k * .038, -.02, .0068]] * 3]), np.zeros((1, 3, 3))), at, -.45, yaw)[0][0, 0]
+            add.photo(plate(.03, .010, o, x=-.45, y=yaw), sign(t, 150, 50, size=.62, bg=(13, 13, 14)), GLOSS)
+        # Mirror pods on the cockpit rim
+        o = np.array([s * .262, .572, -.66]); yaw = -s * .42
+        add(turn(box(.098, .046, .03, .012), o, .02, yaw), (.8, .81, .82), GLOSS)
+        q, n, uv = plate(.086, .036, (0, 0, .0158)); q, n = turn((q, n), o, .02, yaw)
+        add.live(q, n, np.stack([uv[..., 0], 1 - uv[..., 1]], -1), 25)
+        add(tube([o + [-s * .02, -.018, 0], o + [-s * .035, -.05, .01]], .006), dark, PLASTIC)
+        # Shoulder and lap belts
+        add(turn(box(.045, .006, .3, .002), (s * .062, .372, -.18), -.5, s * .1), orange, FABRIC)
+        add(turn(box(.026, .012, .02, .003), (s * .05, .33, -.27), -.5), silver, METAL)
+        add(turn(box(.05, .075, .008, .003), (s * .055, .235, -.93), -.35), silver, METAL)
+        for k in range(-2, 3): add(turn(box(.044, .004, .004, .001, 2), (s * .055, .235 + k * .013, -.924 + k * .0045), -.35), dark, PLASTIC)
+    # Race display in a hooded pod over the wheel
+    o = np.array([0, .592, -.60])
+    add(turn(box(.176, .062, .022, .008), o, -.12), ink, PLASTIC); add(turn(box(.186, .007, .05, .003), o + [0, .033, .012], -.05), dark, LEATHER)
+    q, n, uv = plate(.162, .05, (0, -.002, .0117)); q, n = turn((q, n), o, -.12); add.live(q, n, np.stack([uv[..., 0], 1 - uv[..., 1]], -1), DIALS)
+
+
+def silver(add):
+    """Light strips along the Silver Lightning's dash and doors, over its own dial."""
+    gauges(("left", (0, .744, .174), (.045, .045), .22))(add)
+    for s in (-1, 1): add(tube([(s * .16, .702, .10), (s * .32, .716, .02), (s * .48, .708, .05), (s * .60, .690, .20), (s * .64, .676, .45)], .0035), (.35, .82, 1.), GLOSS)
