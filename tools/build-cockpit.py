@@ -62,6 +62,40 @@ def gain(k, lift=0.0): return lambda c: np.clip(c * k + lift, 0, 1)
 # Positions are in game space: metres, -z ahead, origin on the ground.
 
 
+def eldorado_trim(c, n, lo, hi):
+    """The 1968 Eldorado's cabin comes all black: name each piece's material."""
+    size, ax, out = hi - lo, np.abs(c[:, 0]), np.full(len(c), "chrome", object)
+    big = size[:, 0] > 1.2
+    out[big] = "leather"                                                            # benches and door cards
+    out[big & (c[:, 2] < -.5) & (hi[:, 2] > .5) & (ax < .74)] = "carpet"             # footwell
+    out[big & (c[:, 1] < .42) & (lo[:, 1] < .35) & (ax > .6)] = "carpet"
+    out[(lo[:, 1] > .4) & (hi[:, 1] > 1.1)  & (hi[:, 2] > .6)] = "leather"
+    dash = big & (hi[:, 2] < -.35) & (hi[:, 1] > 1.)
+    out[dash] = "pad"
+    out[dash & (n[:, 2] > .6) & (c[:, 2] < -.585) & (c[:, 1] < .965)] = "walnut"
+    out[big & (hi[:, 1] < .9) & (hi[:, 2] < -.5)] = "pad"                            # lower dash
+    wheel = (lo[:, 0] > -.61) & (hi[:, 0] < -.25) & (hi[:, 2] < -.22) & (lo[:, 2] > -.37)
+    out[wheel & (size[:, 0] > .3)] = "rim"
+    out[(size[:, 1] > .14) & (size[:, 2] > .3) & (size[:, 0] < .2)] = "pad"          # column
+    out[(size[:, 0] > .11) & (size[:, 0] < .13) & (hi[:, 2] < -.54)] = "black"        # dial faces
+    out[(np.abs(size[:, 0] - .07) < .003) & (hi[:, 2] < -.59)] = "black"
+    out[(size[:, 0] < .009) & (hi[:, 2] < -.57)] = "black"
+    out[(lo[:, 0] < -.58) & (hi[:, 0] > -.46) & (size[:, 1] < .03) & (lo[:, 2] > -.37)] = "stalk"
+    out[(size[:, 0] > 1.7) & (hi[:, 1] > 1.3)] = "lining"
+    out[(size[:, 0] > 1.7) & (hi[:, 1] > 1.3) & (c[:, 1] < .96)] = "body"
+    return out
+
+
+def walnut(w=900, h=260):
+    """Straight-grained veneer."""
+    g = np.random.default_rng(68); y, x = np.mgrid[0:h, 0:w]; v = np.zeros((h, w))
+    for f, a, k in ((5, 1., .9), (13, .6, 1.7), (31, .45, 3.1), (70, .3, 6.)):
+        v += a * np.sin(2 * np.pi * (f * y / h + .35 * np.sin(x / w * k * 2 + f) + .12 * np.sin(x / w * k * 9 + f * 2)) + g.uniform(0, 6))
+    v += np.asarray(Image.fromarray(g.normal(0, 1, (h, w // 30)).astype(np.float32)).resize((w, h)), float) * .5
+    t = np.clip(.5 + v / 4.2, 0, 1)[..., None]
+    return Image.fromarray(((np.array([.20, .092, .042]) * (1 - t) + np.array([.47, .255, .125]) * t) * 255).astype(np.uint8))
+
+
 def jesko_trim(c, n, lo, hi):
     """The Jesko's cabin is one colourless mesh. Name the material of each
     triangle from the piece it belongs to (its bounds) and where it sits."""
@@ -241,6 +275,32 @@ CARS = {
         "screens": [(DIALS, (-.392, .951, -.584), (r"m4car_interior", .2)), (MAP, (.042, .907, -.542), (r"m4car_interior", .16)), (MIRROR, (-.019, 1.19, -.357), None),
                     (WING, (-.967, 1.028, -.466), None), (WING, (.967, 1.028, -.466), None)],
         "rules": [(r"m4car_(body1|bodykit1|hood1)", PAINT), (r"m4car_interior", LEATHER, gain(1.15, .01)), (r"m4car_(bodykit_)?plast", GLOSS), (r".", PLASTIC)],
+    },
+    "cadillac-eldorado-68": {
+        "eye": (-.4335, 1.155, .22), "wheel": ("any", (-.4335, .945, -.3), .167), "still": r"cabin stalk",
+        "split": (r"Scene_-_Root|Grille1A\||Plane\.003_2", eldorado_trim), "veneer": ("cabin walnut", walnut),
+        "screens": [(WING, (-.94, 1.0, -.46), (r"material_17|Material\.013", .12)), (WING, (.94, 1.0, -.46), (r"material_17|Material\.013", .12))],
+        "rules": [(r"cabin leather", LEATHER, (.40, .085, .07)), (r"cabin carpet", FABRIC, (.21, .045, .042)), (r"cabin pad", LEATHER, (.085, .08, .08)),
+                  (r"cabin walnut", GLOSS), (r"cabin (chrome|stalk)", METAL, (.74, .75, .76)), (r"cabin rim", GLOSS, (.27, .05, .045)), (r"cabin black", PLASTIC, (.03, .03, .032)),
+                  (r"cabin lining", FABRIC, (.86, .82, .74)), (r"cabin body|^material\|", PAINT), (r"^material_1", METAL, (.74, .75, .76)), (r".", PLASTIC, (.05, .05, .052))],
+        "extra": cabin_parts.eldorado,
+    },
+    "ferrari-daytona-sp3": {
+        "eye": (-.3245, .9, .12), "wheel": (14, (-.3245, .7275, -.383), .178),
+        "screens": [(DIALS, (-.3245, .72, -.757), (r"InteriorA", .26)), (MIRROR, (0, 1.023, -.311), None), (WING, (-1.01, .796, -1.082), None), (WING, (1.01, .796, -1.082), None)],
+        "rules": [(r"_2022Paint", PAINT), (r"Carbon1", CARBON), (r"InteriorA", LEATHER, gain(1.15, .01)), (r"Tilling|SeatBelt", FABRIC), (r"Coloured", GLOSS), (r".", PLASTIC)],
+    },
+    "cadillac-biarritz-59": {
+        "eye": (-.406, 1.14, .06), "wheel": (1, (-.406, .821, -.61), .218), "pivot": ((-.406, .821, -.61), -.47, .218),
+        "screens": [(DIALS, (-.403, .862, -1.07), (.3, .066, .11)), (MIRROR, (.02, 1.112, -.74), (r"windowa0051", .16)), (WING, (-.945, .926, -.773), None)],
+        "rules": [(r"basea0031", PAINT), (r"caddy1", LEATHER, gain(1.06, .008)), (r"windowa0051|roofa0071", METAL), (r"roofa0051", PLASTIC), (r".", PLASTIC)],
+    },
+    "nissan-gtr-pandem": {
+        "whole": True, "eye": (-.3715, 1.08, .3), "wheel": (150, (-.3715, .821, -.2225), .187),
+        "twin": lambda c, x: (("baseM_Interior" in x) & (c[:, 0] > .68) & (c[:, 2] > -.66), ("Interior" in x or "CarPaint" in x or "SmoothBlack" in x) & (c[:, 0] < -.68) & (c[:, 2] > -.66) & (c[:, 2] < .68) & (c[:, 0] > -.95) & (c[:, 1] < 1.03)),
+        "screens": [(DIALS, (-.3745, .853, -.4535), (.255, .114, .243)), (MAP, (-.05, .863, -.339), None), (MIRROR, (0, 1.17, -.265), None),
+                    (WING, (-.9, .95, -.28), (r"GlassOpaque_Mirror", .14)), (WING, (.9, .95, -.28), (r"GlassOpaque_Mirror", .14))],
+        "rules": [(r"^baseM_CarPaint_Max1", PAINT), (r"^baseM_InteriorTiled", FABRIC), (r"^baseM_Interior", LEATHER, gain(1.08, .01)), (r"^baseM_Opaque_Chrome", METAL), (r"SmoothBlack", GLOSS), (r".", PLASTIC)],
     },
     "defender-130": {
         "eye": (-.455, 1.60, -.1), "wheel": (50, (-.455, 1.2065, -.66), .22),
@@ -431,6 +491,7 @@ def find_wheel(cfg, d, P, T, L, solid):
     on = []
     for k in np.unique(comp):
         t = near[comp == k]; q = P[np.unique(T[t])]
+        if cfg.get("still") and re.search(cfg["still"], d["labels"][L[T[t[0]][0]]]): continue  # a stalk in front of the wheel's plane
         hh = (q - c0) @ axis; r = np.hypot(q[:, 0] - c0[0], (q - c0) @ up)
         if r.max() < reach and hh.min() > deep and hh.max() < .12: on.append(t)
         elif os.environ.get("CABIN_DEBUG") and len(t) > 150: print("   left", len(t), "r", r.min().round(3), r.max().round(3), "h", hh.min().round(3), hh.max().round(3), d["labels"][L[T[t[0]][0]]][:30])
@@ -456,10 +517,22 @@ def build(name, C):
         np.minimum.at(lo, comp, q.min(1)); np.maximum.at(hi, comp, q.max(1))
         name_, code = np.unique(by(q.mean(1), N[T[hit]].mean(1), lo[comp], hi[comp]).astype(str), return_inverse=True)
         v = T[hit].ravel(); new = len(P) + np.arange(len(v)).reshape(-1, 3)
-        base = len(d["labels"]); d["labels"] = np.concatenate([d["labels"], ["cabin " + x for x in name_]])
+        base = len(d["labels"]); d["labels"] = np.concatenate([d["labels"], ["cabin " + x for x in name_]]).astype(object)
         d["pictures"] = np.concatenate([d["pictures"], [""] * len(name_)])
         P, N, U, d["C"], d["TAG"] = (np.concatenate([a, a[v]]) for a in (P, N, U, d["C"], d["TAG"]))
         L = np.concatenate([L, np.repeat(base + code, 3)]); T = T.copy(); T[hit] = new
+        if cfg.get("veneer"):  # a picture laid flat across every piece of one material
+            k = np.where(d["labels"] == cfg["veneer"][0])[0]; d["pictures"] = d["pictures"].astype(object)
+            d["pictures"][k] = "veneer"; d["img"]["veneer"] = cfg["veneer"][1]()
+            v = np.isin(L, k); q = P[v][:, :2]; U = U.astype(float); U[v] = .01 + .98 * (q - q.min(0)) / np.ptp(q, 0)
+    if cfg.get("twin"):  # one door is a stump in the source: use the other one's mirror image
+        c = P[T].mean(1); good, bad = np.zeros(len(T), bool), np.zeros(len(T), bool)
+        for l, x in enumerate(d["labels"]):
+            t = np.where(L[T[:, 0]] == l)[0]; good[t], bad[t] = cfg["twin"](c[t], x.split("|")[0])
+        v = T[good][:, ::-1].ravel(); flip = np.array([-1., 1, 1]); new = len(P) + np.arange(len(v)).reshape(-1, 3)
+        P, N = np.concatenate([P, P[v] * flip]), np.concatenate([N, N[v] * flip])
+        U, d["C"], d["TAG"], L = (np.concatenate([a, a[v]]) for a in (U, d["C"], d["TAG"], L))
+        T = np.concatenate([T[~bad], new.astype(T.dtype)])
     if cfg.get("drop"):
         T = T[~cfg["drop"](P[T].mean(1), L[T[:, 0]])]
     glass = d["TAG"][T[:, 0]] == 1
@@ -495,8 +568,10 @@ def build(name, C):
         if limit and isinstance(limit[-1], (str, float)) or isinstance(limit, str):
             # curved glass: every triangle of that material near the seed that faces the same way
             rx, reach = limit if isinstance(limit, tuple) else (limit, .11)
+            seen_, seen = seen, solid if cfg.get("whole") else seen
             q3 = P[T[seen]]; near = np.linalg.norm(q3.mean(1) - seed, axis=1) < reach
             ids = seen[near & np.array([bool(re.search(rx, x)) for x in d["labels"]])[L[T[seen][:, 0]]]]
+            seen = seen_
             if isinstance(limit, tuple):
                 fn = facing(P, T[ids]); fn *= np.where(fn[:, 2:] < 0, -1, 1)
                 first = fn[np.argmin(np.linalg.norm(P[T[ids]].mean(1) - seed, axis=1))]
