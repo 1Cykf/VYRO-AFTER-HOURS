@@ -101,6 +101,16 @@ def raptor_lamps(images, p):
     return codes
 
 
+def raptor_lens(face):
+    """The square projector windows (or their frames) in the cut-up lamps."""
+    def pick(P):
+        V = P.reshape(-1, 3, 3); c = V.mean(1); n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-15)
+        x, y = np.abs(np.abs(c[:, 0]) - .77), np.minimum(np.abs(c[:, 1] - 1.036), np.abs(c[:, 1] - 1.156))
+        window = (np.abs(n[:, 2]) > .93) & (np.abs(c[:, 2] + 2.646) < .012) & (x < .042) & (y < .03)
+        return np.repeat(window if face else ~window & (x < .056) & (y < .036) & (c[:, 2] < -2.6), 3)
+    return pick
+
+
 def raptor_marks(images, p):
     """Badges and stripes, cut out along their own edges."""
     im = images[p["img"]].convert("RGBA").resize((1536, 1536), Image.BICUBIC); a = np.asarray(im, float) / 255; lum = a[..., :3].mean(2)
@@ -461,6 +471,8 @@ CARS = {
             (r"^(?!Light|Logo)", lambda P: (P[:, 1] < .65) | (P[:, 2] < -1.3), MATTE_BLACK, (CHROME,)),
             (r"^Light\|", lambda P: (P[:, 2] > 1) & (P[:, 0].__abs__() > 1.0), RED_LENS, (CREAM,)),
             (r"^Light\|", lambda P: P[:, 2] > 1, HEADLAMP, (CREAM,)),
+            (r"^Light\|", raptor_lens(False), CHROME, (GLOSS_BLACK, METAL)),
+            (r"^Light\|", raptor_lens(True), HEADLAMP, (GLOSS_BLACK, METAL, CHROME)),
             # clear covers over the front lamps and smoked red ones over the tail lamps
             (r"^Light_glass", lambda P: P[:, 2] < -1.9, CLEAR_GLASS, (GLASS,)),
             (r"^Light_glass", lambda P: P[:, 2] > 1.9, SMOKED, (GLASS,)),
