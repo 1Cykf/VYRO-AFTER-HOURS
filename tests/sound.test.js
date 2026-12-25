@@ -5,9 +5,9 @@ import {readFileSync,existsSync} from "node:fs";
 const code=readFileSync("assets/index-CobbB2bV.js","utf8");
 
 test("every music track in the menu has its file",()=>{
-  const names=JSON.parse(code.match(/\bKr=(\["The End of the World"[^\]]*\])/)[1]);
-  assert.ok(names.length>=3);
-  for(const name of names)assert.ok(existsSync(`sound/${name}.mp3`),name);
+  const names=JSON.parse(code.match(/\bKr=(\["Carpathian Skyline"[^\]]*\])/)[1]);
+  assert.ok(names.length>=12);
+  for(const name of names)assert.ok(existsSync(`sound/${name}.m4a`),name);
 });
 
 test("sound runs at full quality even through a headset in call mode",()=>{
