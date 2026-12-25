@@ -137,3 +137,23 @@
 @media(pointer:coarse) and (min-height:561px){#overlay .garageSide .row{min-height:44px}}
 @media(prefers-reduced-motion:reduce){#overlay .garageTabs button,#overlay .garageStrip .carCard,#overlay .garageStrip .carCard img,#overlay .garageSide .row{transition:none}}
 @media(max-aspect-ratio:929/1000){#overlay.garage .panel{padding-top:calc(16px + env(safe-area-inset-top,0px))}#overlay.garage .panel .panelHead{display:none}#overlay.garage .panel .stack{margin-top:8px;padding:0}}
+
+.musicPlayer{
+ position:absolute;z-index:3;left:50%;bottom:calc(var(--bottom)*.9);transform:translateX(-50%);
+ display:flex;align-items:center;gap:2px;height:44px;padding:0 4px;pointer-events:auto;
+ border-radius:2rem;background:#0e151d9c;color:#fff;font-size:15px;
+}
+.musicPlayer button{
+ display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;
+ background:none;color:#ffffffd9;cursor:pointer;transition:background .16s ease,color .16s ease;
+}
+.musicPlayer button:hover{background:#ffffff1c;color:var(--gold)}
+.musicPlayer button:active{background:#ffffff33}
+.musicPlayer button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.musicTitle{display:grid;gap:5px;width:11.5em;text-align:center;line-height:1.1}
+.musicTitle b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;letter-spacing:.02em}
+.musicTitle i{display:block;height:2px;border-radius:2px;overflow:hidden;background:#ffffff2e}
+.musicTitle em{display:block;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .5s linear}
+.musicPlayer.silent .musicTitle{opacity:.55}
+@media(max-width:750px){.musicPlayer{font-size:13px}.musicTitle{width:9.5em}}
+@media(prefers-reduced-motion:reduce){.musicTitle em{transition:none}}
