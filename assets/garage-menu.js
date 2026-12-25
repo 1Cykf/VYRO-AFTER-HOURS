@@ -1,6 +1,6 @@
 // The garage screen: car details and Restore original at the top left, colours and customisation on
 // the right, and every car in a strip along the bottom.
-import {carClasses,classCars,classOf} from './car-classes.js?v=2';
+import {carClasses,classCars,classOf} from './car-classes.js?v=3';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // cars: every [{id,name}] in strip order; carClass picks which ones show. options: finished option rows, Colour first.
@@ -14,7 +14,7 @@ export function garageMarkup({maker,car,stats,paints,paint,cars,carClass='all',c
     side:`<section class="garageSide" aria-label="Customise">${options[0]}<div class="swatches">${swatches}</div>${options.slice(1).join('')}</section>`,
     tabs:`<div class="garageTabs" role="group" aria-label="Car categories">${tab('all','All',cars.length)}${carClasses.map(([key,label,ids])=>tab(key,label,ids.length)).join('')}</div>`,
     strip:`<nav class="garageStrip" data-class="${carClass}" aria-label="Cars">${cars.filter(c=>shown.includes(c.id)).map(({id,name})=>
-      `<button class="row carCard" data-action="car-${id}"${id===current?' aria-current="true"':''}><img src="./plates/garage/${id}.webp?v=19" width="360" height="180" alt="" loading="lazy" decoding="sync" draggable="false"><span>${esc(name)}</span><span class="end">${id===current?check:''}</span></button>`).join('')}</nav>`,
+      `<button class="row carCard" data-action="car-${id}"${id===current?' aria-current="true"':''}><img src="./plates/garage/${id}.webp?v=20" width="360" height="180" alt="" loading="lazy" decoding="sync" draggable="false"><span>${esc(name)}</span><span class="end">${id===current?check:''}</span></button>`).join('')}</nav>`,
   };
 }
 

@@ -45,6 +45,7 @@ CLEAR_GLASS = 23
 ORANGE = 24
 SMOKED = 26   # see-through red lid of a tail lamp
 HOLLOW = 27   # the dark inside of a tail lamp
+STOP = 28     # a red lens that only the brakes light
 
 
 
@@ -162,6 +163,25 @@ def dark_mesh(limit, bar=GLOSS_BLACK, hole=MATTE_BLACK):
         im = images[p["img"]].convert("L"); im = im.resize((im.width * 4, im.height * 4), Image.BICUBIC)
         return np.where(np.asarray(im, float) > limit, bar, hole)
     return read
+
+
+def within(x, y, z=(-9, 9)):
+    """Points inside a box, the same on both sides of the car."""
+    return lambda P: ((np.abs(P[:, 0]) >= x[0]) & (np.abs(P[:, 0]) <= x[1]) & (P[:, 1] >= y[0]) & (P[:, 1] <= y[1])
+                      & (P[:, 2] >= z[0]) & (P[:, 2] <= z[1]))
+
+
+def comb(across, down, bar=GLOSS_BLACK, hole=MATTE_BLACK, wall=.17):
+    """Honeycomb for grilles whose mesh is only a bump map in the source: this
+    many cells across and down one repeat of the picture."""
+    n = 96
+    y, x = np.mgrid[0:n * down, 0:n * across] / n
+    best = np.full(x.shape, 9.)
+    for ox, oy in ((0, 0), (.5, .5), (0, 1), (1, 0), (1, 1)):
+        u, v = np.abs((x - ox + .5) % 1 - .5), np.abs((y - oy + .5) % 1 - .5) * 1.0
+        best = np.minimum(best, np.maximum(u * 1.18, u * .59 + v * 1.02))
+    codes = np.where(best > .5 * (1 - wall) * .86, bar, hole)
+    return lambda images, p: codes
 
 
 def ferrari_banner(images, p):
@@ -1845,6 +1865,200 @@ CARS = {
             (r"^glass", GLASS),
             (r"^carpaint", PAINT),
             (r"^material", INTERIOR),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "lincoln-continental-mark-v": {
+        "src": "lincoln_continental_mark_v__www.vecarz.com.glb",
+        "front": "+z", "off_centre": True, "wheelbase": 3.058, "rim": .60, "budget": (400000, 30000),
+        "cut": [(r"^Wheel", tones(dark=99, grey=CHROME, light=CHROME, cream=CHROME, yellow=CHROME, mid=.28), .006),
+                (r"^Badges", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, cream=CREAM, blue=BLUE, clear=98), .003),
+                (r"^Body", tones(dark=TRIM_BLACK, grey=CHROME, light=CHROME, cream=CHROME, yellow=TRIM_TAN, warm=.4, mid=.13), .006)],
+        "retag": [(r"^Glass\|", within((.79, 1.), (.3, .9), (2, 9)), TAIL), (r"^Glass\|", within((0, .79), (.3, .9), (2, 9)), DROP), (r"^Glass\|", lambda P: P[:, 2] < -2, DROP),
+                  (r"^Badges", within((0, .85), (.97, 1.4), (1, 9)), DROP)],
+        "rules": [
+            (r"^Wheel", "wheel"),
+            (r"^Paint", PAINT),
+            (r"^Glass", GLASS),
+            (r"^Badges", CHROME),
+            (r"^Body", CHROME),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "lincoln-navigator": {
+        "src": "lincoln_navigator_2023.glb",
+        "front": "-z", "off_centre": True, "wheelbase": 3.111, "rim": .74, "budget": (330000, 34000),
+        "retag": [(r"^veh_lights", lambda P: P[:, 2] > 1.9, TAIL), (r"^veh_lights", within((.5, .75), (1.035, 1.105), (2.43, 2.495)), STOP), (r"^headlight_glass", lambda P: P[:, 2] > 0, DROP),
+                  (r"^(vehicle_generic_glasswindows|glass_light)", lambda P: (P[:, 2] > 2) & (P[:, 1] < 1.22), DROP)],
+        "wheel_parts": r"^(chrome\.01[0-3]|black1717171\.01[2-5]|tiretread|tiresidewall|rotor_01)",
+        "rules": [
+            (r"^tire(tread|sidewall)", TYRE),
+            (r"^rotor_01", DISC),
+            (r"^chrome\.01[0-3]", CHROME),
+            (r"^black1717171\.01[2-5]", GLOSS_BLACK),
+            (r"^White_Car_Paint", PAINT),
+            (r"^glass_red_tail_dark", RED_LENS),
+            (r"^glass_red_tail", TAIL),
+            (r"^rgbab60000ff", TAIL),
+            (r"^amber", AMBER),
+            (r"^veh_lights\.003", None),   # the pool of light under a mirror
+            (r"^headlight_glass", CLEAR_GLASS),
+            (r"^veh_lights", HEADLAMP),
+            (r"^glass_light", CLEAR_GLASS),
+            (r"^(vehicle_generic_glasswindows|glass)", GLASS),
+            (r"^(chrome|Clean_chrome|ref)", CHROME),
+            (r"^rgbab6b6b6", METAL),
+            (r"^(black_dark|rgba171717)", GLOSS_BLACK),
+            (r"^woo", TRIM_TAN),
+            (r"^(speaker|seatbelt|intdfs)", TRIM_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "ferrari-roma": studio(
+        r"_Wheel1A_3D_3DWheel2A", .385, lambda P: (P[:, 2] < -1.3) & (P[:, 1] < .95) | (P[:, 2] > 1.95),
+        src="2020_ferrari_roma.glb", wheelbase=2.670, retag=[(r"LightA_", within((.54, .96), (.622, .67), (-2.2, -1.6)), CREAM, (HEADLAMP,))],
+        rules=[(r"^CHROME", CHROME), (r"^RED_GLASS", TAIL)]),
+    "honda-civic-type-r": studio(
+        r"_Wheel1A_3D_3DWheel1A", .385, lambda P: (P[:, 2] < -1.45) & (P[:, 1] < 1.) | (P[:, 2] > 1.7) & (P[:, 1] < .99),
+        cut=[(r"GrilleAlpha1A", comb(3, 3), 2e-5)],
+        src="2023_honda_civic_type_r.glb", wheelbase=2.735,
+        retag=[(r"LightA_", within((.65, .745), (.828, .907), (1.9, 2.03)), CREAM, (TAIL,)), (r"LightA_", within((.51, .655), (.848, .92), (1.99, 2.09)), CREAM, (TAIL,)),
+               (r"LightA_", within((.815, .85), (.63, .705), (-1.9, -1.6)), CREAM, (HEADLAMP,))], rules=[(r"^RED_GLASS", TAIL), (r"LicensePlate", CREAM), (r"InteriorColourZone", "trim")]),
+    "byd-yangwang-u9": {
+        "src": "2024_byd_yangwang_u9.glb",
+        "front": "+z", "wheelbase": 2.900, "rim": .76, "budget": (330000, 34000),
+        "cut": [(r"^MAT_Lights", glow(.24), 5e-5),
+                (r"Details_EXT", tones(dark=GLOSS_BLACK, grey=TRIM_GREY, light=CHROME), 2.5e-5),
+                (r"Details_Grid", tones(dark=MATTE_BLACK, mid=.13), 4e-5),
+                (r"_Wheel1A_3D_3DWheel1", wheel_sheet(.39, RED_LENS, True), 5e-5)],
+        "wheel_parts": r"MAT_Tire_(Hub|Disk)",
+        "retag": [(r"Details_(MAT|INT)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"^MAT_Glass", lambda P: (P[:, 2] < -1.4) | (P[:, 2] > 1.95), DROP),
+                  (r"^MAT_Lights", within((.665, .81), (.825, .905), (2.1, 2.3)), CREAM, (TAIL,)),
+                  (r"^MAT_Lights", lambda P: (P[:, 2] < -1.7) & ((P[:, 1] < .56) | (np.abs(P[:, 0]) > .865)), CREAM, (HEADLAMP,))],
+        "rules": [
+            (r"_Wheel1A_3D_3DWheel1", TYRE),
+            (r"MAT_Tire_Hub", METAL),
+            (r"MAT_Tire_Disk", DISC),
+            (r"MAT_Tire_Brake", CALIPER),
+            (r"Carpaint", PAINT),
+            (r"U9__Carbon", INTERIOR),
+            (r"^MAT_Glass", GLASS),
+            (r"^MAT_Lights", "lamp"),
+            (r"Details_INT", "trim"),
+            (r"Details_(MAT|EXT)", "auto"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "mitsubishi-eclipse-95": studio(
+        r"_Wheel1A_3D_3DWheel1A", .385, lambda P: (P[:, 2] < -1.3) & (P[:, 1] < .85),
+        cut=[(r"\dPaint_", tones(dark=GLOSS_BLACK, grey=GLOSS_BLACK, light=PAINT, cream=CREAM, red=RED_LENS, yellow=PAINT, blue=BLUE), 8e-6)],
+        src="1995_mitsubishi_eclipse_robocar_fast__furious.glb", wheelbase=2.510, wheel_parts=r"^(fake_)?disk",
+        retag=[(r"LightA_", within((.68, .77), (.5, .59), (-1.85, -1.7)), CREAM, (HEADLAMP,))],
+        rules=[(r"UnderLight|^emiss|1995Grille1A", None), (r"1995Grille3A", TRIM_GREY), (r"^(fake_)?disk", DISC), (r"^red_glass", TAIL)]),
+    "lykan-hypersport": studio(
+        r"_Wheel1A_3D_3", .385, lambda P: (P[:, 2] < -1.3) & (P[:, 1] < .8) | (P[:, 2] > 1.9),
+        cut=[(r"Grille1A", comb(1, 1), 2e-5), (r"ManufacturerP_", PLATE, 3e-6, None, 1.2e-4)],
+        retag=[(r"LightA_", within((.4, .65), (.39, .5), (-2.2, -1.85)), CREAM, (HEADLAMP,))],
+        src="2015_w_motors_lykan_hypersport.glb", wheelbase=2.625, budget=(480000, 34000), rules=[(r"ManufacturerP_", CREAM), (r"^Red_glass", TAIL)]),
+    "shelby-gt350": {
+        "src": "1965_ford_mustang_shelby_gt350.glb",
+        "front": "+z", "wheelbase": 2.743, "rim": .62, "budget": (330000, 34000),
+        "cut": [(r"^ChassisBody0CLight", tones(dark=GLOSS_BLACK, grey=99, light=99, cream=99, mid=.25), 2e-5),
+                (r"^ChassisBody0CBadge", tones(dark=GLOSS_BLACK, grey=CHROME, light=CREAM, cream=CREAM, blue=BLUE, clear=98, high=.75), 8e-6),
+                (r"^ManufacturerPlate", PLATE, 3e-6, None, 1.2e-4),
+                (r"^Chassis\w*Grille", tones(dark=MATTE_BLACK, grey=TRIM_BLACK, light=TRIM_GREY, mid=.1, high=.4, clear=98), 5e-5),
+                (r"^Wheel2A", wheel_sheet(.40, RED_LENS, True), 5e-5)],
+        "retag": [(r"^Chassis(Coloured|Interior|Engine)", lambda P: P[:, 1] > -9, RED_LENS, (TAIL, BRAKE)),
+                  (r"^Windiwws|^ChassisGlassInside", lambda P: (P[:, 2] < -1.9) & (P[:, 1] < .85), DROP),
+                  (r"^ChassisBody0CLight", within((.6, .8), (.3, .5), (-9, -1.9)), AMBER, (HEADLAMP,))],
+        "rules": [
+            (r"^Wheel2A", "wheel"),
+            (r"^SpareTire", None),
+            (r"^Caliper", CALIPER),
+            (r"^ChassisPaint", PAINT),
+            (r"^Windiwws|^ChassisGlassInside", GLASS),
+            (r"^ChassisGlassSG1", TAIL),
+            (r"^ChassisGlassSG3", AMBER),
+            (r"^ChassisBody0CLight", "lamp"),
+            (r"^ChassisBody0CBadge", CHROME),
+            (r"^ManufacturerPlate", CREAM),
+            (r"Interior", "trim"),
+            (r"^Chassis(Coloured|Engine0BEngine)", "auto"),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "gmc-canyon-at4x": {
+        "src": "2023_gmc_canyon_at4x.glb",
+        "front": "+z", "wheelbase": 3.337, "rim": .58, "budget": (330000, 34000),
+        "wheel_parts": r"17inch|hummer_wheel",
+        "plates": [{"text": "CANYON", "at": (0, .665), "size": (.31, .13)}, {"text": "CANYON", "at": (0, .55), "size": (.31, .13), "front": True}],
+        "cut": [(r"^(badges|GMC_RimLogo)", tones(dark=GLOSS_BLACK, grey=CHROME, light=CHROME, red=RED_LENS, clear=98), .002)],
+        "retag": [(r"[Tt]aillights_chromered", within((.77, .84), (.91, 1.03), (2.5, 2.56)), STOP),
+                  (r"[Tt]aillights_", within((.76, .875), (1.06, 1.16), (2.4, 2.56)), CREAM, (CHROME, METAL)),
+                  (r"headlights_", within((.59, .91), (1.07, 1.18), (-2.6, -2.2)), CREAM, (HEADLAMP,))],
+        "rules": [
+            (r"^Tyre", TYRE),
+            (r"^Breaks", DISC),
+            (r"^CarPaint", PAINT),
+            (r"17inch.*chrome", METAL),
+            (r"17inch", GLOSS_BLACK),
+            (r"[Tt]aillights_chromered", TAIL),
+            (r"^red_glass", None),
+            (r"^oraange_glass", AMBER),
+            (r"^Chromeorange", AMBER),
+            (r"^Glass_T.*(sunroof|[Rr]oof)", GLASS),
+            (r"^Glass_(Light|T|Fog)", CLEAR_GLASS),
+            (r"^windows|^[Gg]lass", GLASS),
+            (r"^plate", GLOSS_BLACK),
+            (r"headlights_chrome|headlights_alum", HEADLAMP),
+            (r"^Red_Pls|^AlimBr_Red", RED_LENS),
+            (r"^Gold", TRIM_GREY),
+            (r"^alumbrush", TRIM_GREY),
+            (r"^(ChromeR|Chrome_B|badges)", CHROME),
+            (r"^(Leather_White|Leather_Gray)", TRIM_GREY),
+            (r"^(Leather|seatpattern|Stitch|floor)", TRIM_BLACK),
+            (r"^Plas_SH", GLOSS_BLACK),
+            (r".", MATTE_BLACK),
+        ],
+    },
+    "cadillac-ct5v-blackwing": studio(
+        r"_Wheel1A_3D_3D", .385, lambda P: (P[:, 2] < -1.45) & (P[:, 1] < .95) | (P[:, 2] > 2.05) & (P[:, 1] < 1.),
+        cut=[(r"Grille[13]A", comb(4, 3), 2e-5), (r"ManufacturerPl_", PLATE, 3e-6, None, 1.2e-4)],
+        retag=[(r"LightA_", within((.69, .8), (.68, .9), (2.02, 2.24)), STOP, (TAIL,)),
+               (r"LightA_", within((.74, .835), (.31, .8), (-2.2, -1.77)), CREAM, (HEADLAMP,))],
+        src="2022_cadillac_ct5-v_blackwing.glb", wheelbase=2.947, budget=(420000, 34000), rules=[(r"ManufacturerPl_", CREAM), (r"InteriorTillin", "trim"), (r"_CallipersCall", CALIPER), (r"^red_glass", TAIL)]),
+    "mercedes-gls": {
+        "src": "mersedes-_benz_gls.glb",
+        "front": "+z", "off_centre": True, "wheelbase": 3.135, "rim": .76, "budget": (330000, 34000),
+        "wheel_parts": r"wheel_stoc|Object_4",
+        "retag": [(r"^gls_rear", within((.75, .85), (1.12, 1.165), (2.3, 2.44)), AMBER), (r"^gls_rear", within((.73, .88), (1.07, 1.106)), CREAM),
+                  (r"^gls_rear", within((.47, .69), (1.11, 1.18)), STOP), (r"^RearDoor", lambda P: P[:, 1] > 0, STOP)],
+        "rules": [
+            (r"Object_4", TYRE),
+            (r"^gls_kaki.*wheel_stoc", GLOSS_BLACK),
+            (r"wheel_stoc", METAL),
+            (r"caliper", CALIPER),
+            (r"^amdb11_brake", DISC),
+            (r"gavril|block_v8|_dvig|engine_stock|subframe|swaybar|halfshaft|strut|spring|lowerarm", None),
+            (r"^gls_paint", PAINT),
+            (r"^gls_stop", BRAKE),
+            (r"^gls_run", TAIL),
+            (r"^gls_rear", RED_LENS),
+            (r"^RearDoor", CREAM),
+            (r"^gls_sig[lr]", AMBER),
+            (r"^lsiggls", CREAM),
+            (r"^gls_(fara|svet)", HEADLAMP),
+            (r"^gls_glass_1.*gls_headl", CLEAR_GLASS),
+            (r"^gls_glass_1.*gls_ta", None),
+            (r"^mirror", CHROME),
+            (r"lightglass|taillightglass", None),
+            (r"^gls_glass_1.*bumper_F", GLOSS_BLACK),
+            (r"^gls_glass_1.*dash", None),
+            (r"^gls_glass_1|^gls_carbonn.*sunroof", GLASS),
+            (r"gls_(steer|seat|int|dash)|doorpanel|dash_|int_|^gls_(interior|leather|wood|seatbelt)", "trim"),
+            (r"^(gls_black_chrome|black_chrome|amdb11_misc)", CHROME),
+            (r"^gls_kaki", GLOSS_BLACK),
             (r".", MATTE_BLACK),
         ],
     },

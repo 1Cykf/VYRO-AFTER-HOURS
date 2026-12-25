@@ -498,6 +498,115 @@ def silver(add):
     for s in (-1, 1): add(tube([(s * .16, .702, .10), (s * .32, .716, .02), (s * .48, .708, .05), (s * .60, .690, .20), (s * .64, .676, .45)], .0035), (.35, .82, 1.), GLOSS)
 
 
+def grain(w, h, seed=5):
+    """Dark walnut veneer, grain along the width."""
+    r = np.random.default_rng(seed); y, x = np.mgrid[0:h, 0:w]; v = np.zeros((h, w))
+    for f, a in ((3, 1.), (8, .6), (21, .35), (55, .2)):
+        n = r.random((f + 3, 9)); u = y / h * f + .35 * np.sin(x / w * 6.3 * r.uniform(.6, 1.6) + r.uniform(0, 6)); i = np.clip(u.astype(int), 0, f + 1); t = u - i; k = x / w * 7; j = k.astype(int); q = k - j
+        at = lambda a_, b_: n[a_, b_]; v += a * ((at(i, j) * (1 - q) + at(i, j + 1) * q) * (1 - t) + (at(i + 1, j) * (1 - q) + at(i + 1, j + 1) * q) * t)
+    v = (v - v.min()) / np.ptp(v); line = .5 + .5 * np.sin(v * 46)
+    return np.array([.17, .075, .03]) + (.62 * v + .38 * line)[..., None] * np.array([.27, .145, .065])
+
+
+def mark_v(add, aspect=2.4):
+    """Cabin of the 1977 Continental Mark V. Its source has door cards, glass and roof only."""
+    camel, tan, carpet, brown, black, chrome = (.50, .345, .20), (.56, .40, .245), (.20, .125, .075), (.105, .068, .045), (.032, .031, .032), (.74, .75, .76)
+    # Dash: padded top with a hood, a full-width veneer panel under it, knee pad
+    pad = spline([(-.96, .895), (-.80, .952), (-.62, .992), (-.50, 1.004), (-.452, .998), (-.434, .980), (-.440, .962), (-.468, .955), (-.500, .950)], 8)
+    add(extrude(pad, -.80, .80, 20), brown, LEATHER); add(stitches([(-.78, .9985, -.462), (.78, .9985, -.462)], (0, .9, .4)), (.62, .47, .30), PLASTIC)
+    knee = spline([(-.505, .800), (-.462, .800), (-.436, .786), (-.432, .752), (-.452, .700), (-.52, .640), (-.64, .600)], 8); add(extrude(knee, -.80, .80, 20), camel, LEATHER)
+    for x0, x1 in ((-.79, -.0), (.0, .79)): add.photo(plate(x1 - x0, .158, ((x0 + x1) / 2, .874, -.497)), grain(900, 180, 5 + int(x1 > .1)), GLOSS)
+    for y in (.7985, .9515): add(turn(box(1.58, .0055, .008, .002, 3), (0, y, -.493)), chrome, METAL)
+    W = 384 * aspect; r = min(158, W * .2); at = max(r + 34, W / 2 - 390)
+
+    def bezel(x, y, w, h):
+        for a, b, c, d in ((0, h / 2, w + .012, .008), (0, -h / 2, w + .012, .008), (-w / 2, 0, .008, h), (w / 2, 0, .008, h)): add(turn(box(c, d, .016, .003, 4), (x + a, y + b, -.488)), chrome, METAL)
+        add(turn(box(w, h, .006, .002, 2), (x, y, -.4935)), (.02, .02, .021), PLASTIC)
+    for x, u in ((-.508, at), (-.308, W - at)):   # live speedometer and rev counter
+        bezel(x, .874, .134, .128); q, n, uv = plate(.128, .122, (x, .874, -.4895))
+        uv = np.stack([u + (uv[..., 0] - .5) * 2 * r * 1.08, 196 + (uv[..., 1] - .5) * 2 * r * 1.03], -1) / [W, 384]; add.live(q, n, np.clip(np.stack([uv[..., 0], 1 - uv[..., 1]], -1), .002, .998), DIALS)
+
+    def face(kind):
+        def draw(d, w, h):
+            ink = (34, 28, 22) if kind == "clock" else (236, 230, 214); font = lambda z: ImageFont.truetype(next(x for x in FONT if __import__("os").path.exists(x)), z); m = lambda a, b: (w / 2 + a * w, h / 2 + b * h)
+            if kind == "clock":
+                d.rectangle([w * .06, h * .06, w * .94, h * .94], outline=(150, 122, 66), width=5)
+                for k, t in enumerate(("XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI")):
+                    a = np.radians(k * 30 - 90); f = .36 / max(abs(np.cos(a)), abs(np.sin(a))); d.text(m(f * np.cos(a), f * np.sin(a)), t, fill=ink, font=font(27), anchor="mm")
+                for a, l, z in ((305, .19, 11), (60, .29, 7)): t = np.radians(a - 90); d.line([m(0, 0), m(l * np.cos(t), l * np.sin(t))], fill=(24, 40, 92), width=z)
+                d.ellipse([*m(-.03, -.03), *m(.03, .03)], fill=(24, 40, 92)); d.text(m(0, .15), "Continental", fill=ink, font=font(19), anchor="mm")
+            else:
+                name, lo, hi, a0 = kind
+                for k in range(9):
+                    a = np.radians(215 + k * 13.75); r0 = .52 if k % 4 else .46; d.line([(w * .5 + r0 * h * np.cos(a), h * .86 + r0 * h * np.sin(a)), (w * .5 + .6 * h * np.cos(a), h * .86 + .6 * h * np.sin(a))], fill=ink, width=6 if k % 4 == 0 else 3)
+                a = np.radians(a0); d.line([(w * .5, h * .86), (w * .5 + .56 * h * np.cos(a), h * .86 + .56 * h * np.sin(a))], fill=(228, 88, 30), width=6)
+                for t, x, y in ((lo, .12, .62), (hi, .88, .62), (name, .5, .94)): d.text((w * x, h * y), t, fill=ink, font=font(28), anchor="mm")
+        return draw
+    for y, k in ((.9075, ("FUEL", "E", "F", 300)), (.8405, ("TEMP", "C", "H", 268))):
+        bezel(-.674, y, .112, .055); add.photo(plate(.106, .049, (-.674, y, -.4892)), sign("", 320, 148, bg=(13, 13, 14), draw=face(k)), GLOSS)
+    bezel(-.146, .874, .112, .128); add.photo(plate(.106, .122, (-.146, .874, -.4892)), sign("", 320, 368, bg=(232, 224, 200), draw=face("clock")), GLOSS)
+
+    # Radio, climate slide and vents
+    add(turn(box(.262, .128, .012, .004), (.070, .874, -.492)), chrome, METAL); add(turn(box(.250, .116, .014, .003), (.070, .874, -.4905)), black, GLOSS)
+    def radio(d, w, h):
+        f = ImageFont.truetype(next(x for x in FONT if __import__("os").path.exists(x)), 30)
+        for k, t in enumerate((55, 60, 70, 80, 100, 120, 140, 160)): d.text((w * (.08 + k * .12), h * .35), str(t), fill=(120, 226, 196), font=f, anchor="mm")
+        d.line([(w * .04, h * .68), (w * .96, h * .68)], fill=(120, 226, 196), width=3); d.line([(w * .56, h * .12), (w * .56, h * .9)], fill=(238, 80, 30), width=6)
+    add.photo(plate(.140, .030, (.070, .910, -.4832)), sign("", 560, 120, bg=(8, 16, 15), draw=radio), GLOSS)
+    knob = lathe([(.0150, 0), (.0150, .012), (.0132, .0145), (0, .0145)], 32)
+    for x in (-.024, .164): add(turn(knob, (x, .905, -.4835)), chrome, METAL)
+    for k in range(5): add(turn(box(.022, .010, .010, .002, 3), (.018 + k * .026, .884, -.4825)), chrome, METAL)
+    add.photo(plate(.220, .022, (.070, .852, -.4832)), sign("OFF    LO    A/C    VENT    HEAT    DEF", 880, 88, (236, 230, 214), (13, 13, 14), .42), GLOSS); add(turn(box(.200, .003, .004, .001, 2), (.070, .834, -.482)), chrome, METAL); add(turn(box(.010, .020, .016, .003, 3), (.028, .834, -.478)), chrome, METAL)
+    def grille(x, w):
+        add(turn(box(w, .056, .012, .004), (x, .905, -.491)), chrome, METAL); add(turn(box(w - .012, .044, .014, .002), (x, .905, -.4900)), (.02, .02, .021), PLASTIC)
+        for k in range(-2, 3): add(turn(box(w - .014, .0022, .014, .001, 2), (x, .905 + k * .009, -.482), -.3), (.42, .42, .43), METAL)
+    for x in (.300, .655): grille(x, .150)
+    add.photo(plate(.150, .024, (.478, .902, -.4952)), sign("Continental", 600, 96, (226, 214, 180), (40, 22, 12), .74), GLOSS)
+    add(turn(box(.44, .005, .008, .002, 3), (.478, .846, -.492)), chrome, METAL); add(turn(box(.036, .020, .012, .004), (.478, .825, -.490)), chrome, METAL)
+
+    # Two-spoke wheel with a padded bar, in its own plane about the pivot
+    w = dict(wheel=True); R = .196; a = np.linspace(0, 2 * np.pi, 97); add(tube(np.stack([R * np.cos(a), R * np.sin(a), 0 * a], 1), .0118 * (1 + .10 * np.abs(np.cos(a * 14)) ** 6), 18, caps=False), brown, LEATHER, **w)
+    for s in (-1, 1):
+        add(tube(spline([(s * .06, -.012, .004), (s * .12, -.016, .004), (s * .190, -.022, .0)], 8), .0185, 16, flat=.6), camel, LEATHER, **w)
+        add(tube(spline([(s * .055, -.030, .013), (s * .12, -.034, .0125), (s * .176, -.039, .006)], 8), .0030, 10), chrome, METAL, **w)
+    add(turn(box(.176, .096, .044, .020), (0, -.012, .006)), camel, LEATHER, **w); add(stitches([(-.074, .026, .0275), (.074, .026, .0275)], (0, .2, .98)), (.78, .62, .42), PLASTIC, **w)
+    add(turn(box(.030, .046, .004, .002, 3), (0, -.010, .0292)), chrome, METAL, **w)
+    for q in (box(.0028, .040, .003, .0008, 2), box(.024, .0028, .003, .0008, 2)): add(turn(q, (0, -.010, .0318)), black, GLOSS, **w)
+    c = np.array([-.408, .834, -.282]); ax = np.array([0, np.sin(.30), np.cos(.30)])
+    add(turn(lathe([(.040, -.02), (.047, -.03), (.050, -.13), (.050, -.26)], 32), c, -.30), brown, PLASTIC)
+    for s, l in ((-1, .15), (1, .16)):
+        root = c - ax * .06; tip = root + np.array([s * l, .045, .02]); add(tube([root, root + (tip - root) * .6, tip], [.0055, .0055, .0055]), chrome, METAL); add(turn(lathe([(0, -.012), (.010, -.008), (.010, .012), (0, .016)], 20), tip, 0, s * 1.3), brown, GLOSS)
+
+    # Carpet, tunnel, mats, pedals
+    add(turn(box(1.70, .03, 2.7, .004), (0, .30, .45)), carpet, FABRIC); add(turn(box(1.66, .34, .03, .004), (0, .46, -.86), -.5), carpet, FABRIC)
+    t = np.linspace(0, np.pi, 13); add(extrude_z(np.stack([.17 * np.cos(t), .31 + .10 * np.sin(t) ** .8], 1), -.86, .1), carpet, FABRIC)
+    for x in (-.45, .45): add(turn(box(.46, .014, .50, .006), (x, .322, -.42)), (.27, .175, .105), FABRIC)
+    for x, w_, h, y, z in ((-.46, .16, .065, .46, -.66), (-.24, .06, .19, .43, -.70)):
+        add(turn(box(w_ + .01, h + .01, .012, .005), (x, y, z), -.6), chrome, METAL); add(turn(box(w_, h, .016, .005), (x, y + .002, z + .003), -.6), black, PLASTIC)
+        for k in range(-2, 3): add(turn(box(w_ * .86, .005, .004, .002, 3), (x, y + .006 + k * h * .15, z + .012 - k * h * .1), -.6), (.08, .08, .085), PLASTIC)
+
+    # Pillow seats with buttons, centre armrest, rear bench
+    def pillow(x, y, z, w_, h, tilt, tag=camel):
+        add(turn(box(w_, h, .085, .036, 6), (x, y, z), tilt), tag, LEATHER); n = np.array([0, np.sin(-tilt), np.cos(tilt)])
+    for s in (-1, 1):
+        add(turn(box(.60, .17, .60, .06), (s * .385, .575, .28)), camel, LEATHER); add(turn(box(.60, .62, .15, .06), (s * .385, .85, .655), .22), camel, LEATHER)
+        for k in range(3):
+            add(turn(box(.186, .056, .50, .026, 6), (s * .385 + (k - 1) * .186, .668, .265)), tan, LEATHER)
+            for z in (.13, .28, .42): add(turn(lathe([(0, .006), (.008, .004), (.010, 0)], 14), (s * .385 + (k - 1) * .186, .694, z), -np.pi / 2), brown, LEATHER)
+        for y, z in ((.78, .575), (.93, .605), (1.06, .636)): add(turn(box(.55, .135, .06, .028, 6), (s * .385, y, z), .22), tan, LEATHER)
+        add(turn(box(.27, .16, .09, .04), (s * .385, 1.20, .70), .1), camel, LEATHER)
+    add(turn(box(.15, .11, .36, .035), (0, .665, .34)), camel, LEATHER); add(turn(box(1.34, .20, .56, .06), (0, .56, 1.02)), camel, LEATHER); add(turn(box(1.34, .56, .16, .06), (0, .84, 1.33), .3), camel, LEATHER)
+
+    # Door furniture: veneer strip, armrest with switches, pull handle
+    for s in (-1, 1):
+        x = s * .800; q, n, uv = plate(.98, .050, (0, 0, 0)); q, n = turn((q, n), (s * .7985, .800, .06), 0, -s * np.pi / 2); add.photo((q, n, uv), grain(700, 60, 9), GLOSS)
+        for y in (.772, .828): add(turn(box(.008, .005, 1.0, .002, 3), (s * .7975, y, .06)), chrome, METAL)
+        add(turn(box(.095, .065, .56, .026), (s * .765, .700, .13)), camel, LEATHER); add(turn(box(.060, .010, .15, .004), (s * .757, .735, -.03)), chrome, METAL)
+        for k in range(3): add(turn(box(.018, .010, .024, .003, 3), (s * .757, .741, -.075 + k * .042)), black, GLOSS)
+        add(tube(spline([(s * .795, .865, -.36), (s * .770, .868, -.35), (s * .768, .868, -.26), (s * .795, .865, -.25)], 7), .0070), chrome, METAL)
+    mirror(add, (-.01, 1.178, -.365), stem=.085)
+
+
 def flying_b(span, thick=.0022, feathers=8):
     """Bentley's winged badge facing +z: (bright metal mesh, black disc panel, B picture)."""
     parts = []; k = span / .080
