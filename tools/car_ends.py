@@ -155,4 +155,4 @@ def finish(path, build, done, inside=None):
         T = T[~((np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1) & ~np.isin(tag, (PAINT, GLASS)))]
     e = Ends(V, T, k, lite); build(e); V, T, note = e.result()
     with open(path, "wb") as h: h.write(b[:28] + struct.pack("<2I", len(V), T.size) + V.astype("<i2").tobytes() + T.astype("<u4").tobytes() + rest)
-    print(path, note, f"now {len(T)} triangles, {len(V)} vertices")
+    print(path, note, f"now {len(T)} triangles, {len(V)} vertices"); return True

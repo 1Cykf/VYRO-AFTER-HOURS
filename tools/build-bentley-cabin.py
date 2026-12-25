@@ -5,6 +5,7 @@ The converter had turned the car's interior pictures upside down and left the
 rest one charcoal. The cabin's own shapes are kept from this repository's
 history and given hide, piping, walnut and chrome; the instruments, screen
 surround, seats, steering wheel and small fittings are made here."""
+import functools
 import gzip
 import importlib.util
 import os
@@ -50,6 +51,18 @@ def charts(q, uv, m):
     w = np.unique(key, axis=0, return_inverse=True)[1].reshape(-1, 3)
     g = coo_matrix((np.ones(2 * len(w)), (np.r_[w[:, 0], w[:, 1]], np.r_[w[:, 1], w[:, 2]])), (w.max() + 1,) * 2)
     return connected_components(g, False)[1][w[:, 0]]
+
+
+def split(q, n, uv, m, value, cut):
+    """Divide the triangles that straddle value(points) = cut, so a change of colour there has a clean edge."""
+    d = value(q) - cut; d = np.where(np.abs(d) < 2e-4, 0, d); s = (d.max(1) > 0) & (d.min(1) < 0); out = [(q[~s], n[~s], uv[~s], m[~s])]
+    Q, N, U, M, D = q[s], n[s], uv[s], m[s], d[s]; lone = np.argmax(np.sign(D) * -np.sign(D.sum(1, keepdims=True)) + (np.sign(D) * -np.sign(np.sign(D).sum(1, keepdims=True))) * 9, 1)
+    i = np.arange(len(Q)); o = np.stack([lone, (lone + 1) % 3, (lone + 2) % 3], 1); Q, N, U = (v[i[:, None], o] for v in (Q, N, U)); D = D[i[:, None], o]
+    ta, tb = (np.clip(D[:, 0] / np.where(D[:, 0] - D[:, j] == 0, 1, D[:, 0] - D[:, j]), 0, 1)[:, None] for j in (1, 2))
+    mix = lambda v: (v[:, 0], v[:, 1], v[:, 2], v[:, 0] + (v[:, 1] - v[:, 0]) * ta, v[:, 0] + (v[:, 2] - v[:, 0]) * tb)
+    for f in ((0, 3, 4), (3, 1, 2), (3, 2, 4)): out.append((*(np.stack([mix(v)[j] for j in f], 1) for v in (Q, N, U)), M))
+    q, n, uv, m = (np.concatenate(v) for v in zip(*out)); ok = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 1e-9
+    return q[ok], n[ok], uv[ok], m[ok]
 
 
 def quilt(w, h, colour, pitch=46, thread=THREAD):
@@ -149,10 +162,11 @@ def padding(spine, across, half, deep, wing, seg=44, power=.62):
     return g, n, u, v
 
 
-def seat(add, x):
+def seat(add, x, dz=0., SADDLE=SADDLE, CREAM=CREAM, quilt=quilt, crest=True):
     """Bucket seat: quilted centre, plain wings, cream piping, embroidered headrest."""
     across = np.array([1., 0, 0])
     def pad(line, wide, thick, wing, pic, ends=.10):
+        line = line + [0, 0, dz]
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]; s /= s[-1]
         e = np.sqrt(np.clip(1 - np.clip(1 - s / ends, 0, 1) ** 2, .0, 1)) * np.sqrt(np.clip(1 - np.clip(1 - (1 - s) / ends, 0, 1) ** 2, .0, 1)); e = np.maximum(e, .02)
         g, n, u, v = padding(line, across, wide(s) * (.80 + .20 * e), thick * e, wing(s) * e)
@@ -167,10 +181,20 @@ def seat(add, x):
     pad(spline([(x, .41, .095), (x, .55, .118), (x, .72, .160), (x, .90, .212), (x, .995, .245)], 9), lin(.225, .25, .26, .235, .175), .062, lin(.020, .044, .046, .028, .006), quilt(420, 720, SADDLE, 60))
     head = quilt(300, 200, SADDLE, 400, SADDLE) * 1.0
     pad(spline([(x, 1.030, .235), (x, 1.10, .246), (x, 1.195, .262)], 9), lin(.122, .135, .118), .043, lin(0, 0), np.full_like(head, 1) * SADDLE, .3)
-    m, panel, pic = flying_b(.105, .0004)
-    add(turn(m, (x, 1.118, .2045), -.10, np.pi), CREAM, LEATHER)
-    for s in (-1, 1): add(tube([(x + s * .05, .985, .246), (x + s * .05, 1.05, .248)], .006, 10), CHROME, CHROME_M)
-    add(turn(box(.40, .16, .40, .03), (x, .31, -.12)), CARPET, FABRIC)
+    if crest: add(turn(flying_b(.105, .0004)[0], (x, 1.118, .2045), -.10, np.pi), CREAM, LEATHER)
+    for s in (-1, 1): add(tube([(x + s * .05, .985, .246 + dz), (x + s * .05, 1.05, .248 + dz)], .006, 10), CHROME, CHROME_M)
+    add(turn(box(.40, .16, .40, .03), (x, .31, -.12 + dz)), CARPET, FABRIC)
+
+
+def cover(add, w, line, z, h, colour, kind, edge=.012, rings=9):
+    """Padded cover inside a closed outline."""
+    c = line[:-1].mean(0); r = np.linspace(1, 0, rings)
+    prof = z + h * (1 - r ** 3.2); g = np.stack([np.c_[c[0] + (line[:, 0] - c[0]) * k, c[1] + (line[:, 1] - c[1]) * k, np.full(len(line), p)] for k, p in zip(r, prof)])
+    side = np.stack([np.c_[line[:, 0], line[:, 1], np.full(len(line), z - edge)], g[0]])
+    t = np.gradient(line[:, :2], axis=0); t[0] = t[-1] = line[1, :2] - line[-2, :2]; out = np.stack([t[:, 1], -t[:, 0], 0 * t[:, 0]], 1); out /= np.linalg.norm(out, axis=1, keepdims=True)
+    if ((line[:, :2] - c[:2]) * out[:, :2]).sum() < 0: out = -out
+    slope = h * 3.2 * r ** 2.2 / .055; n = out[None] * slope[:, None, None] + [0, 0, 1.]; n[0] += out * .8; n /= np.linalg.norm(n, axis=2, keepdims=True)
+    add(surface(side, np.broadcast_to(out, side.shape)), colour, kind, **w); add(surface(g, n), colour, kind, **w)
 
 
 def wheel(add):
@@ -185,15 +209,7 @@ def wheel(add):
     for ang in (.36, np.pi - .36, -.95, np.pi + .95):   # seams across the rim
         t = np.linspace(-2.2, 2.2, 17); d = np.array([np.cos(ang), np.sin(ang), 0]); add(tube(d * (RIM + .0162 * np.sin(0)) + np.stack([-d[0] * np.cos(t) * .0163, -d[1] * np.cos(t) * .0163, np.sin(t) * .0163], 1), .0007, 6), BLACK, PLASTIC, **w)
 
-    def dome(line, z, h, colour, kind, edge=.012, rings=9):
-        """Padded cover inside a closed outline."""
-        c = line[:-1].mean(0); r = 1 - np.linspace(1, 0, rings) ** 2.2; r = np.r_[1, 1, r[::-1][1:]] if False else np.linspace(1, 0, rings)
-        prof = z + h * (1 - r ** 3.2); g = np.stack([np.c_[c[0] + (line[:, 0] - c[0]) * k, c[1] + (line[:, 1] - c[1]) * k, np.full(len(line), p)] for k, p in zip(r, prof)])
-        side = np.stack([np.c_[line[:, 0], line[:, 1], np.full(len(line), z - edge)], g[0]])
-        t = np.gradient(line[:, :2], axis=0); t[0] = t[-1] = line[1, :2] - line[-2, :2]; out = np.stack([t[:, 1], -t[:, 0], 0 * t[:, 0]], 1); out /= np.linalg.norm(out, axis=1, keepdims=True)
-        if ((line[:, :2] - c[:2]) * out[:, :2]).sum() < 0: out = -out
-        slope = h * 3.2 * r ** 2.2 / .055; n = out[None] * slope[:, None, None] + [0, 0, 1.]; n[0] += out * .8; n /= np.linalg.norm(n, axis=2, keepdims=True)
-        add(surface(side, np.broadcast_to(out, side.shape)), colour, kind, **w); add(surface(g, n), colour, kind, **w)
+    dome = functools.partial(cover, add, w)
     half = [(0, .056), (.040, .055), (.070, .048), (.079, .034), (.074, .010), (.064, -.022), (.054, -.052), (.045, -.070), (.026, -.080), (0, -.082)]
     pts = half + [(-x, y) for x, y in half[-2:0:-1]]
     line = np.c_[spline(pts, 5, True), np.zeros(5 * len(pts) + 1)]
@@ -221,7 +237,7 @@ def wheel(add):
 
 def piping(add, at, side_strip):
     """One unbroken cream cord where the dash roll and the door tops are sewn."""
-    for s in (1, -1): add(tube(spline(at * [s, 1, 1], 6), .0040, 10), CREAM, LEATHER)
+    for s in (1, -1): add(tube(spline(at * [s, 1, 1], 6), .0040, 10), DARK, LEATHER)
     strip = side_strip
     for s in (1, -1): add(tube(spline(strip * [-s, 1, 1], 6), .0042, 10), CHROME, CHROME_M)
 
@@ -319,6 +335,11 @@ def surfaces(q, n, uv, m, k):
     job[(z < -1.06) & (y < .93)] = None
     job[(lo[:, 0] > .062) & (hi[:, 0] < .108) & (lo[:, 1] > .60) & (hi[:, 1] < .66) & (lo[:, 2] > -.345) & (hi[:, 2] < -.265)] = None
     job[(np.abs(q[..., 0]).max(1) < .031) & (y > .664) & (y < .752) & (z > -.33) & (z < -.26) & (job == "saddle")] = "dark"
+    # one colour each for the kick panel, the front of the door, the window sill and the foot of the pillar
+    soft = np.isin(job.astype(str), ("dark", "saddle", "carpet", "switch", "linen", "quilt", "veneer", "black")) & (ax > .60)
+    job[soft & (y > .40) & (y < .80) & (z < -.50) & (z > -.95) & (hi[:, 1] - lo[:, 1] > .02) & (job != "black")] = "dark"
+    w = soft & (y > .50) & (y < .80) & (z >= -.50) & (z < .30) & (job != "quilt") & (job != "black"); job[w] = np.where((y < line(z) - .012)[w], "saddle", "dark")
+    job[soft & (ax > .70) & (y > .935) & (y < 1.075) & (z > -.95) & (z < .60)] = "dark"
     def strip(x, y_, z_, axis, bins):
         p = q[whole(x, y_, z_, .006) & (c[:, 0] > 0)].reshape(-1, 3); b = np.linspace(*bins)
         return np.array([p[s].mean(0) for u, w in zip(b, b[1:]) for s in [(p[:, axis] >= u) & (p[:, axis] <= w)] if s.any()])
@@ -336,7 +357,10 @@ def main():
     screen = (m == 5) & (np.abs(q.reshape(len(q), 3, 3)[..., 0]).max(1) < .13)
     ours &= ~((m == 5) & ~bright) & ~screen
     keep = ~ours; cabin.add(q[keep], n[keep], uv[keep], m[keep])
-    q, n, uv, m = q[ours], n[ours], uv[ours], m[ours]; k = charts(q, uv, m); job, seam = surfaces(q, n, uv, m, k)
+    q, n, uv, m = q[ours], n[ours], uv[ours], m[ours]
+    X, Y, Z = (lambda p: np.abs(p[..., 0])), (lambda p: p[..., 1]), (lambda p: p[..., 2])
+    for value, cut in ((Z, -.62), (Y, .872), (Y, .40), (X, .70), (Y, .905), (Y, .80), (X, .60), (X, .56), (Z, -.50), (Z, -.40), (Y, .50), (Y, .93), (Y, .935), (Y, 1.075), (Y, 1.055), (Z, .42)): q, n, uv, m = split(q, n, uv, m, value, cut)
+    k = charts(q, uv, m); job, seam = surfaces(q, n, uv, m, k)
     plain = {"dark": (DARK, LEATHER), "saddle": (SADDLE, LEATHER), "cream": (CREAM, LEATHER), "linen": (LINEN, FABRIC), "carpet": (CARPET, FABRIC), "black": (BLACK, PLASTIC),
              "chrome": (CHROME, CHROME_M), "metal": (SILVER, METAL), "switch": (BLACK, GLOSS)}
     for w, (colour, kind) in plain.items():
