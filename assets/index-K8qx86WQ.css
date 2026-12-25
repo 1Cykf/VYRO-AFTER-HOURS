@@ -139,21 +139,35 @@
 @media(max-aspect-ratio:929/1000){#overlay.garage .panel{padding-top:calc(16px + env(safe-area-inset-top,0px))}#overlay.garage .panel .panelHead{display:none}#overlay.garage .panel .stack{margin-top:8px;padding:0}}
 
 .musicPlayer{
- position:absolute;z-index:3;left:50%;bottom:calc(var(--bottom)*.9);transform:translateX(-50%);
- display:flex;align-items:center;gap:2px;height:44px;padding:0 4px;pointer-events:auto;
- border-radius:2rem;background:#0e151d9c;color:#fff;font-size:15px;
+ position:absolute;z-index:3;left:50%;bottom:calc(var(--bottom)*.72);transform:translateX(-50%);
+ display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;width:min(17.5em,46vw);
+ font-size:var(--type);color:#f9fbfc;pointer-events:auto;isolation:isolate;
 }
+.musicPlayer:before{content:"";position:absolute;inset:-1.1em -4.5em -2.2em;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 60%,#070c1285,#070c1240 45%,transparent 70%)}
+.musicHead{grid-column:1/-1;display:flex;align-items:center;gap:.6em;padding:0 13px;line-height:1.2}
+.musicState,.musicCount{font-size:max(.586em,10px);font-weight:450;color:#ffffffe3;white-space:nowrap}
+.musicState{text-transform:uppercase;letter-spacing:.158em}
+.musicCount{letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.musicRule{flex:1;height:1px;background:#ffffff4f}
+.musicRule i{display:block;height:2px;margin-top:-.5px;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .5s linear}
+.musicBars{display:flex;align-items:flex-end;gap:2px;height:.62em}
+.musicBars i{width:2px;height:100%;background:var(--gold);transform-origin:bottom;animation:musicBeat .84s ease-in-out infinite alternate}
+.musicBars i:nth-child(2){animation-duration:.56s;animation-delay:-.31s}
+.musicBars i:nth-child(3){animation-duration:.7s;animation-delay:-.5s}
+.musicBars i:nth-child(4){animation-duration:.62s;animation-delay:-.12s}
+@keyframes musicBeat{from{transform:scaleY(.22)}to{transform:scaleY(1)}}
+.musicPlayer b{overflow:hidden;text-align:center;font-size:1.12em;font-weight:350;line-height:1.35}
+.musicPlayer b span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .musicPlayer button{
- display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;
- background:none;color:#ffffffd9;cursor:pointer;transition:background .16s ease,color .16s ease;
+ display:grid;place-items:center;width:44px;height:44px;margin:-4px 0;padding:0;border:0;background:none;color:#f9fbfc;cursor:pointer;
+ filter:drop-shadow(0 1px 3px #0a1013aa);transition:color .16s ease,transform .16s cubic-bezier(.23,1,.32,1);
 }
-.musicPlayer button:hover{background:#ffffff1c;color:var(--gold)}
-.musicPlayer button:active{background:#ffffff33}
-.musicPlayer button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-.musicTitle{display:grid;gap:5px;width:11.5em;text-align:center;line-height:1.1}
-.musicTitle b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600;letter-spacing:.02em}
-.musicTitle i{display:block;height:2px;border-radius:2px;overflow:hidden;background:#ffffff2e}
-.musicTitle em{display:block;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .5s linear}
-.musicPlayer.silent .musicTitle{opacity:.55}
-@media(max-width:750px){.musicPlayer{font-size:13px}.musicTitle{width:9.5em}}
-@media(prefers-reduced-motion:reduce){.musicTitle em{transition:none}}
+.musicPlayer button svg{width:18px;height:18px}
+.musicPlayer button:hover{color:var(--gold)}
+.musicPlayer button:first-of-type:active{transform:translateX(-3px)}
+.musicPlayer button:last-of-type:active{transform:translateX(3px)}
+.musicPlayer button:focus-visible{outline:1px solid var(--gold);outline-offset:-6px}
+.musicPlayer.silent .musicBars i{animation:none;transform:scaleY(.22);background:#ffffff8c}
+.musicPlayer.silent b,.musicPlayer.silent .musicRule i{opacity:.6}
+@media(max-width:750px){.musicPlayer{width:min(14em,42vw)}.musicCount{display:none}}
+@media(prefers-reduced-motion:reduce){.musicRule i{transition:none}.musicBars i{animation:none}}
