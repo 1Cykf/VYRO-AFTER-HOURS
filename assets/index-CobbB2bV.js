@@ -6004,7 +6004,7 @@ const GAUGE={
   18:{a:2.4,map:1.5,acc:"#ff6a1f",ink:"#f5f4ee",tag:"SUPRA",top:[200,320],hp:540,nm:620},
   19:{a:2.4,map:1.5,acc:"#e62e36",ink:"#f5f4ee",tag:"R33 LM",top:[200,340],hp:600,nm:588},
   20:{a:2.4,map:1.5,acc:"#2c7ef2",ink:"#f5f4ee",tag:"M3 GTR",top:[200,320],hp:444,nm:480},
-  21:{a:2.4,map:1.42,acc:"#d4af37",ink:"#f5f4ee",tag:"GT SPEED",top:[220,340],hp:616,nm:800},
+  21:{a:2.4,map:1.42,acc:"#f39a4a",ink:"#f5f4ee",tag:"GT SPEED",top:[220,340],hp:616,nm:800},
   22:{a:2.4,map:1.41,acc:"#ef4035",ink:"#f5f4ee",tag:"HELLCAT",top:[200,320],hp:707,nm:881},
   23:{a:2.4,map:1.5,acc:"#ff3b30",ink:"#f5f4ee",tag:"TCP RX-7",top:[200,320],hp:520,nm:490},
   24:{a:2.4,map:1.5,acc:"#ff6a1f",ink:"#f5f4ee",tag:"X-BOW GTX",face:"hex",top:[200,300],hp:530,nm:615},

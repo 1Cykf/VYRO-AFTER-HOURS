@@ -1,0 +1,158 @@
+"""Shared by finish-bentley.py and finish-hellcat.py: what a car's nose and tail are made of.
+
+Everything here is fitted to the bodywork it goes on: `opening` traces a hole in
+the paint, `skin` follows the panel round it, and the lamps, meshes and trims are
+laid between the two."""
+import importlib.util
+import os
+import struct
+
+import numpy as np
+
+spec = importlib.util.spec_from_file_location("supra", os.path.join(os.path.dirname(os.path.abspath(__file__)), "finish-supra.py"))
+su = importlib.util.module_from_spec(spec); spec.loader.exec_module(su)
+gto, coarse = su.gto, su.coarse
+PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, AMBER, CLEAR, ORANGE = 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 23, 24
+OUT, BACK = np.array([0, 0, -1.]), np.array([0, 0, 1.])
+LETTERS = {**gto.LETTERS, **su.LETTERS,
+           'S': [[(1, .82), (.8, 1), (.2, 1), (0, .82), (0, .66), (.2, .52), (.8, .48), (1, .34), (1, .18), (.8, 0), (.2, 0), (0, .18)]],
+           'L': [[(0, 1), (0, 0), (1, 0)]], '-': [[(.2, .45), (.8, .45)]], ' ': [], 'V': [[(0, 1), (.5, 0), (1, 1)]], 'Y': [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
+           'R': [[(0, 0), (0, 1), (.7, 1), (1, .82), (1, .64), (.7, .48), (0, .48)], [(.5, .48), (1, 0)]], 'O': [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
+           'H': [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]], 'E': [[(1, 0), (0, 0), (0, 1), (1, 1)], [(0, .52), (.8, .52)]], 'T': [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]],
+           'C': [[(1, .82), (.8, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .18)]], 'A': [[(0, 0), (.5, 1), (1, 0)], [(.2, .38), (.8, .38)]], 'N': [[(0, 0), (0, 1), (1, 0), (1, 1)]],
+           'G': [[(1, .82), (.8, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .2), (1, .48), (.6, .48)]], 'D': [[(0, 0), (0, 1), (.65, 1), (1, .72), (1, .28), (.65, 0), (0, 0)]],
+           'P': [[(0, 0), (0, 1), (.75, 1), (1, .85), (1, .62), (.75, .47), (0, .47)]], 'F': [[(0, 0), (0, 1), (1, 1)], [(0, .52), (.75, .52)]], 'K': [[(0, 0), (0, 1)], [(1, 1), (0, .42)], [(.32, .6), (1, 0)]],
+           '0': [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]], '1': [[(.2, .78), (.55, 1), (.55, 0)]], '2': [[(0, .8), (.2, 1), (.8, 1), (1, .8), (1, .6), (0, 0), (1, 0)]],
+           '7': [[(0, 1), (1, 1), (.35, 0)]], '3': [[(0, .85), (.2, 1), (.8, 1), (1, .82), (1, .66), (.75, .52), (1, .36), (1, .18), (.8, 0), (.2, 0), (0, .15)], [(.4, .52), (.75, .52)]]}
+
+
+def smooth(line, n):
+    """Even points round a closed outline (no repeat at the end)."""
+    p = np.vstack([line, line[:1]]); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = np.linspace(0, s[-1], n, endpoint=False)
+    return np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])]
+
+
+def tidy(line, order):
+    """Take the facets out of a traced outline, keeping its shape."""
+    c = (line.max(0) + line.min(0)) / 2; d = line - c; w = d.max(0); u = d / w; a = np.arctan2(u[:, 1], u[:, 0]); r = np.hypot(*u.T)
+    m = lambda t: np.stack([f(i * t) for i in range(order + 1) for f in ((np.cos, np.sin) if i else (np.cos,))], -1)
+    k, *_ = np.linalg.lstsq(m(a), r, rcond=None); t = np.linspace(0, 2 * np.pi, len(line), endpoint=False); R = m(t) @ k
+    return c + np.c_[R * np.cos(t), R * np.sin(t)] * w
+
+
+def ellipse(cx, cy, rx, ry, n=96, power=2.):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False); c, s = np.cos(a), np.sin(a); f = (np.abs(c) ** power + np.abs(s) ** power) ** (-1 / power)
+    return np.c_[cx + rx * f * c, cy + ry * f * s]
+
+
+class Ends:
+    def __init__(self, V, T, k, lite):
+        self.V, self.T, self.k, self.lite = V, T, k, lite
+        self.P, self.tag = V[:, :3] / k, V[T[:, 0], 6].copy(); self.Q = self.P[T]; self.c = self.Q.mean(1); self.X = np.abs(self.c[:, 0])
+        self.y, self.z = self.c[:, 1], self.c[:, 2]; self.drop = np.zeros(len(T), bool); self.new = gto.Parts(k)
+
+    def of(self, *t): return np.isin(self.tag, t)
+    def box(self, x0, x1, y0, y1, z0, z1): return (self.X > x0) & (self.X < x1) & (self.y > y0) & (self.y < y1) & (self.z > z0) & (self.z < z1)
+    def shade(self, s): self.new.shade = s
+    def recolour(self, sel, t, s=255):
+        """Give triangles their own corners in a new finish, so neighbours keep theirs."""
+        i = self.T[sel]; v = self.V[i.ravel()].copy(); v[:, 6], v[:, 7] = t, s
+        self.T = self.T.copy(); self.T[sel] = len(self.V) + np.arange(i.size).reshape(-1, 3); self.V = np.concatenate([self.V, v]); self.tag[sel] = t
+
+    # ---------------------------------------------------- the bodywork
+    def openings(self, near):
+        """near: triangles to look at. Returns a test for points (x, y) with no paint over them."""
+        q = self.Q[near & self.of(PAINT) & ~self.drop]; a, b, d = (np.c_[np.abs(q[:, j, 0]), q[:, j, 1]] for j in range(3))
+        det = (b[:, 1] - d[:, 1]) * (a[:, 0] - d[:, 0]) + (d[:, 0] - b[:, 0]) * (a[:, 1] - d[:, 1]); ok = np.abs(det) > 1e-9; a, b, d, det = a[ok], b[ok], d[ok], det[ok]
+        def free(x, y):
+            x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); shape = x.shape; out = []
+            for X, Y in zip(np.array_split(x.ravel(), max(1, x.size // 400)), np.array_split(y.ravel(), max(1, x.size // 400))):
+                X, Y = np.abs(X)[:, None], Y[:, None]
+                u = ((b[:, 1] - d[:, 1]) * (X - d[:, 0]) + (d[:, 0] - b[:, 0]) * (Y - d[:, 1])) / det
+                v = ((d[:, 1] - a[:, 1]) * (X - d[:, 0]) + (a[:, 0] - d[:, 0]) * (Y - d[:, 1])) / det
+                out.append(~((u > -.01) & (v > -.01) & (u + v < 1.01)).any(1))
+            return np.concatenate(out).reshape(shape)
+        return free
+
+    def opening(self, near, cx, cy, reach=.5, n=120):
+        """Outline of the hole in the paint round (cx, cy)."""
+        free = self.openings(near); a = np.linspace(0, 2 * np.pi, n, endpoint=False); r = np.arange(.004, reach, .0015)
+        ok = free(cx + r * np.cos(a)[:, None], cy + r * np.sin(a)[:, None]); first = np.where(ok.all(1), len(r) - 1, np.argmin(ok, 1)); R = r[first]
+        R = np.median(np.stack([np.roll(R, j) for j in range(-2, 3)]), 0); return np.c_[cx + R * np.cos(a), cy + R * np.sin(a)]
+
+    def skin(self, near, x0, x1, y0, y1, n=3):
+        """Smooth z(x, y) through the paint in a window (outermost layer)."""
+        v = np.unique(self.T[near & self.of(PAINT) & ~self.drop]); p = self.V[v, :3] / self.k; p[:, 0] = np.abs(p[:, 0]); p = p[(p[:, 0] > x0) & (p[:, 0] < x1) & (p[:, 1] > y0) & (p[:, 1] < y1)]
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; m = lambda x, y: np.stack([((x - cx) * 5) ** i * ((y - cy) * 5) ** j for i in range(n + 1) for j in range(n + 1 - i)], -1)
+        w = np.ones(len(p)); s = np.sign(np.median(p[:, 2]))
+        for _ in range(12):   # lean towards the outside, away from inner flanges
+            c, *_ = np.linalg.lstsq(m(p[:, 0], p[:, 1]) * w[:, None], p[:, 2] * w, rcond=None); e = (p[:, 2] - m(p[:, 0], p[:, 1]) @ c) * s; w = np.where(e < -.006, .05, 1.)
+        self.fit = (len(p), float(np.abs(e[w > .5]).mean()))
+        return lambda x, y: m(*np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))) @ c
+
+    # ---------------------------------------------------- pieces
+    def at(self, skin, way): return lambda x, y, up=0.: np.stack(np.broadcast_arrays(x, y, skin(x, y) + way[2] * np.asarray(up)), -1)
+
+    def dish(self, line, centre, at, deep, tag, way, rings=9, start=0., power=2.):
+        """Recess (or, with a negative depth, a dome) inside an outline."""
+        q = np.linspace(1, .02, 3 if self.lite else rings)[:, None]; l = np.vstack([line, line[:1]]); c = np.asarray(centre)
+        self.new.grid(at(c[0] + (l[:, 0] - c[0]) * q, c[1] + (l[:, 1] - c[1]) * q, -start - deep * (1 - q ** power)), tag, way)
+
+    def rim(self, line, at, up, r, tag, way, flat=1.): self.new.rod(at(line[:, 0], line[:, 1], up), r, tag, way, 5 if self.lite else 10, closed=True, flat=flat)
+
+    def wall(self, line, at, up0, up1, tag, way, shrink=1.):
+        l = np.vstack([line, line[:1]]); c = line.mean(0); m = c + (l - c) * shrink; self.new.grid(np.stack([at(l[:, 0], l[:, 1], up0), at(m[:, 0], m[:, 1], up1)]), tag, way)
+
+    def dome(self, x, y, rx, ry, at, up, high, tag, way, seg=None, sides=(1, -1)):
+        a = np.linspace(0, 2 * np.pi, (7 if self.lite else 17) if seg is None else seg); h = np.linspace(np.pi / 2, .02, 2 if self.lite else 5)[:, None]
+        self.new.grid(at(x + rx * np.sin(h) * np.cos(a), y + ry * np.sin(h) * np.sin(a), up + high * np.cos(h)), tag, way, sides)
+
+    def diamonds(self, at, x, y, pitch, bar, way, inside, tag=METAL, shade=150, lean=1.):
+        """Crossed-wire grille: bars on both slants, the second set lying over the first."""
+        _, mesh = su.lamp_tools(self.new, self.lite, OUT, BACK); s = np.hypot(1, lean); p = lambda u, v: ((u - v) / s, (u + v) * lean / s)
+        lo, hi = (x[0] * s + y[0] * s / lean) / 2, (x[1] * s + y[1] * s / lean) / 2; a, b = (y[0] * s / lean - x[1] * s) / 2, (y[1] * s / lean - x[0] * s) / 2
+        mesh(lambda u, v, up=0.: at(*p(np.asarray(u), np.asarray(v)), up), (lo, hi), (a, b), pitch, bar, way,
+             lambda u, v: (lambda X, Y: (X > x[0]) & (X < x[1]) & (Y > y[0]) & (Y < y[1]) & inside(X, Y))(*p(np.asarray(u), np.asarray(v))), tag, shade)
+
+    def write(self, text, at, w, h, gap, r, tag, way, x0=0.):
+        x = -(len(text) * (w + gap) - gap) / 2
+        for ch in text:
+            for line in LETTERS[ch]:
+                p = np.array([at(x0 + np.sign(way[2]) * (x + a * w), (b - .5) * h) for a, b in line])
+                self.new.rod(p, r, tag, way, 5 if self.lite else 8, (1,), flat=.7)
+            x += w + gap
+
+    def plate(self, cy, z0, tilt, bend, w, h, text, way, tag=CREAM, ink=MATTE_BLACK, frame=GLOSS_BLACK, size=(.034, .062, .012)):
+        """A number plate in a thin frame, with raised characters."""
+        s = way[2]; put = lambda x, y, up=0.: np.stack(np.broadcast_arrays(np.asarray(x, float), cy + np.asarray(y, float), z0 + tilt * np.asarray(y) - s * bend * np.asarray(x) ** 2 + s * np.asarray(up)), -1)
+        x = np.linspace(-w, w, 9)[:, None]; self.new.grid(put(x, np.array([[-h, h]]), .003), tag, way, (1,)); self.shade(110); self.new.grid(put(x * 1.02, np.array([[-h, h]]) * 1.06, -.001), MATTE_BLACK, way, (1,)); self.shade(255)
+        e = ellipse(0, 0, w, h, 72, 14.); self.new.rod(put(e[:, 0], e[:, 1], .003), .0034, frame, way, 5 if self.lite else 8, (1,), closed=True)
+        self.write(text, lambda x, y: put(x, y, .0036), *size, .0042, ink, way)
+        for q in (-1, 1): self.dome(q * w * .92, 0, .004, .004, put, .003, .002, CHROME, way, sides=(1,))
+
+    def solid(self, mesh, at, R, tag):
+        """Put a finished triangle mesh (points, normals) on the car."""
+        q, n = mesh; q = q @ np.asarray(R).T + np.asarray(at); n = n @ np.asarray(R).T; v = np.zeros((q.shape[0] * 3, 8), np.int64)
+        v[:, :3] = np.round(q.reshape(-1, 3) * self.k); v[:, 3:6] = np.round(n.reshape(-1, 3) * 32767); v[:, 6] = tag; v[:, 7] = self.new.shade
+        u, i = np.unique(v, axis=0, return_inverse=True); self.new.V.append(u); self.new.T.append(i.reshape(-1, 3) + self.new.n); self.new.n += len(u)
+
+    def result(self):
+        keep = self.T[~self.drop]; V = self.V
+        if self.lite: V, keep = coarse(V, keep, self.k)
+        used, keep = np.unique(keep, return_inverse=True); keep = keep.reshape(-1, 3); W, U = np.concatenate(self.new.V), np.concatenate(self.new.T)
+        return np.concatenate([W, V[used]]), np.concatenate([U, keep + len(W)]), dict(new=len(U), drop=int(self.drop.sum()))
+
+
+def finish(path, build, done, inside=None):
+    """Rebuild a model file; the light one is made from the full one."""
+    lite = "-lite" in path; b = open(path, "rb").read(); f = open(path.replace("-lite", ""), "rb").read()
+    k = 1e4 if struct.unpack_from("<I", f)[0] == 827479124 else 12e3
+    nv, ni = struct.unpack_from("<2I", b, 28); rest = b[36 + nv * 16 + ni * 4:]; nv, ni = struct.unpack_from("<2I", f, 28)
+    V = np.frombuffer(f, "<i2", nv * 8, 36).reshape(nv, 8).copy(); T = np.frombuffer(f, "<u4", ni, 36 + nv * 16).reshape(-1, 3).astype(np.int64)
+    if (V[:, 6] == done).any(): print(path, "already finished"); return
+    if lite and inside:
+        tag = V[T[:, 0], 6]; c = V[T, :3].mean(1) / k; (x, y0, y1, z0, z1) = inside
+        T = T[~((np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1) & ~np.isin(tag, (PAINT, GLASS)))]
+    e = Ends(V, T, k, lite); build(e); V, T, note = e.result()
+    with open(path, "wb") as h: h.write(b[:28] + struct.pack("<2I", len(V), T.size) + V.astype("<i2").tobytes() + T.astype("<u4").tobytes() + rest)
+    print(path, note, f"now {len(T)} triangles, {len(V)} vertices")
