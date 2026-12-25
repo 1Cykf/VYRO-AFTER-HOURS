@@ -447,6 +447,45 @@ CARS = {
     "mercedes-silver-lightning": dict(eye=(-.33, .86, .72), wheel=("any", (-.33, .69, .2), .2), pivot=((-.33, .69, .2), -.3, .2), linear=True, tinted=True,
         extra=cabin_parts.silver, screens=[],
         rules=[(r"carpaint", PAINT), (r"details_normal1", LEATHER, gain(.42, .02)), (r"details1", METAL, gain(.7)), (r"emiss", GLOSS), (r".", PLASTIC, gain(1, .03))]),
+    "ferrari-roma": forza((-.3773, 1.02, .52), ("any", (-.3773, .814, .0), .19), [(DIALS, (-.3794, .8713, -.2607), None), (MAP, (.0083, .8136, -.0678), None), (MIRROR, (-.0189, 1.1086, .0065), None),
+        (WING, (-.905, .9704, -.0545), None), (WING, (.905, .9704, -.0545), None)], first=[(r"BadgeA", GLOSS)]),
+    "honda-civic-type-r": forza((-.3705, 1.12, .18), ("any", (-.3705, .846, -.40), .185), [(DIALS, (-.3616, .8728, -.6816), None), (MAP, (.049, .9511, -.5788), None), (MIRROR, (-.0047, 1.1866, -.4396), None),
+        (WING, (-.9352, .9919, -.5213), None), (WING, (.9352, .9919, -.5213), None)]),
+    "byd-yangwang-u9": dict(eye=(-.356, 1.05, .22), wheel=("any", (-.356, .854, -.27), .18), linear=True, tinted=True,
+        screens=[(DIALS, (-.3442, .89, -.5612), None), (MAP, (.003, .779, -.380), (.096, .222, .938)), (MIRROR, (-.0109, 1.159, -.3532), None), (WING, (-1.0232, .9315, -.5144), None), (WING, (1.0232, .9315, -.5144), None)],
+        rules=[(r"^MAT_CarPaint|^carpaint", PAINT), (r"(?i)leather|INT", LEATHER), (r"(?i)fabric|alcant|carpet", FABRIC), (r"(?i)carbon", CARBON), (r".", PLASTIC)]),
+    "mitsubishi-eclipse-95": forza((-.3583, 1.03, .38), ("any", (-.3583, .777, -.225), .18), [(WING, (-.778, .944, -.463), None), (WING, (.778, .944, -.463), None)],
+        extra=cabin_parts.gauges(("left", (-.450, .8075, -.495), (.034, .034), .2), ("right", (-.3622, .8235, -.501), (.044, .044), .2), mirror_at=dict(at=(0, 1.075, -.13), stem=.07))),
+    "lykan-hypersport": forza((-.3384, 1.0, .30), ("any", (-.3384, .752, -.2), .2), [(DIALS, (-.333, .765, -.488), (.19, .074, .1)), (MAP, (.024, .692, -.392), (.132, .092, .2)),
+        (WING, (-.8907, .9176, -.3231), None), (WING, (.8105, .9166, -.3551), None)], pivot=((-.3384, .752, -.2), -.25, .158), extra=cabin_parts.gauges(mirror_at=dict(at=(0, 1.022, -.205), stem=.05))),
+    "shelby-gt350": dict(eye=(-.377, 1.09, .34), wheel=("any", (-.377, .845, -.255), .208), linear=True, tinted=True,
+        screens=[(MIRROR, (.0018, 1.2089, -.2483), None)],
+        extra=cabin_parts.gauges(("right", (.0137, .9812, -.388), (.043, .043), .28)),
+        rules=[(r"Paint", PAINT), (r"SteeringWheel", GLOSS), (r"Interior", LEATHER), (r"Coloured", METAL), (r".", PLASTIC)]),
+    "gmc-canyon-at4x": dict(eye=(-.377, 1.50, -.24), wheel=("any", (-.377, 1.2268, -.79), .19), linear=True, tinted=True,
+        screens=[(DIALS, (-.3971, 1.2648, -1.0358), None), (MAP, (-.0243, 1.2827, -.9895), None), (MIRROR, (.0109, 1.5915, -.8153), None), (WING, (-1.0082, 1.3389, -.9532), None), (WING, (1.0082, 1.3389, -.9532), None)],
+        rules=[(r"CarPaint", PAINT), (r"(?i)^chrome|alum|white_plas", METAL), (r"(?i)^leather|Plastic_Leather|door_Pattrn", LEATHER), (r"(?i)costur|stitch|carpet|seatbe", FABRIC),
+               (r"(?i)BlackPaint|ICon|Logo|Orange|screen|red", GLOSS), (r".", PLASTIC)]),
+    "cadillac-ct5v-blackwing": forza((-.3752, 1.13, .2), ("any", (-.3752, .8866, -.405), .185), [(DIALS, (-.379, .9042, -.6767), None), (MAP, (.0027, .9167, -.624), None), (MIRROR, (.0043, 1.199, -.3816), None),
+        (WING, (-.9258, 1.0172, -.5379), None), (WING, (.9258, 1.0172, -.5379), None)]),
+    "mercedes-gls": dict(eye=(-.3894, 1.47, -.0), wheel=("any", (-.3894, 1.185, -.575), .185), linear=True,
+        pivot=((-.3894, 1.185, -.575), -.5, .168),
+        screens=[(DIALS, (-.4234, 1.2117, -.8096), (r"gls_gauges_screen", .5)), (MAP, (-.0134, 1.2125, -.8069), (r"gls_gps_screen", .5)), (MIRROR, (.0203, 1.5185, -.6717), None), (WING, (-.9532, 1.2621, -.7578), None), (WING, (.9532, 1.2621, -.7578), None)],
+        rules=[(r"(?i)paint", PAINT), (r"(?i)chrome|alum|_ras", METAL), (r"(?i)kaki|interior|leather", LEATHER), (r"(?i)carpet|belt|fabric", FABRIC), (r"(?i)screen|glass|gloss", GLOSS), (r".", PLASTIC)]),
+    "lincoln-navigator": dict(eye=(-.4328, 1.48, -.08), wheel=("any", (-.4328, 1.2243, -.65), .2), pivot=((-.4328, 1.2243, -.65), -.45, .172), linear=True,
+        screens=[(DIALS, (-.4394, 1.2384, -.9515), None), (MAP, (-.0077, 1.2916, -.8302), None), (MIRROR, (-.0473, 1.5561, -.8394), None), (WING, (-.9525, 1.3146, -.8496), None), (WING, (.9525, 1.3146, -.8496), None)],
+        rules=[(r"(?i)paint|^body", PAINT), (r"(?i)chrome|alum", METAL), (r"(?i)^woo", GLOSS, (.20, .095, .045)), (r"^rgba.*5\|", LEATHER, (.44, .31, .205)), (r"(?i)leather|rgba", LEATHER), (r"(?i)carpet|belt|fabric|stitch", FABRIC), (r"(?i)glass|gloss|screen", GLOSS), (r".", PLASTIC)]),
+    "lincoln-continental-mark-v": {
+        "eye": (-.408, 1.12, .26), "helm": ((-.408, .834, -.282), -.30, 1.075),
+        "screens": [(WING, (-.98, .98, -.45), None), (WING, (.98, .98, -.45), None)],
+        # the source's blocked-out dash, half a wheel rim and seat blocks make way for a whole cabin
+        "drop": lambda c, l: np.isin(l, (0, 1)) & (np.abs(c[:, 0]) < .795) & (((c[:, 1] < 1.062) & (c[:, 2] > -.84) & (c[:, 2] < -.2)) | ((c[:, 1] < 1.10) & (c[:, 2] > -.05) & (c[:, 2] < 1.2))) & ~((np.abs(c[:, 0]) > .755) & (c[:, 1] > .90)) | np.isin(l, (0, 1)) & (np.abs(c[:, 0]) > .7) & (np.abs(c[:, 0]) < .92) & (c[:, 1] > .60) & (c[:, 1] < .885) & (c[:, 2] > -.84) & (c[:, 2] < 1.2)
+            | (l == 0) & (c[:, 1] > 1.215) & (np.abs(c[:, 0]) < .66) & (c[:, 2] > -.24) & (c[:, 2] < 1.3)
+            | (np.abs(c[:, 1] - .86) < .012) & (np.abs(c[:, 0]) < .79) & (c[:, 2] > -.7)
+            | (np.abs(c[:, 0]) < .17) & (c[:, 1] > 1.13) & (c[:, 1] < 1.22) & (c[:, 2] > -.45) & (c[:, 2] < -.30),
+        "split": (r"^Paint", lambda c, n, lo, hi: np.where((c[:, 1] < .99) & (c[:, 2] > np.where(c[:, 1] < .82, -1.3, -.90)) & (c[:, 2] < 1.7), "card", np.where((c[:, 1] >= .99) & (c[:, 2] > -.75) & (c[:, 2] < 1.7), "lining", "body"))),
+        "rules": [(r"cabin card", LEATHER, (.50, .345, .20)), (r"cabin lining", FABRIC, (.80, .72, .58)), (r"^Paint|cabin body", PAINT), (r"^Badges_IOR|^Glass", GLOSS), (r".", PLASTIC)], "linear": True, "extra": cabin_parts.mark_v,
+    },
     "mclaren-x2": dict(eye=(0, .756, -.162), wheel=("any", (0, .645, -.575), .2), pivot=((0, .645, -.575), 0., .2), linear=True, tinted=True, extra=cabin_parts.x2, screens=[],
         rules=[(r"^carpaint", PAINT), (r"None1", LEATHER, gain(.55, .01)), (r"details|glows", GLOSS), (r".", PLASTIC, gain(.6, .01))]),
     "defender-130": {
@@ -617,6 +656,7 @@ def find_wheel(cfg, d, P, T, L, solid):
     for k in np.unique(comp[np.isin(L[T[near][:, 0]], li)]):
         q = P[np.unique(T[near][comp == k])]
         if len(q) > best and np.ptp(q[:, 0]) > R * 1.2: best, pick = len(q), q
+    if pick is None and cfg.get("pivot"): pick = np.array(centre) + R * np.array([[1., 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]])  # a rim in several pieces
     w, v = np.linalg.eigh(np.cov((pick - pick.mean(0)).T))
     axis = v[:, 0] * np.sign(v[2, 0]); axis[0] = 0; axis /= np.linalg.norm(axis)
     phi = -np.arcsin(axis[1])
