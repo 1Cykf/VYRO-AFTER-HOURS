@@ -282,7 +282,7 @@ def number_plate(mb, text, y, z):
             p = np.array(line)
             for a, b in zip(p[:-1], p[1:]):
                 q = [(x + c[0] * w, y + (c[1] - .5) * h, z) for c in (a, b)]
-                mb.add_tube(q, .0042, MATTE_BLACK, segs=6, aspect=(1., .2) if a[0] == b[0] else (1., 1.))
+                mb.add_tube(q, .0042, MATTE_BLACK, segs=6, aspect=(.4, 1.))
         x += w + gap
 
 
