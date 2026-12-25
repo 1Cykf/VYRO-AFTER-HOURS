@@ -2,6 +2,9 @@
 // Uses atomic Upstash Redis / Vercel KV Hashes via REST /pipeline when configured
 // (preventing concurrent seat overwrites and cutting round trips in half),
 // and falls back to process-local memory for vercel dev or warm containers.
+// Vercel runs several containers at once, and without the store each knows only the
+// rooms it has seen. So every driver's request carries what they know of the room
+// ("keep"), and a container that has not met the room yet puts it back together.
 
 const ROOM_RE = /^[0-9a-f]{64}$/;
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -86,9 +89,9 @@ function roomKey(rid) {
   return `vyro:room:${rid}`;
 }
 
-function pruneMemRooms(now) {
-  for (const [k, v] of memRooms) {
-    if (v.expires <= now) memRooms.delete(k);
+function pruneMemRooms(rooms, now) {
+  for (const [k, v] of rooms) {
+    if (v.expires <= now) rooms.delete(k);
   }
 }
 
@@ -122,13 +125,72 @@ function formatRoom(room, seat, now) {
     peers: room.keys.length > 2 ? room.keys.flatMap((key,i)=>key && i !== seat ? [{seat:i,frame:room.frames[i]}] : []) : null,
     pin: seat || count === room.keys.length ? room.pin : null,
     signal: room.signals[other],
+    signalAt: room.signalTimes?.[other],
     frame: room.frames[other],
   };
 }
 
-export async function handleDriveRequest(body) {
+function newRoom(rid, setup, now) {
+  return {
+    room: rid,
+    keys: Array(setup.size).fill(null),
+    pins: Array(setup.size).fill(null),
+    pin: null,
+    setup,
+    start: 0,
+    expires: now + LOBBY_TTL_SEC * 1000,
+    lastSeen: Array(setup.size).fill(0),
+    signals: Array(setup.size).fill(null),
+    signalTimes: Array(setup.size).fill(0),
+    frames: Array(setup.size).fill(null),
+  };
+}
+
+function place(room, seat, key, pin) {
+  room.keys[seat] = key;
+  room.pins[seat] = pin;
+  room.frames[seat] = room.signals[seat] = null;
+  room.lastSeen[seat] = room.signalTimes[seat] = 0;
+}
+
+// Bring this container's copy of the room up to date with what one driver knows.
+function recall(rooms, rid, key, seat, keep, now) {
+  let room = rooms.get(rid) || null;
+  if (room?.closed || !keep || typeof keep !== "object") return room;
+  if (!room) {
+    const setup = sanitizeSetup(keep.setup);
+    if (seat >= setup.size) return null;
+    room = newRoom(rid, setup, now);
+    rooms.set(rid, room);
+  }
+  if (seat < room.keys.length && room.keys[seat] !== key) {
+    const pin = PIN_RE.test(String(keep.pin || "")) ? String(keep.pin) : null;
+    const at = room.keys.indexOf(key), holder = room.keys[seat];
+    // Two containers may have given two drivers the same seat. All of them settle it alike: the lower key stays.
+    const wins = !holder || (seat > 0 && !room.start && key < holder);
+    if (wins && at !== 0) {
+      const holderPin = room.pins[seat];
+      if (at > 0) place(room, at, null, null);
+      place(room, seat, key, pin);
+      const free = holder ? room.keys.indexOf(null, 1) : -1;
+      if (free > 0) place(room, free, holder, holderPin);
+    } else if (at < 0 && seat > 0) {
+      const free = room.keys.indexOf(null, 1);
+      if (free > 0) place(room, free, key, pin);
+    }
+  }
+  if (room.keys.includes(key)) {
+    const start = Number(keep.start) || 0;
+    if (!room.start && start > now - 12 * 3600e3 && start < now + 2 * COUNTDOWN_MS) room.start = start;
+  }
+  room.pin = room.pins[1] || room.pin;
+  return room;
+}
+
+export async function handleDriveRequest(body, rooms = memRooms) {
   if (!body || typeof body !== "object") return { status: 400, payload: { error: "request" } };
-  const { op, room: rid, key, seat } = body;
+  const { op, room: rid, key } = body;
+  let { seat } = body;
 
   if (!ROOM_RE.test(String(rid || "")) || !KEY_RE.test(String(key || "")) || (!Number.isInteger(seat) || seat < 0 || seat >= 5)) {
     return { status: 400, payload: { error: "request" } };
@@ -142,17 +204,9 @@ export async function handleDriveRequest(body) {
     if (seat !== 0) return { status: 400, payload: { error: "request" } };
     const setup = sanitizeSetup(body.setup);
     const expires = now + LOBBY_TTL_SEC * 1000;
-    const room = {
-      room: rid,
-      keys: [key, ...Array(setup.size-1).fill(null)],
-      pin: null,
-      setup,
-      start: 0,
-      expires,
-      lastSeen: [now, ...Array(setup.size-1).fill(0)],
-      signals: Array(setup.size).fill(null),
-      frames: Array(setup.size).fill(null),
-    };
+    const room = newRoom(rid, setup, now);
+    room.keys[0] = key;
+    room.lastSeen[0] = now;
     if (cfg) {
       await kvPipeline(cfg, [
         ["DEL", rk],
@@ -175,8 +229,8 @@ export async function handleDriveRequest(body) {
         ["EXPIRE", rk, String(LOBBY_TTL_SEC)],
       ]);
     } else {
-      pruneMemRooms(now);
-      memRooms.set(rid, room);
+      pruneMemRooms(rooms, now);
+      rooms.set(rid, room);
     }
     return { status: 200, payload: formatRoom(room, 0, now) };
   }
@@ -195,20 +249,23 @@ export async function handleDriveRequest(body) {
       }
     }
   } else {
-    pruneMemRooms(now);
-    room = memRooms.get(rid) || null;
+    pruneMemRooms(rooms, now);
+    room = recall(rooms, rid, key, seat, op === "join" ? null : body.keep, now);
+    if (room && !room.closed && op !== "join" && room.keys.includes(key)) seat = room.keys.indexOf(key);
   }
 
   if (op === "close") {
-    if (room && room.keys.includes(key)) {
+    if (room && !room.closed && room.keys.includes(key)) {
       if (cfg) await kvPipeline(cfg, [["DEL", rk]]);
-      else memRooms.delete(rid);
+      else rooms.set(rid, { closed: true, expires: now + ACTIVE_TTL_SEC * 1000 }); // so nobody puts it back
     }
     return { status: 200, payload: { ok: true } };
   }
 
+  if (room?.closed) return { status: 410, payload: { error: "closed" } };
   if (!room || room.expires <= now) {
-    return { status: 404, payload: { error: "closed" } };
+    // Without the store another container may still know the room, so the game asks again.
+    return { status: 404, payload: { error: "closed", lost: !cfg } };
   }
 
   if (op === "join") {
@@ -244,7 +301,8 @@ export async function handleDriveRequest(body) {
       if (!slot || room?.keys[slot] !== key) return {status:409,payload:{error:"closed"}};
     } else {
       room.keys[slot] = key;
-      room.pin ||= pin;
+      room.pins[slot] ||= pin;
+      room.pin = room.pins[1] || room.pin || pin;
       room.lastSeen[slot] = now;
       room.expires = now + LOBBY_TTL_SEC*1000;
     }
@@ -313,6 +371,7 @@ export async function handleDriveRequest(body) {
       room.expires = expires;
       if (typeof body.signal === "string" && body.signal.length <= MAX_SIGNAL_LEN) {
         room.signals[seat] = body.signal;
+        room.signalTimes[seat] = now;
       }
       if (typeof body.frame === "string" && body.frame.length <= MAX_FRAME_LEN) {
         room.frames[seat] = body.frame;
