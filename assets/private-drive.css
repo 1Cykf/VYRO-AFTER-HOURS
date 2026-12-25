@@ -387,16 +387,16 @@
 #load #bar:after {
   background:linear-gradient(90deg,#d88318,#ffe59e);box-shadow:0 0 14px #ffaf5488;border-radius:999px;
 }
-:is(#driverPanel,#tourPanel)[open] {
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] {
   background:linear-gradient(125deg,#1c1921fa,#090a11fc);
   border-color:#ffe0b440;border-radius:12px;box-shadow:0 20px 70px #000b;
 }
-:is(#driverPanel,#tourPanel)[open] h2 {
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] h2 {
   font:italic 600 clamp(18px,3.4vw,28px) var(--ui-font);letter-spacing:.12em;text-transform:uppercase;
 }
-:is(#driverPanel,#tourPanel)[open] h2:before {content:"// ";color:#ffd292}
-:is(#driverPanel,#tourPanel)[open] button {background-color:#ffffff09;border-color:#ffffff26}
-:is(#driverPanel,#tourPanel)[open] button:is(:hover,[aria-pressed=true],:focus-visible) {
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] h2:before {content:"// ";color:#ffd292}
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] button {background-color:#ffffff09;border-color:#ffffff26}
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] button:is(:hover,[aria-pressed=true],:focus-visible) {
   color:#ffe5b6;border-color:#ffd497;background:linear-gradient(110deg,#583518,#231c19);
   box-shadow:0 0 10px #ffb56328,inset 0 0 10px #ffdc9a22;
 }
@@ -406,4 +406,10 @@
   #overlay.lobby.wide .panel .privateSetup .joinLine #driveCode {width:37%;padding-inline:2%;font-size:12px}
   #overlay.lobby.wide .panel .privateSetup .row .end {font-size:clamp(11px,3.45vw,14px)}
   #overlay.lobby.wide .panel .privateSetup .row>svg {width:1.38em;height:1.38em}
+}
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] :is(.panelDone,#tourDone) {
+  color:#181709;border-color:#ffe3b0;background:linear-gradient(110deg,#ffe7b4,#eebc6c);
+}
+:is(#driverPanel,#settingsPanel,#tourPanel)[open] :is(.panelDone,#tourDone):is(:hover,:focus-visible) {
+  color:#181709;background:linear-gradient(110deg,#fff1cf,#f7cb82);
 }
