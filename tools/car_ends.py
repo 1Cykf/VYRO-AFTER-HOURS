@@ -95,7 +95,7 @@ class Ends:
 
     def dish(self, line, centre, at, deep, tag, way, rings=9, start=0., power=2.):
         """Recess (or, with a negative depth, a dome) inside an outline."""
-        q = np.linspace(1, .02, 3 if self.lite else rings)[:, None]; l = np.vstack([line, line[:1]]); c = np.asarray(centre)
+        q = np.linspace(1, .001, 3 if self.lite else rings)[:, None]; l = np.vstack([line, line[:1]]); c = np.asarray(centre)
         self.new.grid(at(c[0] + (l[:, 0] - c[0]) * q, c[1] + (l[:, 1] - c[1]) * q, -start - deep * (1 - q ** power)), tag, way)
 
     def rim(self, line, at, up, r, tag, way, flat=1.): self.new.rod(at(line[:, 0], line[:, 1], up), r, tag, way, 5 if self.lite else 10, closed=True, flat=flat)
@@ -104,7 +104,7 @@ class Ends:
         l = np.vstack([line, line[:1]]); c = line.mean(0); m = c + (l - c) * shrink; self.new.grid(np.stack([at(l[:, 0], l[:, 1], up0), at(m[:, 0], m[:, 1], up1)]), tag, way)
 
     def dome(self, x, y, rx, ry, at, up, high, tag, way, seg=None, sides=(1, -1)):
-        a = np.linspace(0, 2 * np.pi, (7 if self.lite else 17) if seg is None else seg); h = np.linspace(np.pi / 2, .02, 2 if self.lite else 5)[:, None]
+        a = np.linspace(0, 2 * np.pi, (7 if self.lite else 17) if seg is None else seg); h = np.linspace(np.pi / 2, .001, 2 if self.lite else 5)[:, None]
         self.new.grid(at(x + rx * np.sin(h) * np.cos(a), y + ry * np.sin(h) * np.sin(a), up + high * np.cos(h)), tag, way, sides)
 
     def diamonds(self, at, x, y, pitch, bar, way, inside, tag=METAL, shade=150, lean=1.):
