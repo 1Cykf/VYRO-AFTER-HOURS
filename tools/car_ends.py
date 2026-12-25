@@ -154,5 +154,8 @@ def finish(path, build, done, inside=None):
         tag = V[T[:, 0], 6]; c = V[T, :3].mean(1) / k; (x, y0, y1, z0, z1) = inside
         T = T[~((np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1) & ~np.isin(tag, (PAINT, GLASS)))]
     e = Ends(V, T, k, lite); build(e); V, T, note = e.result()
+    if getattr(e, "wheel", None):                                    # pieces that belong to the wheel, so they turn with it
+        nv, ni = struct.unpack_from("<2I", rest); W = np.frombuffer(rest, "<i2", nv * 8, 8).reshape(-1, 8); I = np.frombuffer(rest, "<u4", ni, 8 + nv * 16); w, i = e.wheel
+        rest = struct.pack("<2I", nv + len(w), ni + i.size) + W.tobytes() + w.astype("<i2").tobytes() + I.tobytes() + (i + nv).astype("<u4").tobytes() + rest[8 + nv * 16 + ni * 4:]
     with open(path, "wb") as h: h.write(b[:28] + struct.pack("<2I", len(V), T.size) + V.astype("<i2").tobytes() + T.astype("<u4").tobytes() + rest)
     print(path, note, f"now {len(T)} triangles, {len(V)} vertices"); return True
