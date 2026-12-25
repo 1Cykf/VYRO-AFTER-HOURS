@@ -1887,7 +1887,7 @@ CARS = {
     },
     "lincoln-navigator": {
         "src": "lincoln_navigator_2023.glb",
-        "front": "-z", "off_centre": True, "wheelbase": 3.111, "rim": .74, "budget": (330000, 34000),
+        "front": "-z", "off_centre": True, "wheelbase": 3.111, "rim": .74, "budget": (330000, 34000), "light": 42000,
         "retag": [(r"^veh_lights", lambda P: P[:, 2] > 1.9, TAIL), (r"^veh_lights", within((.5, .75), (1.035, 1.105), (2.43, 2.495)), STOP), (r"^headlight_glass", lambda P: P[:, 2] > 0, DROP),
                   (r"^(vehicle_generic_glasswindows|glass_light)", lambda P: (P[:, 2] > 2) & (P[:, 1] < 1.22), DROP)],
         "wheel_parts": r"^(chrome\.01[0-3]|black1717171\.01[2-5]|tiretread|tiresidewall|rotor_01)",
@@ -2030,7 +2030,7 @@ CARS = {
         src="2022_cadillac_ct5-v_blackwing.glb", wheelbase=2.947, budget=(420000, 34000), rules=[(r"ManufacturerPl_", CREAM), (r"InteriorTillin", "trim"), (r"_CallipersCall", CALIPER), (r"^red_glass", TAIL)]),
     "mercedes-gls": {
         "src": "mersedes-_benz_gls.glb",
-        "front": "+z", "off_centre": True, "wheelbase": 3.135, "rim": .76, "budget": (330000, 34000),
+        "front": "+z", "off_centre": True, "wheelbase": 3.135, "rim": .76, "budget": (330000, 34000), "light": 42000,
         "wheel_parts": r"wheel_stoc|Object_4",
         "retag": [(r"^gls_rear", within((.75, .85), (1.12, 1.165), (2.3, 2.44)), AMBER), (r"^gls_rear", within((.73, .88), (1.07, 1.106)), CREAM),
                   (r"^gls_rear", within((.47, .69), (1.11, 1.18)), STOP), (r"^RearDoor", lambda P: P[:, 1] > 0, STOP)],
@@ -2877,7 +2877,7 @@ def convert(name, cfg, outdir, lite=None):
     os.makedirs(outdir, exist_ok=True)
     stats = {}
     full_b, full_w = cfg.get("budget", (150000, 9000))
-    sizes = (("", full_b, full_w, 3), ("-lite", 14000, 1800, 1))
+    sizes = (("", full_b, full_w, 3), ("-lite", cfg.get("light", 14000), 1800, 1))
     if lite is not None:
         sizes = sizes[1:] if lite else sizes[:1]
     if lite:

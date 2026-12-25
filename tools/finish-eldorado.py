@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from car_ends import AMBER, BACK, CHROME, CREAM, GLOSS_BLACK, HEADLAMP, LETTERS, MATTE_BLACK, METAL, OUT, PAINT, TAIL, finish  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("viper", os.path.join(HERE, "finish-viper.py")); viper = importlib.util.module_from_spec(spec); spec.loader.exec_module(viper)
+STOP = 28   # a red lens that only the brakes light
 UP, DOWN, SIDE = np.array([0, 1., 0]), np.array([0, -1., 0]), np.array([1., 0, 0])
 LETTERS.setdefault("6", [[(.9, .95), (.3, 1), (0, .7), (0, .2), (.2, 0), (.8, 0), (1, .2), (1, .4), (.8, .55), (.2, .55), (0, .4)]])
 LETTERS.setdefault("8", [[(.2, .52), (0, .7), (0, .85), (.2, 1), (.8, 1), (1, .85), (1, .7), (.8, .52), (.2, .52), (0, .35), (0, .15), (.2, 0), (.8, 0), (1, .15), (1, .35), (.8, .52)]])
@@ -70,11 +71,12 @@ def build(e):
     down(0., .603, .768, centre, .0060, .036, (1,)); down(.400, .603, .768, centre, .0066, .040)
     for x in np.linspace(.414, .784, 6)[1:-1]: down(x, .603, .768, door, .0046, .022)
     down(.414, .603, .768, door, .0050, .022)
+    e.drop |= e.box(.41, .786, .60, .772, -2.5785, -2.548) & e.of(MATTE_BLACK, GLOSS_BLACK)
     # dark behind the doors, with the headlamps in it: they only show when they are on
     shade(60); new.grid(np.array([[[.405, y, -2.545], [.79, y, -2.545]] for y in (.60, .772)]), MATTE_BLACK, OUT)
     at = lambda x, y, up=0.: np.stack(np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float), -2.551 - np.asarray(up)), -1)
     for x in (.522, .688):
-        shade(40); e.dome(x, .686, .060, .060, at, .001, .007, HEADLAMP, OUT)
+        shade(35); e.dome(x, .686, .060, .060, at, .001, .007, HEADLAMP, OUT)
         a = np.linspace(0, 2 * np.pi, many(12, 40), endpoint=False); shade(70); new.rod(at(x + .064 * np.cos(a), .686 + .064 * np.sin(a), .003), .0045, METAL, OUT, many(4, 7), closed=True)
 
     # ------------------------------------------------ wing-tip lamps
@@ -87,7 +89,7 @@ def build(e):
     shade(150); new.grid(face(x[:, None], v[None]), CREAM, OUT)
     if not lite:                                                                          # the prisms run across, inside a clear border
         l = x[(x > .845) & (x < .941)]
-        for y in np.arange(.622, .795, .0072): shade(205); new.rod(np.stack(np.broadcast_arrays(l, y, nose(l, .0004)), -1), .0018, CREAM, OUT, 6)
+        for y in np.arange(.622, .795, .0072): shade(255); new.rod(np.stack(np.broadcast_arrays(l, y, nose(l, .0002)), -1), .0009, METAL, OUT, 5)
         ring = np.r_[[(a, .616) for a in l], [(a, top(a) - .010) for a in l[::-1]]]; shade(255); new.rod(np.c_[ring, nose(ring[:, 0], .0012)], .0016, CHROME, OUT, 6, closed=True)
     edge = np.r_[[(a, .605) for a in x], [(a, top(a)) for a in x[::-1]]]; shade(255); new.rod(np.c_[edge, nose(edge[:, 0], .003)], .0046, CHROME, OUT, many(4, 9), closed=True)
     e.recolour(e.box(.93, 1.02, .44, .56, -2.6, -1.9) & e.of(AMBER, CREAM), CREAM, 150)   # cornering lamp: clear
@@ -109,9 +111,9 @@ def build(e):
     a0, a1 = lambda y: line(.8110, .8380, y), lambda y: line(.8795, .8755, y); lo, hi = .5760, .8560
     n = many(6, 27); cut = np.linspace(lo, hi, n + 1); w = np.array([0, .06, .30, .55, .80, .95, 1.]) if not lite else np.array([0, .5, 1.])
     crown = np.interp(w, [0, .06, .5, .94, 1], [0, .0065, .0095, .0065, 0])
-    for b0, b1 in zip(cut[:-1], cut[1:]):                                                 # one prism after another
-        t = np.array([0, .12, .85, 1.])[:, None] if not lite else np.array([0, 1.])[:, None]; h = np.interp(t, [0, .12, .85, 1.], [-.0022, .0012, .0003, -.0022]) if not lite else 0.
-        q = b0 + (b1 - b0) * t; shade(255); new.grid(fin(a0(q) + (a1(q) - a0(q)) * w, q, .0012 + crown + h), TAIL, BACK)
+    for b0, b1 in zip(cut[:-1], cut[1:]):                                                 # one prism after another: the upper face glows with the tail lamp, the lower one joins in with the brakes
+        for t, h, tag, tone in (((0, .10, .52), (-.0030, .0002, .0022), STOP, 235), ((.52, .90, 1.), (.0022, .0002, -.0030), TAIL, 150)):
+            q = b0 + (b1 - b0) * np.array(t)[:, None]; shade(tone); new.grid(fin(a0(q) + (a1(q) - a0(q)) * w, q, .0022 + crown + np.array(h)[:, None]), tag, BACK)
     ring = np.r_[[(a0(b), b) for b in np.linspace(lo, hi, many(4, 16))], [(a1(b), b) for b in np.linspace(hi, lo, many(4, 16))]]
     shade(255); new.rod(fin(ring[:, 0], ring[:, 1], .002), .0026, CHROME, BACK, many(4, 8), closed=True)
 
@@ -124,8 +126,9 @@ def build(e):
     # ------------------------------------------------ the name on the boot lid
     bar = e.box(.43, .65, .64, .67, 2.2, 2.9) & ~e.of(PAINT) & (e.c[:, 0] > 0)
     if bar.any() and not lite:
-        put = viper.seen(e, bar, 1); q = e.Q[bar].reshape(-1, 3); mid = (q.max(0) + q.min(0)) / 2
-        new.write("ELDORADO", lambda x, y: put(np.array([mid[0] + x]), np.array([mid[1] + y]), .0006)[0], (.0125, .0095), .0095, .0011, GLOSS_BLACK, BACK)
+        q = e.Q[bar].reshape(-1, 3); q = q[q[:, 2] > np.median(q[:, 2]) - .02]; mid = (q.max(0) + q.min(0)) / 2; m = np.c_[q[:, :2] - mid[:2], np.ones(len(q))]
+        k = np.linalg.lstsq(m, q[:, 2], rcond=None)[0]; k[2] += (q[:, 2] - m @ k).max()
+        e.write("ELDORADO", lambda x, y: (mid[0] + x, mid[1] + y, k[0] * x + k[1] * y + k[2] + .0004), .0125, .0085, .0095, .0012, GLOSS_BLACK, BACK)
 
     # ------------------------------------------------ number plates
     for way, y0, y1, zc in ((OUT, .349, .458, -2.7015), (BACK, .378, .497, 2.708)):
