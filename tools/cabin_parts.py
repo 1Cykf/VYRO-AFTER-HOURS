@@ -496,3 +496,26 @@ def silver(add):
     """Light strips along the Silver Lightning's dash and doors, over its own dial."""
     gauges(("left", (0, .744, .174), (.045, .045), .22))(add)
     for s in (-1, 1): add(tube([(s * .16, .702, .10), (s * .32, .716, .02), (s * .48, .708, .05), (s * .60, .690, .20), (s * .64, .676, .45)], .0035), (.35, .82, 1.), GLOSS)
+
+
+def flying_b(span, thick=.0022, feathers=8):
+    """Bentley's winged badge facing +z: (bright metal mesh, black disc panel, B picture)."""
+    parts = []; k = span / .080
+    for s in (-1, 1):
+        for i in range(feathers):
+            f = i / (feathers - 1); L = (.036 - .017 * f ** 1.25) * k; a = .16 - .62 * f; o = np.array([.0052, .0022 - .0062 * f]) * k
+            t = np.linspace(0, 1, 9); r = o + np.stack([np.cos(a + .30 * t * (1 - f)), np.sin(a + .30 * t * (1 - f) - .10 * t)], 1) * (L * t)[:, None]
+            w = .00205 * k * np.sqrt(np.clip(1.02 - t ** 4, 0, 1)) * (.8 + .5 * t)
+            parts.append(tube(np.c_[r[:, 0] * s, r[:, 1], np.linspace(.6, .25, 9) * thick * k], w, 8, caps=False, flat=1.0))
+    R = .0072 * k
+    parts.append(lathe([(R * .82, .0012 * k), (R * .86, .0026 * k), (R * .96, .0028 * k), (R, .0018 * k), (R, 0)], 32))
+    parts.append(tube([(0, -.0062 * k, .001 * k), (0, -.0118 * k, .0008 * k)], [.0034 * k, .0008 * k], 10))
+    a = np.linspace(0, 2 * np.pi, 33); e = np.stack([R * .84 * np.cos(a), R * .84 * np.sin(a), np.full(33, .0016 * k)], 1)
+    q = np.stack([np.broadcast_to([0, 0, .0020 * k], (32, 3)), e[:-1], e[1:]], 1)
+    uv = np.stack([.5 + q[..., 0] / R / 1.68, .5 - q[..., 1] / R / 1.68], -1)
+    im = Image.new("RGB", (256, 256), (9, 10, 12)); d = ImageDraw.Draw(im)
+    for f in ["/System/Library/Fonts/Supplemental/Rockwell.ttc"] + FONT:
+        try: font = ImageFont.truetype(f, 190); break
+        except OSError: font = None
+    d.text((128, 130), "B", fill=(238, 239, 240), font=font, anchor="mm", stroke_width=5, stroke_fill=(238, 239, 240))
+    return join(*parts), (q, np.broadcast_to([0., 0, 1], q.shape), uv), np.asarray(im, float) / 255
