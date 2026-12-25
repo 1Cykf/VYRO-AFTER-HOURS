@@ -15,6 +15,7 @@
 // 7 is 6 for a lamp wider than the indicator: all of it is white, one part flashes.
 // 3.4 and 6.2 are 3 and 6 for a lamp up to half a metre wide.
 // 2.2 is 2 for a tall, narrow lamp.
+// 4.05 and 6.25 are 4 and 6.2 for a car whose body is painted in the lamps' cream: only its amber lenses signal.
 // A fifth number shrinks the glow round a small lamp.
 const lenses=[
   [[.86,1.17,-2.52,6,.55],[.90,1.30,2.80,4,.6]],
@@ -87,8 +88,8 @@ const lenses=[
   [[.69,.70,-2.12,6.2,.4],[.672,.743,2.19,4,.4]],
   [[.65,.56,-1.84,6.2,.4],[.715,.660,1.96,4,.4]],
   [[.69,.70,-2.11,6.2,.4],[.670,.794,2.25,4,.4]],
-  [[.80,.73,-2.35,0],[.70,.90,2.50,0]],
-  [[.90,1.06,-2.26,2],[.81,1.17,2.42,3]],
+  [[.71,.74,-2.38,6.25,.4],[.709,.927,2.49,4.05,.4]],
+  [[.80,1.03,-2.30,6.2,.4],[.808,1.215,2.47,4,.4]],
   [[.90,1.19,-2.56,4],[.87,1.20,2.61,3]],
   [[.86,1.13,-2.20,4],[.78,1.16,2.17,3]],
   [[.65,.825,-2.21],[.74,1.02,2.20]],
