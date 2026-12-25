@@ -70,7 +70,7 @@ def build(e):
         z = front(p); hit = z < 5; F = lambda p: np.stack([p[..., 0] ** i * p[..., 1] ** j for i in range(4) for j in range(4 - i)], -1); X, w = F(p[hit]), np.ones(hit.sum())
         for _ in range(15): g, *_ = np.linalg.lstsq(X * w[:, None], z[hit] * w, rcond=None); w = np.where(z[hit] - X @ g > .004, .02, 1.)       # a smooth sheet, not drawn back by gaps
         s = F(p) @ g; poke = np.clip(s[hit] - z[hit], 0, .02).max(); print("arm", round(float(poke), 4)); s = s - poke; h = np.linspace(-1, 1, p.shape[1]) ** 2
-        new.grid(np.concatenate([p, (s - many(.0090, .0012) - .0025 * (1 - h)[None])[..., None]], -1), CREAM, OUT)
+        new.grid(np.concatenate([p, (s - many(.0160, .0012) - .0025 * (1 - h)[None])[..., None]], -1), CREAM, OUT)
 
     # projectors in the pod below the outer arm, and the radiator's fins
     for x, y, z, R in ((.7730, .5300, -1.8250, .0170),):
