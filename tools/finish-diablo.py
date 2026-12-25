@@ -17,7 +17,7 @@ import numpy as np
 names, sys.argv = sys.argv[1:], sys.argv[:1]
 STOP, TRIM_BLACK = 28, 19   # STOP: a red lens that only the brakes light
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from car_ends import AMBER, BACK, CHROME, CLEAR, GLOSS_BLACK, HEADLAMP, MATTE_BLACK, METAL, OUT, RED_LENS, TAIL, finish  # noqa: E402
+from car_ends import AMBER, BACK, CHROME, CLEAR, CREAM, GLOSS_BLACK, HEADLAMP, MATTE_BLACK, METAL, OUT, RED_LENS, TAIL, finish  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("viper", os.path.join(HERE, "finish-viper.py")); viper = importlib.util.module_from_spec(spec); spec.loader.exec_module(viper)
 
@@ -96,7 +96,7 @@ def build(e):
             for x in np.arange(x0 + .004, x1 - .003, .0045): shade(170 if tag == AMBER else 105); new.rod(at(np.full(3, x), np.linspace(.268, .2918, 3), .0023), .0006, tag, OUT, 4)
     ring_ = np.array([(.4190, .2640), (.6310, .2640), (.6320, .2655), (.6320, .2945), (.6310, .2957), (.4190, .2957), (.4180, .2945), (.4180, .2655)]); shade(255); new.rod(at(ring_[:, 0], ring_[:, 1], .0004), .0014, GLOSS_BLACK, OUT, many(4, 6), closed=True)
 
-    e.recolour(e.of(CHROME) & e.box(-1, .50, .66, .73, 1.9, 2.25), METAL, 255)             # the script, which as chrome mirrored the blue sky
+    e.recolour(e.of(CHROME) & e.box(-1, .50, .66, .73, 1.9, 2.25), CREAM, 225)             # the script, which as chrome mirrored the blue sky
 
     # ------------------------------------------------ ducts and mesh
     e.recolour((np.hypot(e.X - .6925, e.y - .2465) < .0275) & (e.z < -1.9) & e.of(HEADLAMP, GLOSS_BLACK), MATTE_BLACK, 35)
