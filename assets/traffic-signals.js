@@ -7,6 +7,7 @@
 // A fourth number limits the light to the whole lens, never the trim round it:
 // 2 flashes amber, 3 flashes the red tail lamp, as American cars of the 1960s do,
 // 4 flashes only the amber or clear bowl and leaves the lamps beside it alone,
+// 4.2 is 4 with a brighter amber glass while it is off, for old cars.
 // 5 lights three red bars at the rear one after another, as American Mustangs do.
 // 6 is 4 with a white running light in the same strip, which the indicator takes over.
 // A fifth number shrinks the glow round a small lamp.
@@ -23,7 +24,7 @@ const lenses=[
   [[.72,.54,-2.05],[.655,.727,2.05]],
   [[.527,.932,-2.12,4,.6],[.74,1.14,2.09,4,.6]],
   [[.868,.98,-2.33,6,.35],[.785,1.0,2.28,4,.5]],
-  [[.66,.537,-1.99],[.675,.625,2.17]],
+  [[.655,.745,-1.93,4.2,.5],[.568,.59,2.24,4.2,.4]],
   [[.565,.428,-1.82],[.535,.50,1.88]],
   [[.80,1.03,-2.04],[.76,.61,2.46]],
   [[.61,.41,-2.45],[.8,.68,2.53]],

@@ -26,7 +26,8 @@ sys.path.insert(0, HERE)
 
 import preview_car  # noqa: E402
 import sl300_body as body  # noqa: E402
-from coachwork import Probe, Sheet, add_mercedes_star, loop, number_plate, sweep, tidy  # noqa: E402
+import sl300_lamps as lamps  # noqa: E402
+from coachwork import Probe, Sheet, add_mercedes_star, loop, sweep, tidy  # noqa: E402
 from car_sculpt import (  # noqa: E402
     ATLAS_UV,
     CkMesh as SharedCkMesh,
@@ -289,15 +290,8 @@ def build_body_and_exterior(mb: MeshBuilder, lite=False):
     build_coaming(mb, edge)
 
     lens, sheet, edge = sheet.split(body.lamp)
-    build_headlamp(mb, lens, edge, lite)
-    if not lite:
-        skin.append((lens, CLEAR))
-    lens, sheet, edge = sheet.split(body.tail_lamp)
-    for part, tag in zip(split_tail_lens(lens), (TAIL, AMBER)):
-        part.P = part.P + part.N * 0.010 * np.clip(-body.tail_lamp(part.P) / 0.02, 0, 1)[:, None]
-        skin.append((part, tag))
-    mb.add_tube(loop(edge, (0, 1), body.TAIL_LAMP[:2], full=False, step=2), 0.0085, CHROME, segs=10,
-                closed_ends=False, mirror_x=True)
+    lamps.headlamp(mb, lens, edge, lite)
+    lamps.tail_lamp(mb, PROBE, lite)
 
     z0, z1, y0, y1 = body.VENT
     deep, sheet, _ = sheet.split(lambda P: np.where(
@@ -316,8 +310,8 @@ def build_body_and_exterior(mb: MeshBuilder, lite=False):
     skin.append((sheet, PAINT))
 
     build_side_trim(mb)
-    build_bumpers(mb)
-    build_rear(mb)
+    lamps.bumpers(mb, plan_outline)
+    lamps.rear(mb, PROBE, lite)
     build_windshield(mb, lite)
     build_underbody_and_cockpit(mb)
 
@@ -328,11 +322,6 @@ def build_body_and_exterior(mb: MeshBuilder, lite=False):
             T.append((part.T if side > 0 else part.T[:, ::-1]) + n)
             TAG.append(np.full(len(part.P), tag)); n += len(part.P)
     return tuple(map(np.concatenate, (P, N, T, TAG)))
-
-
-def split_tail_lens(lens):
-    amber, red, _ = lens.split(lambda P: 0.645 - P[:, 0])
-    return red, amber
 
 
 def build_wheelhouse(mb, edge, axle):
@@ -366,49 +355,19 @@ def build_grille(mb, edge, lite):
     mb.add_tube(ring, 0.012, CHROME, segs=10, closed_ends=False)
     face = ring[np.argmin(np.abs(ring[:, 0]) + (ring[:, 1] < cy) * 9), 2] + .020
     arc = lambda x: face + .30 * x ** 2
-    # Fine egg-crate behind the star.
+    # Fine dark mesh, set back behind one bright bar and the star.
     for x in np.linspace(-.36, .36, 13 if lite else 25):
         h = ry * (1 - min(1, abs(x) / rx) ** 2.5) ** (1 / 2.5) * .96
-        mb.add_box((x, cy, arc(x) + .055), (.0022, h, .014), METAL)
+        mb.add_box((x, cy, arc(x) + .055), (.0012, h, .010), GLOSS_BLACK)
     for k in (-.66, -.33, .33, .66):
         w = rx * (1 - abs(k) ** 2.5) ** (1 / 2.5) * .96
         xs = np.linspace(-w, w, 13)
-        mb.add_tube(np.stack([xs, np.full(13, cy + k * ry), arc(xs) + .058], 1), .0026, METAL, segs=6)
+        mb.add_tube(np.stack([xs, np.full(13, cy + k * ry), arc(xs) + .058], 1), .0014, GLOSS_BLACK, segs=6)
     for sx in (-1, 1):
         xs = np.linspace(.098, rx - .006, 12) * sx
         mb.add_tube(np.stack([xs, np.full(12, cy), arc(xs) + .016], 1), np.linspace(.0150, .0125, 12), CHROME,
                     segs=12, aspect=(.8, 1.05))
     add_mercedes_star(mb, (0.0, cy, face + .010), radius=0.100, depth=0.015)
-
-
-def build_headlamp(mb, lens, edge, lite):
-    """Upright glass set into the wing: round main lamp above, fog lamp below."""
-    x, y, a, b = body.LAMP
-    ring = loop(edge, (0, 1), (x, y), full=False, step=2)
-    mb.add_tube(ring, 0.0095, CHROME, segs=10, closed_ends=False, mirror_x=True)
-    (mid,), (n,) = PROBE.on_front(x, y)
-    # Reflector tray: the rim of the opening drawn back into the wing.
-    depth = -np.array([n[0], n[1], n[2]])
-    shells = []
-    for k, d in ((.985, .004), (.93, .045), (.60, .062), (.02, .066)):
-        shells.append(mid + (ring - mid) * k + depth * d)
-    mb.add_grid(np.stack(shells), METAL, mirror_x=True)
-    R = rot_matrix(rx=np.arcsin(n[1]) * .55, ry=-np.arctan2(n[0], -n[2]) * .75)
-    def at(dy, back):
-        (p,), _ = PROBE.on_front(x, y + dy)
-        return p + depth * back
-    th = np.linspace(0, 2 * np.pi, 29)
-    for dy, r, back, core in ((.040, .078, .040, HEADLAMP), (-.092, .043, .034, HEADLAMP)):
-        c = at(dy, back)
-        rim = np.stack([r * np.cos(th), r * np.sin(th), 0 * th], 1) @ R.T + c
-        mb.add_tube(rim, .0055, CHROME, segs=8, closed_ends=False, mirror_x=True)
-        rings = [np.stack([r * k * np.cos(th), r * k * np.sin(th), 0 * th + z], 1) @ R.T + c
-                 for k, z in ((.98, 0.), (.90, .012), (.66, .024), (.40, .030))]
-        mb.add_grid(np.stack(rings), CHROME, mirror_x=True)
-        mb.add_ellipsoid(c + np.array([0, 0, .026]) @ R.T, (r * .42, r * .42, .020), core, nu=9, nv=18,
-                         mirror_x=True)
-    if lite:
-        return
 
 
 def build_coaming(mb, edge):
@@ -480,39 +439,6 @@ def plan_outline(height, front, reach):
         rr[0] = rr[1]
     half = np.stack([rr * np.sin(bins), np.full(30, height), c + np.where(front, -1, 1) * rr * np.cos(bins)], 1)
     return np.concatenate([half[:0:-1], half * [-1, 1, 1]])
-
-
-def build_bumpers(mb: MeshBuilder):
-    for front, y, reach, ox in ((True, .312, 1.22, .40), (False, .392, 1.16, .47)):
-        line = plan_outline(y, front, reach)
-        t = np.gradient(line, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True)
-        out = np.cross(t, [0, 1, 0]); out *= np.sign((out[len(out) // 2, 2])) * (-1 if front else 1)
-        line = line + out * .052
-        n = len(line)
-        taper = np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / 4., .0, 1.) ** .5
-        mb.add_tube(line, .040 * (.35 + .65 * taper), CHROME, segs=16, aspect=(.46, 1.08))
-        i = int(np.argmin(np.abs(line[:, 0] - ox)))
-        c, o = line[i], out[i]
-        mb.add_ellipsoid(c + o * .012 + [0, .022, 0], (.023, .088, .032), CHROME, nu=16, nv=16, mirror_x=True)
-        mb.add_tube([c - o * .12, c], .012, MATTE_BLACK, segs=8, mirror_x=True)
-
-
-def build_rear(mb: MeshBuilder):
-    top = body.TAIL
-    (p,), (n,) = PROBE.on_rear(0., .628)
-    add_mercedes_star(mb, p + n * .004, radius=.042, depth=.007, tilt_x=float(np.arcsin(n[1])), rear=True)
-    (p,), _ = PROBE.on_rear(0., .585)
-    mb.add_tube([p + [-.055, -.02, .016], p + [0, -.023, .022], p + [.055, -.02, .016]], .0062, CHROME, segs=10)
-    mb.add_box((0., .492, top + .010), (.262, .060, .005), CHROME)
-    mb.add_box((0., .492, top + .0135), (.255, .053, .005), CREAM)
-    number_plate(mb, 'S SL 300', .492, top + .0190)
-    # Bright bar between the stop lamp and the indicator.
-    ys = np.linspace(body.TAIL_LAMP[1] - .045, body.TAIL_LAMP[1] + .045, 9)
-    p, n = PROBE.on_rear(.645, ys)
-    mb.add_tube(p + n * .009, .0035, CHROME, segs=8, mirror_x=True)
-    for x in (-.47, -.40):
-        mb.add_tube([(x, .205, 1.95), (x, .205, 2.22), (x, .200, 2.345)], .0235, CHROME, segs=16, closed_ends=False)
-        mb.add_tube([(x, .205, 1.95), (x, .205, 2.22), (x, .200, 2.340)], .0195, MATTE_BLACK, segs=14, closed_ends=True)
 
 
 def build_windshield(mb: MeshBuilder, lite=False):
@@ -872,7 +798,8 @@ def main():
         hdr, meshes = preview_car.read_car(car_path)
         preview_car.sheet(*preview_car.assemble(hdr, meshes), os.path.join(prevdir, f"sl300-roadster{suffix}.png"))
 
-    build_cockpit_files(outdir)
+    if "--exterior" not in sys.argv:  # leaves the cabin alone when only the body changed
+        build_cockpit_files(outdir)
 
 
 if __name__ == "__main__":

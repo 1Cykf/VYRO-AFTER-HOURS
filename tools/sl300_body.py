@@ -18,7 +18,7 @@ ARCH_Z, ARCH_Y = 0.398, 0.372
 
 GRILLE = (0.482, 0.392, 0.124)          # centre y, half width, half height
 LAMP = (0.655, 0.628, 0.094, 0.152)      # x, y, half width, half height
-TAIL_LAMP = (0.590, 0.625, 0.118, 0.050)
+TAIL_LAMP = (0.573, 0.590, 0.155, 0.038)
 CABIN_Z, CABIN_L, CABIN_W = -0.030, 0.640, 0.640
 VENT = (-0.775, -0.415, 0.515, 0.690)    # z0, z1, y0, y1
 DOOR = (-0.345, 0.500, 0.300)            # front z, rear z, bottom y
@@ -137,11 +137,6 @@ def grille(P):
 def lamp(P, grow=0.):
     x, y, a, b = LAMP
     return np.maximum(super_oval(P[:, 0], P[:, 1], x, y, a + grow, b + grow, 2.15) * .1, P[:, 2] + 1.55)
-
-
-def tail_lamp(P, grow=0.):
-    x, y, a, b = TAIL_LAMP
-    return np.maximum(super_oval(P[:, 0], P[:, 1], x, y, a + grow, b + grow, 2.6) * .06, 1.7 - P[:, 2])
 
 
 def cabin(P, grow=0.):
