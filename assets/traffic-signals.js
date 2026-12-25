@@ -10,6 +10,7 @@
 // 4.2 is 4 with a brighter amber glass while it is off, for old cars.
 // 5 lights three red bars at the rear one after another, as American Mustangs do.
 // 6 is 4 with a white running light in the same strip, which the indicator takes over.
+// 7 is 6 for a lamp wider than the indicator: all of it is white, one part flashes.
 // A fifth number shrinks the glow round a small lamp.
 const lenses=[
   [[.86,1.17,-2.52,6,.55],[.90,1.30,2.80,4,.6]],
@@ -39,7 +40,7 @@ const lenses=[
   [[.537,.525,-1.893,4,.42],[.77,.67,2.13]],
   [[.718,1.09,-1.975,4,.5],[.709,.735,2.11,4,.4]],
   [[.568,1.029,-2.09,6,.5],[.7525,1.0725,1.82,4,.4]],
-  [[.76,.56,-1.92],[.28,.77,2.12]],
+  [[.90,.455,-1.80,7,.01],[.765,.70,2.29,2,.01]],
   [[.72,.62,-2.15],[.69,.83,2.21]],
   [[.71,.47,-2.33],[.56,.56,2.2]],
   [[.75,.54,-2.07],[.71,.65,2.16]],
