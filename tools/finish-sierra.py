@@ -47,6 +47,7 @@ def build(e):
     e.recolour(e.box(.815, .880, .695, .755, -2.76, -2.70) & e.of(CHROME), HEADLAMP, 235)
 
     # ------------------------------------------------ tail lamps
+    if e.lite: e.drop |= e.box(.825, .962, .94, 1.36, 2.57, 2.79) & e.of(TAIL, STOP)   # made again with fewer facets
     lamp = e.box(.825, .962, .94, 1.36, 2.57, 2.78) & e.of(TAIL); glass = kept("tail", lambda: cover(lamp & (X < .938) & (z > 2.66), 1, 4)); e.recolour(lamp, RED_LENS, 95)
     way = np.array([(.836, 1.3215), (.908, 1.3215), (.9210, 1.3165), (.9285, 1.3040), (.9315, 1.200), (.9300, 1.080), (.9180, 1.010), (.9060, .9760), (.8960, .9680), (.850, .9660)]); d = np.r_[0, np.cumsum(np.hypot(*np.diff(way, axis=0).T))]
     t = np.unique(np.r_[d, np.linspace(0, d[-1], many(14, 60))]); p = np.stack([np.interp(t, d, way[:, c]) for c in (0, 1)], -1); n = np.gradient(p, axis=0); n = np.stack([-n[:, 1], n[:, 0]], -1) / np.hypot(*n.T)[:, None]
@@ -58,4 +59,4 @@ def build(e):
 
 
 if __name__ == "__main__":
-    for path in sorted(names, key=lambda n: "-lite" in n): finish(path, build, 99)
+    for path in sorted(names, key=lambda n: "-lite" in n): finish(path, build, 99, inside=(.68, .55, 1.70, -.95, .65))

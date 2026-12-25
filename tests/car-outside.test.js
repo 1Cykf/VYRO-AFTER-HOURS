@@ -59,7 +59,8 @@ test('the indicators of the race cars sit on their real lamps, front and rear',a
     if(id!==89)assert.ok(lit(name,signalFront.value,signalMode.value.x)>15,name+' front');
     // The GT-R flashes only the bowl in the middle of its ringed lamp, and the lamps of the Senna and the 720S are hairlines.
     // The Sierra flashes only the three cells inside its bracket of light.
+    // The Urus flashes only the clear tip outside its red Y.
     // The Daytona's lamps are a strip barely a centimetre high under its tail, and those of the McLaren GT, Elva, Speedtail, Senna, 765LT, Golf R and R8 are threads thinner still.
-    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(id>=60&&id<=64||id===66||id===68?12:id===56?20:signalMode.value.y===4||[63,72,88,89].includes(id)?40:80),name+' rear');
+    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(id>=60&&id<=64||id===66||id===68?12:id===56||id===74?20:signalMode.value.y===4||[63,72,88,89].includes(id)?40:80),name+' rear');
   }
 });

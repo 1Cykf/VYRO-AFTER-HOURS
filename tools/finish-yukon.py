@@ -38,6 +38,7 @@ def build(e):
     pane(eye, [(.546, .6015), (.522, .6250)], [(.764, .6010), (.757, .6250)], RED_LENS, 235, BACK, .0035, (5, 4))
 
     # ------------------------------------------------ tail lamps
+    if lite: e.drop |= e.box(.780, .882, 1.03, 1.375, 2.36, 2.54) & e.of(TAIL, CREAM)   # made again with fewer facets
     edges = [(.787, 1.3655), (.832, 1.3655), (.846, 1.3590), (.8755, 1.300), (.8755, 1.100), (.8725, 1.069), (.8600, 1.0545), (.790, 1.0405)], [(.787, 1.3495), (.803, 1.3490), (.811, 1.3430), (.8355, 1.298), (.8355, 1.099), (.8280, 1.0920), (.790, 1.0790)]
     path = np.concatenate([np.stack([np.interp(np.linspace(0, len(r) - 1, 400), range(len(r)), [p[c] for p in r]) for c in (0, 1)], -1) for r in edges])
     lamp = e.box(.77, .95, .985, 1.41, 2.25, 2.52); cell = lamp & e.of(BRAKE) & (X < .885); ridge = lamp & e.of(TAIL) & (z > 2.40); ridge[ridge] = [np.hypot(*(path - (a, b)).T).min() < .004 for a, b in zip(X[ridge], y[ridge])]; glass = kept("cells", lambda: cover(ridge, 1, 3)); ribs = skin("ribs", e.box(.780, .834, 1.075, 1.352, 2.44, 2.505) & e.of(HEADLAMP), 1); e.recolour(lamp & e.of(TAIL), RED_LENS, 150)
@@ -67,4 +68,4 @@ def build(e):
 
 
 if __name__ == "__main__":
-    for path in sorted(names, key=lambda n: "-lite" in n): finish(path, build, 99)
+    for path in sorted(names, key=lambda n: "-lite" in n): finish(path, build, 99, inside=(.70, .50, 1.70, -1.00, 1.70))

@@ -161,11 +161,12 @@ def main(name):
     if name == "audi-rs7": rings = sheet[0:256, 926:1018].astype(float); sheet[0:256, 926:1018] = 14 + (255 - rings) * .72      # light rings on black
     v, T = parts[0]
     if name.startswith("vw"): v, T = uncover(v, T)
+    if "prepare" in spec: v, T = spec["prepare"](v, T, sheet); SHEET = sheet.copy()
     if name.startswith("mercedes"): v, T = maybach(v, T, sheet); SHEET = sheet.copy()
     lit = climate(v, T, sheet, *spec["climate"])[0][-4:] if "climate" in spec else None
     v, T = recolour(v, T, SHEET, spec["cabin"], at)
     if lit is not None: T = np.r_[T, len(v) + np.array([[0, 1, 2], [0, 2, 3]])]; v = np.concatenate([v, lit])
-    parts[0] = light(v, T, at[spec["glow"]], name.startswith("mercedes")); v, T = recolour(*parts[1], SHEET, spec["wheel"], at); parts[1] = seam(v, T, at[spec["thread"]], 1.)
+    parts[0] = light(v, T, at[spec["glow"]], name.startswith("mercedes")) if spec.get("line", True) else [v, T]; v, T = recolour(*parts[1], SHEET, spec["wheel"], at); parts[1] = seam(v, T, at[spec["thread"]], 1.)
     out = [raw[:20]]
     for v, T in parts: u, i = np.unique(T, return_inverse=True); v = v[u]; out += [struct.pack("<2I", len(v), T.size), v.tobytes(), i.reshape(-1).astype("<u4").tobytes()]
     with open(os.path.join(ROOT, "models", name + "-cockpit.bin"), "wb") as f: f.write(gzip.compress(b"".join(out), 9, mtime=0))
