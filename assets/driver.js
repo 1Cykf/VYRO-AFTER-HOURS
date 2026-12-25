@@ -70,9 +70,11 @@ export function readConfig(){
   }catch{}
   return settings;
 }
-export function installDriver(app){
+// `menu` hands over the main settings: their groups, the names of their values,
+// and why one cannot be changed just now.
+export function installDriver(app,menu={groups:[],values:{},blocked:()=>''}){
   const cfg=readConfig(),keys=new Map(),padHeld=new Map(),active=new Set();
-  let indicator=0,turned=false,lastBlink=false,blinkStart=0,hornGain,voices=[],dialog;
+  let indicator=0,turned=false,lastBlink=false,blinkStart=0,hornGain,voices=[],dialog,settings;
   const hud=document.createElement('div');
   hud.id='driverStatus';document.body.append(hud);
   // Shown in the views where the speedometer and its arrows are hidden.
@@ -224,9 +226,12 @@ export function installDriver(app){
   }
   const arrowFor=Object.fromEntries(Object.entries(arrows).map(([code,id])=>[id,code]));
   save();app.audio.musicPlay();
-  dialog=driverDialog(app,cfg,save,toggleRadio);
+  const panel=driverDialog(app,cfg,save,toggleRadio,menu);
+  settings=settingsDialog(app,menu);
+  // Only one of the two is ever open.
+  dialog={get open(){return panel.open||settings.open},show:panel.show,poll:p=>(settings.open?settings:panel).poll(p)};
   addEventListener('blur',clear);
-  return {key,pad,apply,clear,fire,dialog,
+  return {key,pad,apply,clear,fire,dialog,settings,
     get mouseLook(){return cfg.lookSpeed/100*(cfg.invert?-1:1)},release:code=>active.delete(code),begin:()=>padHeld.clear()};
 }
 
@@ -237,17 +242,110 @@ function label(code,device){
   if(code[0]==='b')return buttonNames[+code.slice(1)]||'Button '+code.slice(1);
   return (['LS horizontal','LS vertical','RS horizontal','RS vertical'][+code.slice(1,-1)]||'Axis '+code.slice(1,-1))+' '+code.slice(-1);
 }
-function driverDialog(app,cfg,save,toggleRadio){
+// Moves through an open panel with the arrow keys or a gamepad.
+function steer(root,code,tabs,tab,close){
+  const focusables=[...root.querySelectorAll('button:not(:disabled),input')],current=document.activeElement,i=focusables.indexOf(current);
+  if(code==='Escape'){close();return}
+  if(code==='ArrowUp'||code==='ArrowDown'){
+    focusables[(i+(code==='ArrowUp'?-1:1)+focusables.length)%focusables.length].focus();return;
+  }
+  if(code==='ArrowLeft'||code==='ArrowRight'){
+    const d=code==='ArrowLeft'?-1:1;
+    if(current?.type==='range'){current.stepUp(d);current.oninput();current.onchange?.()}
+    else tabs[(tab+d+tabs.length)%tabs.length].click();
+  }
+  if(code==='Enter'||code==='Space')current?.click();
+}
+const padKeys={b0:'Enter',b1:'Escape',b9:'Escape',b4:'ArrowLeft',b5:'ArrowRight',b12:'ArrowUp',b13:'ArrowDown',b14:'ArrowLeft',b15:'ArrowRight','a1-':'ArrowUp','a1+':'ArrowDown'};
+// The control for one of the game's main settings. The menu makes the change.
+function prefControl(app,menu,id,title,changed){
+  const p=app.prefs;
+  if(id==='sfx'||id==='music'){
+    const box=document.createElement('div'),input=document.createElement('input'),out=document.createElement('output');
+    Object.assign(input,{type:'range',min:0,max:100,step:1});input.setAttribute('aria-label',title);
+    box.refresh=()=>{input.value=Math.round(100*p[id]);out.textContent=input.value+'%'};
+    input.oninput=()=>{p[id]=input.value/100;p.muted=false;out.textContent=input.value+'%';app.audio.apply();changed(box)};
+    input.onchange=()=>{app.hud.updatePrefs(p);app.save()};
+    box.append(input,out);box.refresh();return box;
+  }
+  const b=document.createElement('button'),named=menu.values[id];
+  b.refresh=()=>{
+    const why=menu.blocked(app,id),on=id==='muted'?!p.muted:id==='fullscreen'?!!document.fullscreenElement:!!p[id];
+    b.disabled=!!why;
+    b.textContent=why||(named?named[p[id]]:id==='imperial'?(p.imperial?'mph':'km/h'):id==='leftPedals'?(p.leftPedals?'Left':'Right'):on?'On':'Off');
+    if(!named&&id!=='imperial'&&id!=='leftPedals')b.setAttribute('aria-pressed',on);
+  };
+  b.onclick=async()=>{await app.menu.act('set-'+id,1);changed()};
+  b.refresh();return b;
+}
+function settingsDialog(app,menu){
+  const root=document.createElement('dialog');
+  root.id='settingsPanel';root.setAttribute('aria-label','Settings');
+  root.innerHTML=`<header><div><small>VYRO &nbsp; / &nbsp; AFTER HOURS</small><h2>Settings</h2></div><button class="panelDone">Done</button></header>
+  <nav>${menu.groups.map(([name])=>'<button>'+name+'</button>').join('')}</nav>
+  <div class="driverRows"></div><footer><span role="status"></span></footer>`;
+  document.body.append(root);
+  const tabs=[...root.querySelectorAll('nav button')],rows=root.querySelector('.driverRows'),status=root.querySelector('footer span');
+  const rest='Changes save automatically on this device.';
+  let tab=0,controls=[],previous=new Set(),release=true;
+  const refresh=except=>controls.forEach(c=>c!==except&&c.refresh());
+  function close(){root.close();app.clearInput();app.menu.build()}
+  function row(title,control,help){
+    const box=document.createElement('label'),name=document.createElement('span');
+    name.textContent=title;box.append(name,control);rows.append(box);
+    box.onpointerenter=()=>{status.textContent=help};
+    box.addEventListener('focusin',()=>{status.textContent=help});
+  }
+  function redraw(){
+    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab));
+    rows.replaceChildren();rows.scrollTop=0;controls=[];status.textContent=rest;
+    for(const [id,title,help] of menu.groups[tab][1]){
+      const control=prefControl(app,menu,id,title,refresh);
+      controls.push(control);row(title,control,help);
+    }
+    if(menu.groups[tab][0]==='View'){
+      const open=document.createElement('button');open.textContent='Open';
+      open.onclick=()=>{close();app.menu.act('tour')};
+      row('Immersion, garage & world',open,'Seasons, refuelling, photo spots and other extras.');
+    }
+  }
+  tabs.forEach((b,i)=>b.onclick=()=>{tab=i;redraw();b.focus()});
+  rows.onpointerleave=()=>{status.textContent=rest};
+  addEventListener('keydown',e=>{
+    if(!root.open)return;
+    e.stopImmediatePropagation();
+    if(e.code==='Tab')return;
+    e.preventDefault();
+    if(!e.repeat||e.code.startsWith('Arrow'))steer(root,e.code,tabs,tab,close);
+  },true);
+  document.addEventListener('fullscreenchange',()=>{if(root.open)refresh()});
+  root.oncancel=e=>{e.preventDefault();close()};
+  root.querySelector('.panelDone').onclick=close;
+  return {
+    get open(){return root.open},
+    show(){app.clearInput();release=true;redraw();root.showModal();tabs[tab].focus()},
+    poll(p){
+      const down=new Set();
+      p.buttons.forEach((b,i)=>{if(b.value>.6)down.add('b'+i)});
+      p.axes.forEach((v,i)=>{if(Math.abs(v)>.7)down.add('a'+i+(v<0?'-':'+'))});
+      if(!down.size)release=false;
+      const code=[...down].find(k=>!previous.has(k));previous=down;
+      if(code&&!release)steer(root,padKeys[code],tabs,tab,close);
+    }
+  };
+}
+function driverDialog(app,cfg,save,toggleRadio,menu){
   const root=document.createElement('dialog');
   root.id='driverPanel';root.setAttribute('aria-label','Driver settings');
-  root.innerHTML=`<header><div><small>VYRO &nbsp; / &nbsp; AFTER HOURS</small><h2>Driver settings</h2></div><button id="driverDone">Done</button></header>
+  root.innerHTML=`<header><div><small>VYRO &nbsp; / &nbsp; AFTER HOURS</small><h2>Driver settings</h2></div><button id="driverDone" class="panelDone">Done</button></header>
   <nav><button>Driving</button><button>Keyboard</button><button>Controller</button><button>Feedback</button></nav>
   <div class="driverRows"></div><footer><span role="status"></span><button id="driverReset">Reset tab</button></footer>`;
   document.body.append(root);
   const tabs=[...root.querySelectorAll('nav button')],rows=root.querySelector('.driverRows'),status=root.querySelector('footer span');
   let tab=0,capture=null,previous=new Set(),release=true;
   const options=[
-    [['traction','Traction control'],['tractionPower','Traction intervention',10,100,5],['abs','Anti-lock brakes'],['limiter','Speed limiter'],['limit','Speed limit (km/h)',30,320,5],['lights','Headlight mode',modes],
+    [['assist','Handling','menu'],['gearbox','Transmission','menu'],['traffic','Road traffic','menu'],['cinematic','Crash camera','menu'],
+     ['traction','Traction control'],['tractionPower','Traction intervention',10,100,5],['abs','Anti-lock brakes'],['limiter','Speed limiter'],['limit','Speed limit (km/h)',30,320,5],['lights','Headlight mode',modes],
      ['radio','Radio'],['cancel','Auto-cancel indicators'],['click','Indicator sound'],['blink','Flashes per minute',60,120,5],
      ['overlay','Driver status display'],['hornVolume','Horn volume',0,100,5]],
     [],[],
@@ -284,7 +382,9 @@ function driverDialog(app,cfg,save,toggleRadio){
     for(const [id,title,min,max,step] of options[tab]){
       const store=id==='vibration'?app.prefs:cfg;
       let control;
-      if(typeof min==='number'){
+      if(min==='menu'){
+        control=prefControl(app,menu,id,title,()=>control.refresh());
+      }else if(typeof min==='number'){
         control=document.createElement('div');
         const input=document.createElement('input'),out=document.createElement('output');
         Object.assign(input,{type:'range',min,max,step,value:cfg[id]});
@@ -325,19 +425,7 @@ function driverDialog(app,cfg,save,toggleRadio){
     const target=rows.querySelectorAll('button')[actions.findIndex(a=>a[0]===id)];
     target.focus();status.textContent='Saved · '+target.textContent;
   }
-  function navigate(code){
-    const focusables=[...root.querySelectorAll('button,input')],current=document.activeElement,i=focusables.indexOf(current);
-    if(code==='Escape'){close();return}
-    if(code==='ArrowUp'||code==='ArrowDown'){
-      focusables[(i+(code==='ArrowUp'?-1:1)+focusables.length)%focusables.length].focus();return;
-    }
-    if(code==='ArrowLeft'||code==='ArrowRight'){
-      const d=code==='ArrowLeft'?-1:1;
-      if(current?.type==='range'){current.stepUp(d);current.oninput()}
-      else tabs[(tab+d+4)%4].click();
-    }
-    if(code==='Enter'||code==='Space')current?.click();
-  }
+  const navigate=code=>steer(root,code,tabs,tab,close);
   addEventListener('keydown',e=>{
     if(!root.open)return;
     e.stopImmediatePropagation();
@@ -355,7 +443,8 @@ function driverDialog(app,cfg,save,toggleRadio){
   root.querySelector('#driverReset').onclick=()=>{
     if(tab===3){delete cfg.wheel;delete cfg.rest}
     if(tab===1||tab===2){const k=tab===1?'key':'pad';cfg[k]=defaultMap(k)}
-    else for(const [id] of options[tab]){
+    else for(const [id,,kind] of options[tab]){
+      if(kind==='menu')continue;
       if(id==='radio')toggleRadio(true);
       else if(id==='vibration'){app.prefs.vibration=true;app.save()}
       else cfg[id]=defaults[id];
@@ -377,7 +466,7 @@ function driverDialog(app,cfg,save,toggleRadio){
       const code=[...down].find(k=>!previous.has(k));previous=down;
       if(!code||release)return;
       if(capture){if(capture.device==='pad')assign(code);else if(code==='b1')redraw();return}
-      navigate(({b0:'Enter',b1:'Escape',b9:'Escape',b4:'ArrowLeft',b5:'ArrowRight',b12:'ArrowUp',b13:'ArrowDown',b14:'ArrowLeft',b15:'ArrowRight','a1-':'ArrowUp','a1+':'ArrowDown'})[code]);
+      navigate(padKeys[code]);
     }
   };
 }

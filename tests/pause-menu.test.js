@@ -5,7 +5,7 @@ const row=a=>`<button class="row" data-action="${a}"><span>${a}</span></button>`
 const order=h=>[...h.matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]);
 
 test('every pause action is kept exactly once, with resume first',()=>{
-  const all=['resume','walkToggle','garage','route','settings','restart','exitPair','somethingNew'];
+  const all=['resume','garage','route','settings','restart','exitPair','somethingNew'];
   const out=order(groupRows('<nav>'+all.map(row).join('')+'</nav>'));
   assert.equal(out[0],'resume');
   assert.deepEqual([...out].sort(),[...all].sort());

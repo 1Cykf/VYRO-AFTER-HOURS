@@ -100,7 +100,7 @@ def build(e):
 
     # ------------------------------------------------ satin panel between the lamps, badge
     wall = apollo.lookup(e.Q[right & of(PAINT) & box(0, .85, .59, .80, 2.3, 2.5) & (n[:, 2] > .5)], 1); t = np.linspace(0, 1, many(3, 9)); x = np.linspace(0, 1, many(8, 30))[:, None] * (.4715 - .0330 * t); lo, hi = .6190 + .030 * x, .7270 + .0250 * x; y = lo + (hi - lo) * t; z = wall(np.stack([np.minimum(x, .428), y], -1)) + (x - np.minimum(x, .428)) * -.10
-    shade(48); new.grid(np.stack([x, y, z + .0014], -1), METAL, BACK); shade(255)
+    shade(48); new.grid(np.stack([x, y, z + many(.0065, .0014)], -1), METAL, BACK); shade(255)
     old = of(GLOSS_BLACK, METAL, CHROME) & box(.24, .40, .625, .675, 2.36, 2.41) & right; e.drop |= old; zb = lambda x, y, up=0.: (lambda x, y, up: np.stack([x, y, wall(np.stack([x, y], -1)) + up], -1))(*np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float), np.asarray(up, float)))
     X0, X1, Y0, Y1 = .2500, .3940, .6330, .6700; new.grid(zb(np.linspace(X0, X1, 5)[:, None], np.array([[Y0, Y1]]), .0050), GLOSS_BLACK, BACK, (1,)); l = ellipse((X0 + X1) / 2, (Y0 + Y1) / 2, (X1 - X0) / 2, (Y1 - Y0) / 2, many(20, 72), 14.); new.rod(zb(l[:, 0], l[:, 1], .0040), .0024, METAL, BACK, many(5, 8), (1,), closed=True); x = X0 + .0125
     for ch, w in (("R", .0165), ("E", .0135), ("C", .0165), ("O", .0165), ("I", .0040), ("L", .0130)):
