@@ -58,7 +58,7 @@ test('the indicators of the race cars sit on their real lamps, front and rear',a
     // The McLaren X2 is a single-seater with one rain light and no lamps at the front.
     if(id!==89)assert.ok(lit(name,signalFront.value,signalMode.value.x)>15,name+' front');
     // The GT-R flashes only the bowl in the middle of its ringed lamp, and the lamps of the Senna and the 720S are hairlines.
-    // The Daytona's lamps are a strip barely a centimetre high under its tail, and those of the McLaren GT, Elva, Speedtail and Senna are threads thinner still.
-    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(id>=60&&id<=63?12:id===56?20:signalMode.value.y===4||[63,88,89].includes(id)?40:80),name+' rear');
+    // The Daytona's lamps are a strip barely a centimetre high under its tail, and those of the McLaren GT, Elva, Speedtail, Senna and 765LT are threads thinner still.
+    assert.ok(lit(name,signalRear.value,signalMode.value.y)>(id>=60&&id<=64?12:id===56?20:signalMode.value.y===4||[63,88,89].includes(id)?40:80),name+' rear');
   }
 });
