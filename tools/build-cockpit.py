@@ -480,6 +480,7 @@ CARS = {
         "screens": [(WING, (-.98, .98, -.45), None), (WING, (.98, .98, -.45), None)],
         # the source's blocked-out dash, half a wheel rim and seat blocks make way for a whole cabin
         "drop": lambda c, l: np.isin(l, (0, 1)) & (np.abs(c[:, 0]) < .795) & (((c[:, 1] < 1.062) & (c[:, 2] > -.84) & (c[:, 2] < -.2)) | ((c[:, 1] < 1.10) & (c[:, 2] > -.05) & (c[:, 2] < 1.2))) & ~((np.abs(c[:, 0]) > .755) & (c[:, 1] > .90)) | np.isin(l, (0, 1)) & (np.abs(c[:, 0]) > .7) & (np.abs(c[:, 0]) < .92) & (c[:, 1] > .60) & (c[:, 1] < .885) & (c[:, 2] > -.84) & (c[:, 2] < 1.2)
+            | (l == 0) & (c[:, 1] > 1.215) & (np.abs(c[:, 0]) < .66) & (c[:, 2] > -.24) & (c[:, 2] < 1.3)
             | (np.abs(c[:, 1] - .86) < .012) & (np.abs(c[:, 0]) < .79) & (c[:, 2] > -.7)
             | (np.abs(c[:, 0]) < .17) & (c[:, 1] > 1.13) & (c[:, 1] < 1.22) & (c[:, 2] > -.45) & (c[:, 2] < -.30),
         "split": (r"^Paint", lambda c, n, lo, hi: np.where((c[:, 1] < .99) & (c[:, 2] > np.where(c[:, 1] < .82, -1.3, -.90)) & (c[:, 2] < 1.7), "card", np.where((c[:, 1] >= .99) & (c[:, 2] > -.75) & (c[:, 2] < 1.7), "lining", "body"))),
