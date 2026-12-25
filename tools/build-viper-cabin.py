@@ -93,7 +93,7 @@ def door(w=760, h=300):
     """Door trim: suede armrest band, hide above and below, seams between."""
     def paint(d):
         d.polygon([(0, h * .40), (w * .55, h * .44), (w, h * .52), (w, h * .74), (w * .5, h * .70), (0, h * .66)], fill=COLOUR["suede"])
-        seam(d, [(0, h * .40), (w * .55, h * .44), (w, h * .52)]); seam(d, [(0, h * .66), (w * .5, h * .70), (w, h * .74)]); seam(d, [(0, h * .13), (w, h * .16)])
+        seam(d, [(0, h * .40), (w * .55, h * .44), (w, h * .52)]); seam(d, [(0, h * .66), (w * .5, h * .70), (w, h * .74)])
     return stitched(w, h, paint)
 
 
