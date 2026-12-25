@@ -16,7 +16,7 @@ import numpy as np
 
 names, sys.argv = sys.argv[1:], sys.argv[:1]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from car_ends import (AMBER, BACK, BRAKE, CHROME, CLEAR, CREAM, GLOSS_BLACK, HEADLAMP, MATTE_BLACK, METAL, ORANGE, OUT, PAINT, RED_LENS, TAIL,  # noqa: E402
+from car_ends import (AMBER, BACK, CHROME, CLEAR, CREAM, GLOSS_BLACK, HEADLAMP, MATTE_BLACK, METAL, ORANGE, OUT, PAINT, RED_LENS, TAIL,  # noqa: E402
                       LETTERS, ellipse, finish)
 
 LETTERS.setdefault('C', [[(1, .8), (.8, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .2)]])
@@ -94,7 +94,7 @@ def build(e):
         Y = np.linspace(.9520, 1.1960, many(9, 23))
         for ya, yb in zip(Y, Y[1:]):
             if a > .75 and (ya < 1.0840 and yb > 1.0620 or yb < .9680): continue
-            pad(at, (a, b), (ya + .0009, yb - .0009), -.0240, .0070, BRAKE, BACK, .3)
+            pad(at, (a, b), (ya + .0009, yb - .0009), -.0240, .0070, TAIL, BACK, .3)      # TAIL is dim until the brakes go on; BRAKE always glows
     core = even(np.array([(.7315, 1.1960), (.7735, 1.1960), (.7735, .9680), (.7655, .9520), (.7315, .9520)]), many(20, 72)); c = np.array([.7525, 1.0740]); l = np.vstack([core, core[:1]])
     shade(45); new.grid(at(c[0] + (l[:, 0] - c[0]) * q, c[1] + (l[:, 1] - c[1]) * q, -.0200), GLOSS_BLACK, BACK); shade(255); e.rim(core, at, -.0150, .0014, GLOSS_BLACK, BACK)
     for ya, yb in ((1.1560, 1.1920), (.9560, .9890)):                                                      # reversing lamps, top and bottom
@@ -115,7 +115,7 @@ def build(e):
         new.rod(J(p), w, CHROME, BACK, many(5, 9), (1,), flat=.35)
     top = e.of(CREAM) & (e.X < .3) & (e.y > 1.4) & (e.z > 1.8); q = e.Q[top].reshape(-1, 3); lo, hi = q.min(0), q.max(0); print("third brake lamp", int(top.sum()), lo.round(3), hi.round(3)); e.recolour(top, RED_LENS, 130)
     f = e.at(lambda x, y: np.interp(np.asarray(y), [lo[1], hi[1]], [hi[2], hi[2]]) + 0 * np.asarray(x), BACK); X = np.linspace(-min(hi[0], -lo[0]) + .006, min(hi[0], -lo[0]) - .006, many(7, 17))
-    for xa, xb in zip(X, X[1:]): pad(f, (xa + .0008, xb - .0008), (lo[1] + .006, hi[1] - .006), .0005, .0035, BRAKE, BACK)
+    for xa, xb in zip(X, X[1:]): pad(f, (xa + .0008, xb - .0008), (lo[1] + .006, hi[1] - .006), .0005, .0035, TAIL, BACK)
     e.recolour(box(.28, .31, .57, .65, 1.88, 1.96) & of(TAIL), MATTE_BLACK)                               # sliver beside the plate
     e.drop |= box(.43, .57, .81, .90, 1.70, 1.86) & (e.c[:, 0] < 0) & of(12, CHROME)                       # oval badge that had fallen apart
     O = e.at(lambda x, y: 1.8460 + .075 * (np.asarray(x) + .493) + .07 * (np.asarray(y) - .8530), BACK); o = lambda k: ellipse(-.4930, .8530, .0560 * k, .0265 * k, many(20, 72)); mid = len(new.V)

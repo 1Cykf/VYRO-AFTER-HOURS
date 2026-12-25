@@ -97,6 +97,13 @@ CAR_SOURCES=/path/to/sources python3 tools/convert-car.py all
 
 Per-car settings (source file, wheelbase, which source materials become paint, glass, lamps, tyres and so on) are at the top of `tools/convert-car.py`. Preview sheets go to `tools/previews/`. Files whose vertices reach past ±2.73 m are written in the wider `.car` variant (positions ÷ 10000).
 
+### Music credits
+
+The songs play one after another and loop. Both artists allow their music in games.
+
+- Carpathian Skyline, Transcendental, Outlaws, Disintegration, Apocalypse, Metropolis, Broken Hopes, Frozen Dreams, Waterway, Don't Give Up and Way by [displaced777](https://playa777.itch.io/free-phonk-wave-game-music), from the album Nostalgia Ocean. Changed: compressed.
+- Phonk 2 Awooga: [Music by Seal](https://seal-walrus.itch.io/phonk-bakcground-music). Changed: compressed and made louder. May not be sold or shared on its own.
+
 ### Model credits
 
 - Mercedes-Benz AMG BRABUS G700 (The Obsidian) by Echoo on Sketchfab, licensed CC Attribution-NonCommercial-NoDerivs. The licence does not allow sharing modified versions, and the converted file is one, so do not publish or deploy it without the author's permission.
