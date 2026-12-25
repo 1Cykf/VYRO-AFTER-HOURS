@@ -43,7 +43,7 @@ export function accessories(T){
       const halo=(n%2?signalRear:signalFront).halo??1,out=halo<1?.05:.11;
       m.scale.setScalar(halo);
       m.position.set(lens.x*(left?-1.04:1.04),lens.y+height,lens.z+(n%2?out:-out));
-      if(n%2&&(signalMode?.value.y===3||signalMode?.value.y===5))m.material.uniforms.tint.value.setRGB(1,.06,.03);
+      if(n%2&&(Math.floor(signalMode?.value.y)===3||signalMode?.value.y===5))m.material.uniforms.tint.value.setRGB(1,.06,.03);
     });
     car.tourHeight=c.height*.001;
     car.shell.position.y=(car.stanceY||0)+car.tourHeight;

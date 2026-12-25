@@ -1,4 +1,4 @@
-import {accessories} from './accessories.js?v=7';
+import {accessories} from './accessories.js?v=8';
 // Blades start with the rain, speed up as it gets heavier and park once it stops.
 export function wiper(phase,elapsed,rain){
   const rate=rain>.003?.535+rain*.642:0;
