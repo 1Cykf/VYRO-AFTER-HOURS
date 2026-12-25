@@ -19,7 +19,7 @@ import sys
 
 import numpy as np
 
-names, sys.argv = sys.argv[1:], sys.argv[:1]
+names, sys.argv = sys.argv[1:], sys.argv[:1]                 # the tools loaded below read no names
 spec = importlib.util.spec_from_file_location("delorean", os.path.join(os.path.dirname(os.path.abspath(__file__)), "finish-delorean.py"))
 dl = importlib.util.module_from_spec(spec); spec.loader.exec_module(dl)
 gto, coarse = dl.gto, dl.coarse
@@ -78,7 +78,7 @@ def lamp_tools(new, lite, out, back):
     return bowl, mesh
 
 
-def nose_panels(V, T, k, path="models/supra-bomex-cockpit.bin"):
+def nose_panels(V, T, k, path="models/supra-bomex-cockpit.bin", front=-1.25, supra=True):
     """Paint that the body is missing at the front and the driver compartment has."""
     raw = gzip.decompress(open(path, "rb").read()); nv, ni = struct.unpack("<2I", raw[20:28])
     v = np.frombuffer(raw, "u1", nv * 16, 28).reshape(nv, 16); U = np.frombuffer(raw, "<u4", ni, 28 + nv * 16).reshape(-1, 3).astype(np.int64)
@@ -87,12 +87,13 @@ def nose_panels(V, T, k, path="models/supra-bomex-cockpit.bin"):
     uv = np.frombuffer(v[:, 10:14].tobytes(), "<i2").reshape(nv, 2)[U[:, 0]]
     stripe = (m == 91) & (uv[:, 0] > 6100) & (uv[:, 0] < 6140) & (uv[:, 1] == 504) & (np.abs(c[:, 0]) > .5) & (c[:, 1] > .5) & (c[:, 1] < .56)     # the pinstripe
     wing = (m == 91) & (uv[:, 0] > 5780) & (uv[:, 0] < 5850) & (np.abs(c[:, 0]) > .8) & (c[:, 1] > .57) & (c[:, 1] < .61)       # the seam over the wheel
+    if not supra: stripe = wing = np.zeros(len(m), bool)
     key = lambda q: np.sort(np.round(q * 3000).astype(int).reshape(len(q), -1), 1)
     have = set(map(tuple, key(V[T, :3] / k)))
-    want = (c[:, 2] < -1.25) & ((m == 18) | stripe | wing)
+    want = (c[:, 2] < front) & ((m == 18) | stripe | wing)
     line = q[stripe].reshape(-1, 3)
     want[want] = [tuple(x) not in have for x in key(q[want])]
-    assert want.sum() > 500, "the driver compartment has already been trimmed"
+    assert want.sum() > 500 or not supra, "the driver compartment has already been trimmed"
     ids, U = np.unique(U[want], return_inverse=True)
     w = np.zeros((len(ids), 8), "<i2"); w[:, :3] = np.round((p[ids] - n[ids] * .0002) * k); w[:, 3:6] = np.round(n[ids] * 32767); w[:, 6], w[:, 7] = PAINT, 232
     return np.concatenate([V, w]), np.concatenate([T, U.reshape(-1, 3) + len(V)]), line
@@ -289,5 +290,6 @@ def fix(path):
     print(path, note, f"now {len(T)} triangles, {len(V)} vertices")
 
 
-for name in names:
-    fix(name)
+if __name__ == "__main__":
+    for name in names:
+        fix(name)
