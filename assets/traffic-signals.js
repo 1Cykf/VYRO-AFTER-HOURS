@@ -10,8 +10,10 @@
 // 4.2 is 4 with a brighter amber glass while it is off, for old cars.
 // 4.3 is 4 for every amber or clear lens at that end, such as a strip and a wing repeater.
 // 5 lights three red bars at the rear one after another, as American Mustangs do.
+// 5.5 lights four clear cells over the tail lamp amber, going out one by one towards the outside.
 // 6 is 4 with a white running light in the same strip, which the indicator takes over.
 // 7 is 6 for a lamp wider than the indicator: all of it is white, one part flashes.
+// 3.4 and 6.2 are 3 and 6 for a lamp up to half a metre wide.
 // 2.2 is 2 for a tall, narrow lamp.
 // A fifth number shrinks the glow round a small lamp.
 const lenses=[
@@ -53,9 +55,9 @@ const lenses=[
   [[.687,.378,-2.335,4.2,.01],[.735,.70,2.37,2,.01]],
   [[.64,.618,-2.46,4.3,.01],[.68,.797,2.51,4,.01]],
   [[.749,.624,-1.912,4,.01],[.639,.379,2.192,4,.01]],
-  [[.80,.585,-1.80],[.66,.65,2.10]],
-  [[.70,.635,-1.86],[.62,.75,2.06]],
-  [[.67,.665,-1.83],[.65,.80,2.14]],
+  [[.80,.585,-1.78,6,.01],[.744,.693,1.996,4,.01]],
+  [[.69,.625,-1.86,6.2,.01],[.62,.75,1.985,3.4,.01]],
+  [[.64,.665,-1.80,6.2,.01],[.714,.842,2.05,5.5,.01]],
   [[.67,.495,-1.70],[.71,.675,2.21]],
   [[.86,.50,-1.95],[.75,.67,2.12]],
   [[.81,.59,-1.75],[.66,.765,1.88]],
@@ -135,7 +137,7 @@ export function signalLamps(model,car,lampsOn,time=performance.now()/1000){
     const left=!car.remote&&(car.hazard||car.signal<0),right=!car.remote&&(car.hazard||car.signal>0);
     // From 1 at the start of a flash to 2 once the last of a row of bars is lit.
     if(!on)model.flashAt=null;else model.flashAt??=time;
-    const lit=on?1+Math.min(1,Math.max(0,(time-model.flashAt)/.27)):0;
+    const lit=on?1+Math.min(1,Math.max(0,(time-model.flashAt)/(signalMode?.value.y===5.5?.36:.27))):0;
     signalFront.value.w=left?lit:0;
     signalRear.value.w=right?lit:0;
     if(signalMode){signalMode.value.z=left?1:0;signalMode.value.w=right?1:0}
