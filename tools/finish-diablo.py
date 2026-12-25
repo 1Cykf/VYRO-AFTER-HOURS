@@ -71,10 +71,15 @@ def build(e):
     # ------------------------------------------------ headlamps
     lamp = e.box(.40, .76, .425, .55, -1.80, -1.60)
     bowl = np.abs(e.X - .511) ** 4 / .0925 ** 4 + np.abs(e.y - .4855) ** 4 / .0425 ** 4 < 1       # the reflector's own rounded outline
-    e.recolour(lamp & bowl & e.of(HEADLAMP, GLOSS_BLACK) & (e.z > -1.79) & (e.z < -1.68), HEADLAMP, 85)
+    e.recolour(lamp & bowl & e.of(HEADLAMP, GLOSS_BLACK) & (e.z > -1.79) & (e.z < -1.68), CHROME, 165)
+    at = lambda x, y, up=0.: np.stack(np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float), -1.722 - np.asarray(up)), -1)
+    shade(150); e.dome(.511, .4855, .0225, .0225, at, .0, .010, HEADLAMP, OUT); shade(255); new.rod(at(.511 + .0245 * np.cos(ring), .4855 + .0245 * np.sin(ring), .001), .0020, METAL, OUT, many(4, 8), closed=True)
+    if not lite:                                                                          # the upright flutes of the lamp glass
+        for x in np.arange(.428, .596, .0075):
+            h = .0400 * (1 - (abs(x - .511) / .0925) ** 4) ** .25; shade(120); new.rod(at(np.full(5, x), .4855 + np.linspace(-h, h, 5), .040), .00045, METAL, OUT, 4)
     round_ = lamp & (np.hypot(e.X - .657, e.y - .487) < .040); e.recolour(round_ & e.of(HEADLAMP), METAL, 120)
     at = lambda x, y, up=0.: np.stack(np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float), -1.7475 - np.asarray(up)), -1)
-    shade(70); e.dome(.657, .487, .0290, .0290, at, .0, .009, HEADLAMP, OUT)
+    shade(170); e.dome(.657, .487, .0290, .0290, at, -.004, .002, CHROME, OUT); shade(120); e.dome(.657, .487, .0175, .0175, at, .0, .009, HEADLAMP, OUT)
     a = ring; shade(255); new.rod(at(.657 + .0312 * np.cos(a), .487 + .0312 * np.sin(a), .001), .0022, CHROME, OUT, many(4, 8), closed=True)
     if not lite:
         rim = e.box(.40, .765, .427, .55, -1.96, -1.60) & e.of(GLOSS_BLACK, 14); q = e.Q[rim].reshape(-1, 3).copy(); q[:, 0] = np.abs(q[:, 0]); at = surface(q, -1, True)
@@ -90,6 +95,8 @@ def build(e):
         if not lite:
             for x in np.arange(x0 + .004, x1 - .003, .0045): shade(170 if tag == AMBER else 105); new.rod(at(np.full(3, x), np.linspace(.268, .2918, 3), .0023), .0006, tag, OUT, 4)
     ring_ = np.array([(.4190, .2640), (.6310, .2640), (.6320, .2655), (.6320, .2945), (.6310, .2957), (.4190, .2957), (.4180, .2945), (.4180, .2655)]); shade(255); new.rod(at(ring_[:, 0], ring_[:, 1], .0004), .0014, GLOSS_BLACK, OUT, many(4, 6), closed=True)
+
+    e.recolour(e.of(CHROME) & e.box(-1, .50, .66, .73, 1.9, 2.25), METAL, 255)             # the script, which as chrome mirrored the blue sky
 
     # ------------------------------------------------ ducts and mesh
     e.recolour((np.hypot(e.X - .6925, e.y - .2465) < .0275) & (e.z < -1.9) & e.of(HEADLAMP, GLOSS_BLACK), MATTE_BLACK, 35)
