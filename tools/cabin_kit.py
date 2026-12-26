@@ -47,6 +47,13 @@ class Cabin:
     def show(self, size, at, pic, kind=GLOSS, to=None, **k): m = plate(*size); self.panel(turn(m[:2], at, **k) + (m[2],), self.sheet.put(pic), kind, to)
     def screen(self, size, at, kind, **k): q, n, uv = plate(*size); self.panel(turn((q, n), at, **k) + (np.stack([uv[..., 0], 1 - uv[..., 1]], -1),), None, kind)
     def text(self, size, at, t, bg="gloss", ink=(228, 229, 230), scale=.62, to=None, **k): px = max(24, int(size[0] * 4200)), max(20, int(size[1] * 4200)); self.show(size, at, picture(*px, self.colour[bg], lambda d, u: d.text((px[0] * u / 2, px[1] * u / 2), t, fill=ink, font=font(px[1] * u * scale), anchor="mm")), self.finish[bg], to, **k)
+    def patch(self, sel, xs, zs, name, down=.005, rounds=2000):
+        """A smooth skin under torn edges, seen from above: chosen triangles give the height, the holes between them are stretched over."""
+        whole = self.c.keep.copy(); self.c.keep &= sel; x, z = np.meshgrid(xs, zs); h = self.hit(x.ravel(), z.ravel(), 1, 1)[:, 1].reshape(x.shape); self.c.keep[:] = whole
+        gap = np.isnan(h); known = h; h = np.where(gap, np.nanmean(h), h); near = lambda h: (lambda e: (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:]) / 4)(np.pad(h, 1, mode="edge"))
+        for _ in range(rounds): h = np.where(gap, near(h), known)
+        for _ in range(8): h = near(h)
+        h = np.where(gap, h, np.minimum(h, known)); gz, gx = np.gradient(h, zs, xs); n = np.stack([-gx, 0 * h + 1, -gz], -1); print("   patch", int(gap.sum()), "holes of", h.size); self.add(surface(np.stack([x, h - down, z], -1), n / np.linalg.norm(n, axis=-1, keepdims=True)), name)
     def sew(self, path, up, name="thread", to=None): self.add(stitches(path, up, .0032, .0066), name, to=to)
     def face(self, at, r, pic, tilt=0., to=None, **k): q, n, uv = disc((0, 0, 0), r, r, tilt); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(pic), GLOSS, to)
 

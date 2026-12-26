@@ -143,6 +143,21 @@ class Ends:
         return np.concatenate([W, V[used]]), np.concatenate([U, keep + len(W)]), dict(new=len(U), drop=int(self.drop.sum()))
 
 
+def upright(W, k, by=None):
+    """Stand a wheel square on its axle: many sources keep the parked car's camber, which wobbles once the wheel turns.
+    A light model is stood up by its full one (by), whose tyre is round enough to measure."""
+    from scipy.optimize import minimize
+    p = W[:, :3] / k; m = W if by is None else by; q = m[m[:, 6] == 6, :3] / k; q = q[np.hypot(q[:, 1], q[:, 2]) > .8 * np.hypot(q[:, 1], q[:, 2]).max()]
+    def frame(v): a = np.array([1, v[0], v[1]], float); a /= np.linalg.norm(a); u = np.cross(a, [0, 0, 1.]); u /= np.linalg.norm(u); return np.stack([a, u, np.cross(a, u)])
+    def uneven(v):
+        o = (q - [0, v[2], v[3]]) @ frame(v).T; r = np.hypot(o[:, 1], o[:, 2]); b = ((np.arctan2(o[:, 2], o[:, 1]) + np.pi) / 2 / np.pi * 24).astype(int) % 24; e = 0
+        for a in (r, o[:, 0], -o[:, 0]): m = np.full(24, -9.); np.maximum.at(m, b, a); e += m.std()
+        return e
+    v = min((minimize(uneven, s, method="Nelder-Mead", options=dict(initial_simplex=np.array(s) + np.vstack([np.zeros(4), np.diag([.02, .02, .002, .002])]), xatol=1e-6, fatol=1e-7, maxiter=3000)) for s in ([0, 0, 0, 0], [.03, 0, 0, 0], [-.03, 0, 0, 0])), key=lambda r: r.fun)
+    F = frame(v.x); G = frame([0, 0]); R = G.T @ F; print("   wheel leant", np.degrees(np.arccos(F[0, 0])).round(2), "degrees, off centre", v.x[2:].round(4), "unevenness", round(uneven([0, 0, 0, 0]), 5), "->", round(v.fun, 5))
+    W = W.copy(); W[:, :3] = np.round((p - [0, v.x[2], v.x[3]]) @ R.T * k); W[:, 3:6] = np.round(np.clip(W[:, 3:6] @ R.T, -32767, 32767)); return W
+
+
 def finish(path, build, done, inside=None):
     """Rebuild a model file; the light one is made from the full one."""
     lite = "-lite" in path; b = open(path, "rb").read(); f = open(path.replace("-lite", ""), "rb").read()
@@ -153,9 +168,11 @@ def finish(path, build, done, inside=None):
     if lite and inside:
         tag = V[T[:, 0], 6]; c = V[T, :3].mean(1) / k; (x, y0, y1, z0, z1) = inside
         T = T[~((np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1) & ~np.isin(tag, (PAINT, GLASS)))]
-    e = Ends(V, T, k, lite); build(e); V, T, note = e.result()
+    e = Ends(V, T, k, lite); o = 36 + nv * 16 + ni * 4; e.whole = np.frombuffer(f, '<i2', struct.unpack_from('<I', f, o)[0] * 8, o + 8).reshape(-1, 8); build(e); V, T, note = e.result()
     if getattr(e, "wheel", None):                                    # pieces that belong to the wheel, so they turn with it
         nv, ni = struct.unpack_from("<2I", rest); W = np.frombuffer(rest, "<i2", nv * 8, 8).reshape(-1, 8); I = np.frombuffer(rest, "<u4", ni, 8 + nv * 16); w, i = e.wheel
         rest = struct.pack("<2I", nv + len(w), ni + i.size) + W.tobytes() + w.astype("<i2").tobytes() + I.tobytes() + (i + nv).astype("<u4").tobytes() + rest[8 + nv * 16 + ni * 4:]
+    if getattr(e, "turn", None):                                     # a last change to the wheel itself
+        nv = struct.unpack_from("<I", rest)[0]; W = e.turn(np.frombuffer(rest, "<i2", nv * 8, 8).reshape(-1, 8).copy()); rest = rest[:8] + W.astype("<i2").tobytes() + rest[8 + nv * 16:]
     with open(path, "wb") as h: h.write(b[:28] + struct.pack("<2I", len(V), T.size) + V.astype("<i2").tobytes() + T.astype("<u4").tobytes() + rest)
     print(path, note, f"now {len(T)} triangles, {len(V)} vertices"); return True

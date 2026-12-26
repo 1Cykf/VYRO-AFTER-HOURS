@@ -6166,7 +6166,7 @@ const GAUGE={
   90:{a:2.4,map:1.5,acc:"#e8b04a",ink:"#f6efe0",tag:"MARK V",face:"square",top:[120,200],hp:208,nm:485},
   91:{a:3.64,map:1.73,acc:"#d9b27c",ink:"#f3f5f7",tag:"NAVIGATOR",face:"lincoln",top:[120,200],hp:440,nm:691},
   92:{a:2.9,map:0.68,acc:"#ff3b30",ink:"#f3f5f7",tag:"ROMA",face:"roma",top:[200,320],hp:612,nm:760},
-  93:{a:2.77,map:1.91,acc:"#ff2a2a",ink:"#f3f5f7",tag:"TYPE R",face:"bar",top:[170,275],hp:315,nm:420},
+  93:{a:2.86,map:1.75,acc:"#ff2a2a",ink:"#f3f5f7",tag:"TYPE R",face:"typer",top:[170,275],hp:315,nm:420},
   94:{a:2.33,map:0.43,acc:"#ff9a4a",ink:"#f3f5f7",tag:"U9",face:"arc",top:[200,320],hp:1287,nm:1680},
   95:{a:2.4,map:1.5,acc:"#7dff5a",ink:"#f3f5f7",tag:"ECLIPSE",top:[150,240],hp:210,nm:290},
   96:{a:2.57,map:1.43,acc:"#4aa8ff",ink:"#f3f5f7",tag:"LYKAN",face:"bar",top:[240,400],hp:780,nm:960},
@@ -6266,6 +6266,13 @@ function TG(i){
       const sPt=f=>{let tot=0,lens=[];for(let i=0;i<P.length-1;i++){const l=Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1]);lens.push(l);tot+=l}let d=f*tot;for(let i=0;i<lens.length;i++){if(d<=lens[i]||i===lens.length-1){const t=lens[i]?d/lens[i]:0,nx=-(P[i+1][1]-P[i][1])/lens[i],ny=(P[i+1][0]-P[i][0])/lens[i];return[P[i][0]+t*(P[i+1][0]-P[i][0]),P[i][1]+t*(P[i+1][1]-P[i][1]),nx,ny]}d-=lens[i]}};
       for(let k=0;k<=rpK;k++){const[px,py,nx,ny]=sPt(k/rpK),inR=(cx-px)*nx+(204-py)*ny>0?1:-1;be(c,String(k),px+nx*inR*24,py+ny*inR*24+5,14,k*1e3>=max*.92?H1:La,600)}
     }else if(G.face==="arc"){ring(c,W/2,206,172,rp/1e3,1,G,max*.93/rp);be(c,imp?"mph":"km/h",W/2,262,17,La,500)}
+    // Honda's Type R display: rev counter and speed in two round dials, the gear between them.
+    else if(G.face==="typer"){const x=W/2,y=200,top=imp?180:300,st=imp?20:40;c.fillStyle=y1(c,0,0,0,384,[[0,"#0c0506"],[.5,"#070708"],[1,"#12070a"]]);c.fillRect(0,0,W,384);
+      ring(c,x-300,y,158,rp/1e3,1,G,max*.93/rp);for(const d of[-1,1]){const q=x+d*300;c.fillStyle="#08090b";c.beginPath();c.arc(q,y,84,0,Dn*2);c.fill();Be(c,q,y,84,0,$i,"#7a1216",4);Be(c,q,y,170,0,$i,"#2a2d33",3)}
+      Be(c,x+300,y,158,A0,A1,"#2b2f36",6);for(let k=0;k<=top;k+=st/2){const a=lerp(k/top),big=k%st===0;_1(c,x+300+Ti(a)*(big?136:145),y+bi(a)*(big?136:145),x+300+Ti(a)*156,y+bi(a)*156,big?G.ink:"#6a7078",big?4:2);big&&be(c,String(k),x+300+Ti(a)*114,y+bi(a)*114+6,17,La,580)}
+      be(c,"x1000 rpm",x-300,y+128,15,La,520);be(c,imp?"mph":"km/h",x+300,y+34,18,La,520);
+      be(c,"TYPE R",x,46,24,G.acc,700,"center","wide");v1(c,x-74,92,148,148,"#101216",16);be(c,"TRIP",x-74,290,17,La,520,"left");be(c,"TO GO",x-74,322,17,La,520,"left");
+      be(c,"FUEL",x-518,372,15,La,520,"left");be(c,"TEMP",x+392,372,15,La,520,"left")}
     // Ferrari's wide display: the rev counter between a trip page and, on its own piece of glass, the map.
     else if(G.face==="roma"){const x=W/2,y=192;c.fillStyle="#050609";c.fillRect(0,0,W,384);
       c.strokeStyle="#12161d";c.lineWidth=1;for(let k=-14;k<=14;k++){c.beginPath();c.moveTo(x+k*26,300);c.lineTo(x+k*58,384);c.stroke()}
@@ -6323,6 +6330,13 @@ function TG(i){
     }else if(G.face==="arc"){hand(c,W/2,206,172,f,hot?"#ff4a30":G.acc);be(c,g,W/2,172,46,hot?H1:G.acc,700,"center","race",80);be(c,v,W/2,222,44,"#fff",640,"center","race",112);
       const x=92,X=W-92;be(c,"POWER",x,120,15,La,520);v1(c,x-52,138,104,14,"#1b222a",5);v1(c,x-52,138,104*N(t.driveLoad??t.throttle??0,0,1),14,G.acc,5);be(c,left.toFixed(1)+u,x,212,21,G.ink,540);be(c,"to go",x,236,14,La,480);
       be(c,"LAT G",X,120,15,La,520);be(c,Math.abs((t.ay||0)/9.81).toFixed(2),X,152,30,G.ink,600);be(c,"GEAR",X,212,15,La,520);be(c,t.manual?"MANUAL":"AUTO",X,238,18,G.acc,600);warn(x-30,300)}
+    else if(G.face==="typer"){const x=W/2,y=200,top=imp?180:300,p=(q,a)=>_1(c,q+Ti(a)*88,y+bi(a)*88,q+Ti(a)*146,y+bi(a)*146,"#ff3b30",7);p(x-300,lerp(f));p(x+300,lerp(N(+v/top,0,1)));
+      be(c,(f*rp/1e3).toFixed(1),x-300,y+18,48,hot?"#ff4a30":"#fff",620,"center","race",130);be(c,v,x+300,y+10,60,"#fff",620,"center","race",140);
+      be(c,t.gear<0?"R":g,x,206,104,hot?"#ff4a30":"#fff",680,"center","race",120);be(c,t.manual?"MANUAL":"+R",x,262,18,G.acc,640);
+      be(c,(t.d*.001*_3(imp)).toFixed(1)+u,x+74,290,19,G.ink,580,"right");be(c,left.toFixed(1)+u,x+74,322,19,G.ink,580,"right");
+      const fuel=.9-.5*N(t.d/Nt,0,1),wet=.1+.4*(1-Math.exp(-(t.time||0)/45));for(const[q,e]of[[x-468,fuel],[x+444,wet]])for(let k=0;k<6;k++)v1(c,q+k*12,359,9,13,k/6<e?G.ink:"#2a2d33",2);
+      for(const d of[-1,1]){const on=!!t.blinkOn&&(t.hazard||t.signal*d>0),q=x+d*112;c.fillStyle=on?"#2ef266":"#101c15";c.beginPath();for(const[b,e]of[[20,0],[-3,-17],[-3,-8],[-20,-8],[-20,8],[-3,8],[-3,17]])c.lineTo(q+d*b,40+e);c.closePath();c.fill()}
+      warn(x,366)}
     else if(G.face==="roma"){const x=W/2,y=192,a=lerp(f);_1(c,x+Ti(a)*96,y+bi(a)*96,x+Ti(a)*162,y+bi(a)*162,hot?"#ff4a30":"#ff3b30",7);
       be(c,v,x,y+12,74,"#fff",620,"center","race",150);be(c,t.gear<0?"R":(t.manual?"M":"")+g,x,y+78,38,hot?"#ff4a30":G.acc,660,"center","race",80);
       const row=(e,k)=>be(c,e,x-226,134+k*46,22,G.ink,580,"right");row((t.d*.001*_3(imp)).toFixed(1)+u,0);row(left.toFixed(1)+u,1);row(Math.round(f*f*G.hp)+" cv",2);row(Math.abs((t.ay||0)/9.81).toFixed(2),3);
@@ -6352,7 +6366,7 @@ function TG(i){
       be(c,left.toFixed(1)+u,W/2,128,27,G.ink,580,"center","",m-18);be(c,"to go",W/2,152,15,La,480);
       const q=N(t.driveLoad??t.throttle??0,0,1);be(c,"POWER",W/2,190,14,La,520);v1(c,W/2-m*.38,202,m*.76,12,"#1c2530",5);v1(c,W/2-m*.38,202,m*.76*q,12,G.acc,5);
       be(c,Math.abs((t.ay||0)/9.81).toFixed(2)+" g",W/2,252,22,G.ink,560,"center","",m-18);warn(W/2-45,330)}
-    if(G.face!=="hex"&&G.face!=="dials"&&G.face!=="ghost"&&G.face!=="square"&&G.face!=="lincoln"&&G.face!=="roma"){const bar=G.face==="bar",strip=G.face==="strip",y=strip?44:bar?312:24,off=strip?W/2-60:bar?96:G.face==="arc"?150:40,z=strip?3:bar?1.5:1.35;
+    if(G.face!=="hex"&&G.face!=="dials"&&G.face!=="ghost"&&G.face!=="square"&&G.face!=="lincoln"&&G.face!=="roma"&&G.face!=="typer"){const bar=G.face==="bar",strip=G.face==="strip",y=strip?44:bar?312:24,off=strip?W/2-60:bar?96:G.face==="arc"?150:40,z=strip?3:bar?1.5:1.35;
       for(const d of[-1,1]){const on=!!t.blinkOn&&(t.hazard||t.signal*d>0),x=W/2+d*off;c.fillStyle=on?"#2ef266":"#18291e";c.beginPath();
         for(const[a,q]of[[13,0],[-2,-11],[-2,-5],[-13,-5],[-13,5],[-2,5],[-2,11]])c.lineTo(x+d*a*z,y+q*z);c.closePath();c.fill()}}
     c.setTransform(1,0,0,1,0,0);
