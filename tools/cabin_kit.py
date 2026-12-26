@@ -47,8 +47,24 @@ class Cabin:
     def show(self, size, at, pic, kind=GLOSS, to=None, **k): m = plate(*size); self.panel(turn(m[:2], at, **k) + (m[2],), self.sheet.put(pic), kind, to)
     def screen(self, size, at, kind, **k): q, n, uv = plate(*size); self.panel(turn((q, n), at, **k) + (np.stack([uv[..., 0], 1 - uv[..., 1]], -1),), None, kind)
     def text(self, size, at, t, bg="gloss", ink=(228, 229, 230), scale=.62, to=None, **k): px = max(24, int(size[0] * 4200)), max(20, int(size[1] * 4200)); self.show(size, at, picture(*px, self.colour[bg], lambda d, u: d.text((px[0] * u / 2, px[1] * u / 2), t, fill=ink, font=font(px[1] * u * scale), anchor="mm")), self.finish[bg], to, **k)
+    def patch(self, sel, xs, zs, name, down=.005, rounds=2000):
+        """A smooth skin under torn edges, seen from above: chosen triangles give the height, the holes between them are stretched over."""
+        whole = self.c.keep.copy(); self.c.keep &= sel; x, z = np.meshgrid(xs, zs); h = self.hit(x.ravel(), z.ravel(), 1, 1)[:, 1].reshape(x.shape); self.c.keep[:] = whole
+        gap = np.isnan(h); known = h; h = np.where(gap, np.nanmean(h), h); near = lambda h: (lambda e: (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:]) / 4)(np.pad(h, 1, mode="edge"))
+        for _ in range(rounds): h = np.where(gap, near(h), known)
+        for _ in range(8): h = near(h)
+        h = np.where(gap, h, np.minimum(h, known)); gz, gx = np.gradient(h, zs, xs); n = np.stack([-gx, 0 * h + 1, -gz], -1); print("   patch", int(gap.sum()), "holes of", h.size); self.add(surface(np.stack([x, h - down, z], -1), n / np.linalg.norm(n, axis=-1, keepdims=True)), name)
     def sew(self, path, up, name="thread", to=None): self.add(stitches(path, up, .0032, .0066), name, to=to)
     def face(self, at, r, pic, tilt=0., to=None, **k): q, n, uv = disc((0, 0, 0), r, r, tilt); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(pic), GLOSS, to)
+
+    def twin(self, s, dy=0., dz=0.):
+        """The mirror image of chosen triangles on the other side of the car, such as a whole seat."""
+        g = self.c.v[s & self.c.keep][:, ::-1].copy(); g["p"] = np.round(g["p"] * np.array([-1., 1, 1]) + np.array([0, dy, dz]) * 12000); g["n"] = np.clip(g["n"].astype(int) * [-1, 1, 1], -127, 127); self.c.extra.append(g); print("   mirrored", len(g))
+
+    def move(self, s, out=False):
+        """Put cabin triangles on the steering wheel so that they turn with it, or (out) wheel triangles back into the cabin."""
+        a, b = (self.w, self.c) if out else (self.c, self.w); s = s & a.keep; x, y, z, lean = struct.unpack("<4f", self.head[4:20]); e, i = np.cos(lean), np.sin(lean); R = np.array([[1, 0, 0], [0, e, -i], [0, i, e]]); g = a.v[s].copy(); p = g["p"] / 12000; n = g["n"].astype(float); at = np.array([x, y, z])
+        p, n = (p @ R.T + at, n @ R.T) if out else ((p - at) @ R, n @ R); g["p"] = np.round(p * 12000); g["n"] = np.round(np.clip(n, -127, 127)); b.extra.append(g); a.keep &= ~s; print("   moved", int(s.sum()), p.min((0, 1)).round(3), p.max((0, 1)).round(3))
 
     def flat(self, i, eye):
         """Middle, axes (across, up, facing the eye), width and height of a flat piece of the cabin."""

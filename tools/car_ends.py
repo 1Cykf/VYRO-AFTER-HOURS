@@ -15,8 +15,8 @@ gto, coarse = su.gto, su.coarse
 PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, AMBER, CLEAR, ORANGE = 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 23, 24
 OUT, BACK = np.array([0, 0, -1.]), np.array([0, 0, 1.])
 LETTERS = {**gto.LETTERS, **su.LETTERS,
-           'S': [[(1, .82), (.8, 1), (.2, 1), (0, .82), (0, .66), (.2, .52), (.8, .48), (1, .34), (1, .18), (.8, 0), (.2, 0), (0, .18)]],
-           'L': [[(0, 1), (0, 0), (1, 0)]], '-': [[(.2, .45), (.8, .45)]], ' ': [], 'V': [[(0, 1), (.5, 0), (1, 1)]], 'Y': [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
+           '.': [[(.42, .02), (.58, .02)]], 'S': [[(1, .82), (.8, 1), (.2, 1), (0, .82), (0, .66), (.2, .52), (.8, .48), (1, .34), (1, .18), (.8, 0), (.2, 0), (0, .18)]],
+           'L': [[(0, 1), (0, 0), (1, 0)]], '-': [[(.2, .45), (.8, .45)]], ' ': [], 'V': [[(0, 1), (.5, 0), (1, 1)]], 'W': [[(0, 1), (.25, 0), (.5, .75), (.75, 0), (1, 1)]], '9': [[(.95, .55), (.75, .45), (.25, .45), (0, .6), (0, .85), (.25, 1), (.75, 1), (1, .85), (1, .2), (.75, 0), (.2, 0), (.05, .1)]], 'Y': [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
            'R': [[(0, 0), (0, 1), (.7, 1), (1, .82), (1, .64), (.7, .48), (0, .48)], [(.5, .48), (1, 0)]], 'O': [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
            'H': [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]], 'E': [[(1, 0), (0, 0), (0, 1), (1, 1)], [(0, .52), (.8, .52)]], 'T': [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]],
            'C': [[(1, .82), (.8, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .18)]], 'A': [[(0, 0), (.5, 1), (1, 0)], [(.2, .38), (.8, .38)]], 'N': [[(0, 0), (0, 1), (1, 0), (1, 1)]],
@@ -58,6 +58,22 @@ class Ends:
         """Give triangles their own corners in a new finish, so neighbours keep theirs."""
         i = self.T[sel]; v = self.V[i.ravel()].copy(); v[:, 6], v[:, 7] = t, s
         self.T = self.T.copy(); self.T[sel] = len(self.V) + np.arange(i.size).reshape(-1, 3); self.V = np.concatenate([self.V, v]); self.tag[sel] = t
+
+    def cut(self, sel, n, d):
+        """Split chosen triangles along the plane n.p = d, so that a finish can change exactly on that line."""
+        n = np.asarray(n, float); h = self.Q[sel] @ n - d; h[np.abs(h) < 1e-5] = 0; cross = (h.min(1) < 0) & (h.max(1) > 0); i = np.where(sel)[0][cross]; h = h[cross]; new, v, at = [], [], len(self.V)
+        for t, e in zip(self.T[i], h):
+            ring = []
+            for a in range(3):
+                b = (a + 1) % 3; ring.append((t[a], e[a]))
+                if e[a] * e[b] < 0:
+                    lo, hi = (a, b) if t[a] < t[b] else (b, a); f = e[lo] / (e[lo] - e[hi]); w = np.round(self.V[t[lo]] + f * (self.V[t[hi]].astype(float) - self.V[t[lo]])); w[6] = self.V[t[0], 6]; ring.append((at + len(v), 0)); v.append(w)
+            for way in (1, -1):
+                q = [j for j, g in ring if g * way >= 0]; new += [(q[0], q[m], q[m + 1]) for m in range(1, len(q) - 1)]
+        keep = np.ones(len(self.T), bool); keep[i] = False
+        if v: self.V = np.concatenate([self.V, np.array(v).astype(self.V.dtype)])
+        tag = self.tag; drop = self.drop; self.T = np.concatenate([self.T[keep], np.array(new, np.int64).reshape(-1, 3)]); self.P = self.V[:, :3] / self.k; self.tag = self.V[self.T[:, 0], 6].copy(); self.drop = np.r_[drop[keep], np.zeros(len(new), bool)]
+        self.Q = self.P[self.T]; self.c = self.Q.mean(1); self.X = np.abs(self.c[:, 0]); self.y, self.z = self.c[:, 1], self.c[:, 2]
 
     # ---------------------------------------------------- the bodywork
     def openings(self, near):
@@ -130,6 +146,32 @@ class Ends:
         self.write(text, lambda x, y: put(x, y, .0036), *size, .0042, ink, way)
         for q in (-1, 1): self.dome(q * w * .92, 0, .004, .004, put, .003, .002, CHROME, way, sides=(1,))
 
+    def hit(self, x, y, sel, far):
+        """Outermost surface of chosen triangles, looking along the car at (x, y); far: from behind."""
+        q = self.Q[sel]; A, B, C = q[:, 0], q[:, 1], q[:, 2]; d = (B[:, 0] - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (B[:, 1] - A[:, 1]); ok = np.abs(d) > 1e-9; A, B, C, d = A[ok], B[ok], C[ok], d[ok]; out = []
+        for s, t in zip(np.ravel(x), np.ravel(y)):
+            u = ((s - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (t - A[:, 1])) / d; v = ((B[:, 0] - A[:, 0]) * (t - A[:, 1]) - (s - A[:, 0]) * (B[:, 1] - A[:, 1])) / d; k = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+            z = A[k, 2] + u[k] * (B[k, 2] - A[k, 2]) + v[k] * (C[k, 2] - A[k, 2]); out.append((z.max() if far else z.min()) if k.any() else np.nan)
+        return np.array(out).reshape(np.shape(x))
+
+    def ribbon(self, line, half, tag, sel, way, up=.0025, step=.008, across=3, sides=(1, -1)):
+        """A strip of light along a path (x, y), lying on chosen triangles. Holes under it are bridged."""
+        p = np.asarray(line, float); d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = np.linspace(0, d[-1], max(2, int(d[-1] / (step * (3 if self.lite else 1))) + 1)); p = np.c_[np.interp(t, d, p[:, 0]), np.interp(t, d, p[:, 1])]
+        g = np.gradient(p, axis=0); g /= np.linalg.norm(g, axis=1)[:, None]; n = np.stack([-g[:, 1], g[:, 0]], 1); w = np.interp(t / d[-1], np.linspace(0, 1, np.size(half)), np.atleast_1d(half)); a = np.linspace(-1, 1, 2 if self.lite else across)[:, None]
+        x, y = p[:, 0] + n[:, 0] * w * a, p[:, 1] + n[:, 1] * w * a; z = self.hit(x, y, sel, way[2] > 0); i = np.arange(z.size).reshape(z.shape); bad = np.isnan(z)
+        if bad.all(): raise SystemExit("ribbon misses the lamp")
+        for r in range(len(z)):
+            if bad[r].all(): z[r] = z[np.argmin(bad.sum(1))]
+            z[r] = np.interp(t, t[~np.isnan(z[r])], z[r][~np.isnan(z[r])])
+        if len(t) > 4: e = np.pad(z, ((0, 0), (2, 2)), mode="edge"); m = np.median(np.stack([e[:, j:j + len(t)] for j in range(5)]), 0); z = np.where(np.abs(z - m) > .004, m, z)
+        self.new.grid(np.stack([x, y, z + way[2] * up], -1), tag, way, sides)
+
+    def lens(self, x, y, w, h, tag, sel, way, up=.004, high=.004, power=.55, tilt=None, ring=CHROME):
+        """A small glowing lens with rounded corners in a bright ring."""
+        a = np.linspace(0, 2 * np.pi, 17 if self.lite else 49); c, s = (np.sign(f) * np.abs(f) ** power for f in (np.cos(a), np.sin(a))); g = np.linspace(.004, 1, 2 if self.lite else 7)[:, None]
+        q = np.array([[-.7, 0], [.7, 0], [0, 0], [0, .7], [0, -.7]]); z = self.hit(x + q[:, 0] * w, y + q[:, 1] * h, sel, way[2] > 0); z = np.where(np.isnan(z), np.nanmedian(z), z); mx = (z[1] - z[0]) / (1.4 * w) if tilt is None else tilt; z0 = (z * way[2]).max() * way[2]
+        X, Y = w * g * c, h * g * s; self.new.grid(np.stack([x + X, y + Y, z0 + mx * X + way[2] * (up + high * (1 - g ** 2))], -1), tag, way); old = self.new.shade; self.shade(170); self.new.rod(np.stack([x + (w + .001) * c[:-1], y + (h + .001) * s[:-1], z0 + mx * w * c[:-1] + way[2] * up], -1), .0013, ring, way, 5 if self.lite else 8, closed=True); self.shade(old)
+
     def solid(self, mesh, at, R, tag):
         """Put a finished triangle mesh (points, normals) on the car."""
         q, n = mesh; q = q @ np.asarray(R).T + np.asarray(at); n = n @ np.asarray(R).T; v = np.zeros((q.shape[0] * 3, 8), np.int64)
@@ -143,6 +185,21 @@ class Ends:
         return np.concatenate([W, V[used]]), np.concatenate([U, keep + len(W)]), dict(new=len(U), drop=int(self.drop.sum()))
 
 
+def upright(W, k, by=None):
+    """Stand a wheel square on its axle: many sources keep the parked car's camber, which wobbles once the wheel turns.
+    A light model is stood up by its full one (by), whose tyre is round enough to measure."""
+    from scipy.optimize import minimize
+    p = W[:, :3] / k; m = W if by is None else by; q = m[m[:, 6] == 6, :3] / k; q = q[np.hypot(q[:, 1], q[:, 2]) > .8 * np.hypot(q[:, 1], q[:, 2]).max()]
+    def frame(v): a = np.array([1, v[0], v[1]], float); a /= np.linalg.norm(a); u = np.cross(a, [0, 0, 1.]); u /= np.linalg.norm(u); return np.stack([a, u, np.cross(a, u)])
+    def uneven(v):
+        o = (q - [0, v[2], v[3]]) @ frame(v).T; r = np.hypot(o[:, 1], o[:, 2]); b = ((np.arctan2(o[:, 2], o[:, 1]) + np.pi) / 2 / np.pi * 24).astype(int) % 24; e = 0
+        for a in (r, o[:, 0], -o[:, 0]): m = np.full(24, -9.); np.maximum.at(m, b, a); e += m.std()
+        return e
+    v = min((minimize(uneven, s, method="Nelder-Mead", options=dict(initial_simplex=np.array(s) + np.vstack([np.zeros(4), np.diag([.02, .02, .002, .002])]), xatol=1e-6, fatol=1e-7, maxiter=3000)) for s in ([0, 0, 0, 0], [.03, 0, 0, 0], [-.03, 0, 0, 0])), key=lambda r: r.fun)
+    F = frame(v.x); G = frame([0, 0]); R = G.T @ F; print("   wheel leant", np.degrees(np.arccos(F[0, 0])).round(2), "degrees, off centre", v.x[2:].round(4), "unevenness", round(uneven([0, 0, 0, 0]), 5), "->", round(v.fun, 5))
+    W = W.copy(); W[:, :3] = np.round((p - [0, v.x[2], v.x[3]]) @ R.T * k); W[:, 3:6] = np.round(np.clip(W[:, 3:6] @ R.T, -32767, 32767)); return W
+
+
 def finish(path, build, done, inside=None):
     """Rebuild a model file; the light one is made from the full one."""
     lite = "-lite" in path; b = open(path, "rb").read(); f = open(path.replace("-lite", ""), "rb").read()
@@ -153,9 +210,11 @@ def finish(path, build, done, inside=None):
     if lite and inside:
         tag = V[T[:, 0], 6]; c = V[T, :3].mean(1) / k; (x, y0, y1, z0, z1) = inside
         T = T[~((np.abs(c[:, 0]) < x) & (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 2] > z0) & (c[:, 2] < z1) & ~np.isin(tag, (PAINT, GLASS)))]
-    e = Ends(V, T, k, lite); build(e); V, T, note = e.result()
+    e = Ends(V, T, k, lite); o = 36 + nv * 16 + ni * 4; e.whole = np.frombuffer(f, '<i2', struct.unpack_from('<I', f, o)[0] * 8, o + 8).reshape(-1, 8); build(e); V, T, note = e.result()
     if getattr(e, "wheel", None):                                    # pieces that belong to the wheel, so they turn with it
         nv, ni = struct.unpack_from("<2I", rest); W = np.frombuffer(rest, "<i2", nv * 8, 8).reshape(-1, 8); I = np.frombuffer(rest, "<u4", ni, 8 + nv * 16); w, i = e.wheel
         rest = struct.pack("<2I", nv + len(w), ni + i.size) + W.tobytes() + w.astype("<i2").tobytes() + I.tobytes() + (i + nv).astype("<u4").tobytes() + rest[8 + nv * 16 + ni * 4:]
+    if getattr(e, "turn", None):                                     # a last change to the wheel itself
+        nv = struct.unpack_from("<I", rest)[0]; W = e.turn(np.frombuffer(rest, "<i2", nv * 8, 8).reshape(-1, 8).copy()); rest = rest[:8] + W.astype("<i2").tobytes() + rest[8 + nv * 16:]
     with open(path, "wb") as h: h.write(b[:28] + struct.pack("<2I", len(V), T.size) + V.astype("<i2").tobytes() + T.astype("<u4").tobytes() + rest)
     print(path, note, f"now {len(T)} triangles, {len(V)} vertices"); return True
