@@ -1,6 +1,6 @@
 """What every rebuilt cabin needs: opening the original file, laying new pieces and pictures into it, seats, and saving.
 
-Used by build-wrx-cabin.py and build-furai-cabin.py.
+Used by the build-*-cabin.py scripts of the WRX, Furai, Grand Commander and Gladiator.
 """
 import gzip
 import importlib.util
@@ -82,6 +82,15 @@ class Cabin:
         self.add(turn(lathe([(r, .002), (r * .97, high - .002), (r * .92, high), (r * .81, high + .0002), (r * .775, high - .0008)], 64), at, **k), "alloy")
         for g in np.arange(0, 2 * np.pi, np.pi / 15): self.add(turn(turn(box(.0010, .0010, high * .7, .0004, 2), (r * .985 * np.cos(g), r * .985 * np.sin(g), high * .52)), at, **k), "dark")
         q, n, uv = disc((0, 0, high - .0006), r * .785, r * .785); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(picture(110, 110, (12, 12, 14), lambda d, u: (d.text((55 * u, 58 * u), words, fill=(238, 239, 241), font=font((34 if len(words) < 3 else 24) * u), anchor="mm"), d.line([(55 * u, 8 * u), (55 * u, 26 * u)], fill=(232, 58, 40), width=5 * u)))), GLOSS)
+
+    def cluster(self, left, right, r, tilt, hood=0., a=2.4):
+        """Working rev counter (left) and speedometer (right) with the trip display between them, all shown from the live canvas; `hood` adds deep round cowls."""
+        W = 384 * a; r0 = min(158, W * .2); off = max(r0 + 34, W / 2 - 390); live = lambda u, v: np.clip(np.stack([u / W, 1 - v / 384], -1), .002, .998); up = np.array([0, np.sin(tilt), np.cos(tilt)]); left, right = np.array(left), np.array(right)
+        for c, u0 in ((left, W - off), (right, off)):
+            q, n, uv = disc(c, r, r, tilt); self.panel((q, n, live(u0 + (uv[..., 0] - .5) * 2.06 * r0, 196 + (uv[..., 1] - .5) * 2.06 * r0)), None, DIALS)
+            if hood: self.add(turn(lathe([(r * .985, .0004), (r * 1.02, .004), (r * 1.08, hood - .006), (r * 1.13, hood + .001), (r * 1.29, hood + .002), (r * 1.34, hood - .006), (r * 1.34, hood * .3)], 80), c, -tilt), "plastic")
+            self.add(turn(lathe([(r * 1.045, .0002), (r * 1.040, .0050), (r * 1.005, .0060), (r * .975, .0030), (r * .970, .0006)], 80), c, -tilt), "alloy")
+        mid = (left + right) / 2; h = r * 2.0; w = h * 232 / 350; self.add(turn(box(np.abs(right - left)[0] - r * .9, h * 1.10, .006, .002), mid - up * .0050, -tilt), "gloss"); q, n, uv = plate(w, h); q, n = turn((q, n), mid + up * .0004, -tilt); self.panel((q, n, live(W / 2 + (uv[..., 0] - .5) * 232, 10 + uv[..., 1] * 350)), None, DIALS)
 
     def save(self):
         out = [self.head]
