@@ -61,6 +61,11 @@ class Cabin:
         """The mirror image of chosen triangles on the other side of the car, such as a whole seat."""
         g = self.c.v[s & self.c.keep][:, ::-1].copy(); g["p"] = np.round(g["p"] * np.array([-1., 1, 1]) + np.array([0, dy, dz]) * 12000); g["n"] = np.clip(g["n"].astype(int) * [-1, 1, 1], -127, 127); self.c.extra.append(g); print("   mirrored", len(g))
 
+    def move(self, s, out=False):
+        """Put cabin triangles on the steering wheel so that they turn with it, or (out) wheel triangles back into the cabin."""
+        a, b = (self.w, self.c) if out else (self.c, self.w); s = s & a.keep; x, y, z, lean = struct.unpack("<4f", self.head[4:20]); e, i = np.cos(lean), np.sin(lean); R = np.array([[1, 0, 0], [0, e, -i], [0, i, e]]); g = a.v[s].copy(); p = g["p"] / 12000; n = g["n"].astype(float); at = np.array([x, y, z])
+        p, n = (p @ R.T + at, n @ R.T) if out else ((p - at) @ R, n @ R); g["p"] = np.round(p * 12000); g["n"] = np.round(np.clip(n, -127, 127)); b.extra.append(g); a.keep &= ~s; print("   moved", int(s.sum()), p.min((0, 1)).round(3), p.max((0, 1)).round(3))
+
     def flat(self, i, eye):
         """Middle, axes (across, up, facing the eye), width and height of a flat piece of the cabin."""
         c = self.c; q = c.v["p"][c.k == i].astype(float) / 12000; n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); n = n[np.argmax(np.linalg.norm(n, axis=1))]; n /= np.linalg.norm(n); at = (c.lo[i] + c.hi[i]) / 2; n = n if n @ (eye - at) > 0 else -n

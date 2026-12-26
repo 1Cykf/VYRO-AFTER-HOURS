@@ -25,6 +25,7 @@ def main():
         for q in ([(14, 18), (34, 10), (38, 62), (30, 74), (14, 56)], [(86, 18), (66, 10), (62, 62), (70, 74), (86, 56)], [(42, 14), (58, 14), (56, 80), (50, 92), (44, 80)]): d.polygon([(x * u, y * u) for x, y in q], fill=(196, 199, 205))
     for s, dz in ((-1, 0.), (1, -.055)): K.show((.0900, .0900), (s * .3360, .9045, .4690 + dz), picture(100, 100, COLOUR["sign"], emblem), HIDE, y=np.pi, x=-.13)
     K.add(turn(box(1.30, .012, 1.700, .003, 2), (0, .1500, -.150)), "dark", 170); K.add(turn(box(1.24, .330, .010, .003, 2), (0, .560, -.760)), "dark", 110)
+    c.keep &= c.m != DIALS; K.add(turn(box(.196, .084, .006, .002, 2), (-.3335, .8135, -.4815), x=-.12), "gloss", 200); K.screen((.1870, .0728), (-.3335, .8135, -.4768), DIALS, x=-.12)   # the display was set below its opening, half hidden
     x, y, z, lean = struct.unpack("<4f", K.head[4:20]); K.head = K.head[:4] + struct.pack("<4f", x, .782, z, lean)   # the wheel sits a little higher, clear of the display (index-CobbB2bV.js holds the same height)
     K.save(trim=True)
 

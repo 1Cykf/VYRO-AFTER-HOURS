@@ -15,7 +15,7 @@ gto, coarse = su.gto, su.coarse
 PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, RED_LENS, TAIL, BRAKE, HEADLAMP, CREAM, AMBER, CLEAR, ORANGE = 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 23, 24
 OUT, BACK = np.array([0, 0, -1.]), np.array([0, 0, 1.])
 LETTERS = {**gto.LETTERS, **su.LETTERS,
-           'S': [[(1, .82), (.8, 1), (.2, 1), (0, .82), (0, .66), (.2, .52), (.8, .48), (1, .34), (1, .18), (.8, 0), (.2, 0), (0, .18)]],
+           '.': [[(.42, .02), (.58, .02)]], 'S': [[(1, .82), (.8, 1), (.2, 1), (0, .82), (0, .66), (.2, .52), (.8, .48), (1, .34), (1, .18), (.8, 0), (.2, 0), (0, .18)]],
            'L': [[(0, 1), (0, 0), (1, 0)]], '-': [[(.2, .45), (.8, .45)]], ' ': [], 'V': [[(0, 1), (.5, 0), (1, 1)]], 'W': [[(0, 1), (.25, 0), (.5, .75), (.75, 0), (1, 1)]], '9': [[(.95, .55), (.75, .45), (.25, .45), (0, .6), (0, .85), (.25, 1), (.75, 1), (1, .85), (1, .2), (.75, 0), (.2, 0), (.05, .1)]], 'Y': [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
            'R': [[(0, 0), (0, 1), (.7, 1), (1, .82), (1, .64), (.7, .48), (0, .48)], [(.5, .48), (1, 0)]], 'O': [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
            'H': [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]], 'E': [[(1, 0), (0, 0), (0, 1), (1, 1)], [(0, .52), (.8, .52)]], 'T': [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]],
@@ -58,6 +58,22 @@ class Ends:
         """Give triangles their own corners in a new finish, so neighbours keep theirs."""
         i = self.T[sel]; v = self.V[i.ravel()].copy(); v[:, 6], v[:, 7] = t, s
         self.T = self.T.copy(); self.T[sel] = len(self.V) + np.arange(i.size).reshape(-1, 3); self.V = np.concatenate([self.V, v]); self.tag[sel] = t
+
+    def cut(self, sel, n, d):
+        """Split chosen triangles along the plane n.p = d, so that a finish can change exactly on that line."""
+        n = np.asarray(n, float); h = self.Q[sel] @ n - d; h[np.abs(h) < 1e-5] = 0; cross = (h.min(1) < 0) & (h.max(1) > 0); i = np.where(sel)[0][cross]; h = h[cross]; new, v, at = [], [], len(self.V)
+        for t, e in zip(self.T[i], h):
+            ring = []
+            for a in range(3):
+                b = (a + 1) % 3; ring.append((t[a], e[a]))
+                if e[a] * e[b] < 0:
+                    lo, hi = (a, b) if t[a] < t[b] else (b, a); f = e[lo] / (e[lo] - e[hi]); w = np.round(self.V[t[lo]] + f * (self.V[t[hi]].astype(float) - self.V[t[lo]])); w[6] = self.V[t[0], 6]; ring.append((at + len(v), 0)); v.append(w)
+            for way in (1, -1):
+                q = [j for j, g in ring if g * way >= 0]; new += [(q[0], q[m], q[m + 1]) for m in range(1, len(q) - 1)]
+        keep = np.ones(len(self.T), bool); keep[i] = False
+        if v: self.V = np.concatenate([self.V, np.array(v).astype(self.V.dtype)])
+        tag = self.tag; drop = self.drop; self.T = np.concatenate([self.T[keep], np.array(new, np.int64).reshape(-1, 3)]); self.P = self.V[:, :3] / self.k; self.tag = self.V[self.T[:, 0], 6].copy(); self.drop = np.r_[drop[keep], np.zeros(len(new), bool)]
+        self.Q = self.P[self.T]; self.c = self.Q.mean(1); self.X = np.abs(self.c[:, 0]); self.y, self.z = self.c[:, 1], self.c[:, 2]
 
     # ---------------------------------------------------- the bodywork
     def openings(self, near):

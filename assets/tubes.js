@@ -10,7 +10,9 @@ const cityEnd=52*1609.344;
 export const cityTube={arrive:-320,mouth:-200,exit:84000,leave:84120,end:cityEnd};
 // The same for Aurora Pass.
 export const auroraTube={arrive:-320,mouth:-200,exit:18320,leave:18440,end:18000};
-export const farTube=(city=valley.city)=>city==="aurora"?auroraTube:cityTube;
+// And for the Furka Pass.
+export const furkaTube={arrive:-320,mouth:-200,exit:15320,leave:15440,end:15000};
+export const farTube=(city=valley.city)=>city==="aurora"?auroraTube:city==="furka"?furkaTube:cityTube;
 
 // One entry per tunnel structure: {sakura, boxes:[{x,y,z,u,v,half,rise}], x,z,r}.
 // A box runs along (u,v); `half` is half its length and `rise` its gradient.
