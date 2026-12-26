@@ -100,7 +100,7 @@ function sanitizeSetup(raw) {
   return {
     size: Number.isInteger(s.size) && s.size >= 2 && s.size <= 5 ? s.size : 2,
     mode: 0, // Always the road. Kept for older clients.
-    road: s.road === "expressway" || s.road === "sakura" ? s.road : "valley",
+    road: ["expressway", "sakura", "aurora", "furka"].includes(s.road) ? s.road : "valley",
     sector: Math.max(0, Math.min(5, Number(s.sector) | 0)),
     cityCycle: Number.isInteger(s.cityCycle) && s.cityCycle >= 0 && s.cityCycle <= 3 ? s.cityCycle : 1,
     hour: Number.isInteger(s.hour) && s.hour >= 0 && s.hour < 24 ? s.hour : 16,

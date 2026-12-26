@@ -18,7 +18,9 @@ const toriiRoad=fork(718,818,"Sakura Pass");
 export const highwayExit=Object.assign(fork(2902,3011,"Bay Expressway"),{city:"bay"});
 // And the one to Aurora Pass, off the long bridge past San Luca.
 export const auroraExit=Object.assign(fork(8942,9061,"Aurora Pass"),{city:"aurora"});
-export const gates=[toriiRoad,highwayExit,auroraExit];
+// The last one, to the Furka Pass, leaves the high bridge beyond that.
+export const furkaExit=Object.assign(fork(11310,11439,"Furka Pass"),{city:"furka"});
+export const gates=[toriiRoad,highwayExit,auroraExit,furkaExit];
 export const exitTo=city=>gates.find(cut=>cut.city===city);
 const forkBy=(d,past=0)=>valley.city?undefined:gates.find(([a,b])=>d>=a&&d<=b+past);
 export function branchAt(d){return forkBy(d)}
@@ -229,7 +231,7 @@ export function drawCuts(ctx,d,project,run){
     ctx.beginPath();
     for(let s=cut[0];s<=cut[1];s+=2)ctx.lineTo(...project(s,offset(s,cut)));
     ctx.lineWidth=4.2;ctx.strokeStyle="#15232b";ctx.stroke();
-    ctx.lineWidth=2.45;ctx.strokeStyle=cut.city==="aurora"?"#8f9bff":cut.city?"#7fe0c4":"#ff9dbb";ctx.stroke();
+    ctx.lineWidth=2.45;ctx.strokeStyle=cut.city==="aurora"?"#8f9bff":cut.city==="furka"?"#6fb4ff":cut.city?"#7fe0c4":"#ff9dbb";ctx.stroke();
   }
 }
 export function forkHint(car){

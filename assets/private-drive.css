@@ -115,6 +115,7 @@
 .bay {--route-photo:url('./bay-menu.jpg')}
 .sakura {--route-photo:url('./sakura-menu.jpg')}
 .aurora {--route-photo:url('./aurora-menu.jpg')}
+.furka {--route-photo:url('./furka-menu.jpg')}
 /* Shared player menus */
 #overlay:not(.photo):not(.lobby) {
   --gold:#ffd192;
@@ -190,6 +191,7 @@
 #overlay.pause[data-road=bay] {--pause-road:url('./bay-menu.jpg')}
 #overlay.pause[data-road=sakura] {--pause-road:url('./sakura-menu.jpg')}
 #overlay.pause[data-road=aurora] {--pause-road:url('./aurora-menu.jpg')}
+#overlay.pause[data-road=furka] {--pause-road:url('./furka-menu.jpg')}
 #overlay.pause .panel .pauseNav .tiles .row[data-action=route] {
   min-height:clamp(66px,8.6vh,96px);
   background-image:linear-gradient(95deg,#0d0e15f5 38%,#0d0e1544 68%,#0d0e1510 88%,#0d0e15eb 98%),var(--pause-road);
@@ -302,14 +304,15 @@
 }
 #overlay.route .panel .row[data-action=cityStart] {--route-thumb:url('./bay-menu.jpg')}
 #overlay.route .panel .row[data-action=auroraStart] {--route-thumb:url('./aurora-menu.jpg')}
+#overlay.route .panel .row[data-action=furkaStart] {--route-thumb:url('./furka-menu.jpg')}
 #overlay.route .panel .row[data-action=sakuraStart] {--route-thumb:url('./sakura-menu.jpg')}
 #overlay.route .panel .row[data-action=valleyStart] {--route-thumb:url('./valley-menu.jpg')}
-#overlay.route .panel .row:is([data-action=cityStart],[data-action=auroraStart],[data-action=sakuraStart],[data-action=valleyStart]) {
+#overlay.route .panel .row:is([data-action=cityStart],[data-action=auroraStart],[data-action=furkaStart],[data-action=sakuraStart],[data-action=valleyStart]) {
   min-height:clamp(46px,5.4vh,58px);
   background-image:linear-gradient(92deg,#11121af5 46%,#11121a33 74%,#11121ae8 98%),var(--route-thumb);
   background-position:center,right center;background-size:cover,42% 100%;background-repeat:no-repeat;
 }
-#overlay.route .panel .row:is([data-action=cityStart],[data-action=auroraStart],[data-action=sakuraStart],[data-action=valleyStart]):is(.selected,:focus-visible) {
+#overlay.route .panel .row:is([data-action=cityStart],[data-action=auroraStart],[data-action=furkaStart],[data-action=sakuraStart],[data-action=valleyStart]):is(.selected,:focus-visible) {
   background-image:linear-gradient(92deg,#4c2d15f2 42%,#20161033 74%,#161213e8 98%),var(--route-thumb);
 }
 #overlay.route .panel .row .ordinal {

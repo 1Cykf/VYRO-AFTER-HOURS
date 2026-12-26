@@ -216,9 +216,147 @@ test("a car drives Aurora Pass from its exit in the valley, round to the valley 
   `);
 });
 
-test("the torii road and the two exits are the only forks, and events keep them shut",()=>{
+test("the Furka Pass climbs by wide hairpins, and its ground never covers the road",async()=>{
+  const furka=await import("../assets/furka-land.js");
+  assert.equal(furka.length,15000);
+  assert.equal(furka.hairpins.length,8);
+  // Belvédère stands on the last of the six above Gletsch; the summit is the highest point.
+  assert.equal(furka.belvedere,furka.hairpins[5][0]);
+  let last=furka.heading(-300),top=0;
+  for(let d=-298;d<furka.length+400;d+=2){
+    const turn=furka.heading(d),bend=Math.abs(turn-last)/2;last=turn;
+    const near=furka.hairpins.some(([at])=>Math.abs(d-at)<90);
+    assert.ok(bend<=(near?1/33.9:1/180),"bend at "+d);
+    assert.ok(Math.abs(furka.height(d+1)-furka.height(d-1))/2<.077,"slope at "+d);
+    assert.ok(furka.width(d)>=4.5);
+    if(furka.height(d)>furka.height(top))top=d;
+  }
+  assert.ok(Math.abs(top-furka.summit)<200);
+  for(const [at] of furka.hairpins)assert.ok(furka.width(at)>8,"hairpins are wider");
+  // Legs that lie one above the other keep well apart.
+  const seen=[];
+  for(let d=-320;d<=15440;d+=10){
+    const x=furka.east(d),z=furka.south(d);
+    for(const [e,u,v] of seen)if(d-e>170)assert.ok(Math.hypot(x-u,z-v)>50,d+" meets "+e);
+    seen.push([d,x,z]);
+  }
+  furka.survey();
+  for(let d=-190;d<15310;d+=5)for(let k=-4;k<=4;k++){
+    const l=k/4*furka.width(d),p=furka.place(d,l);
+    assert.ok(furka.terrain(p.x,p.z)<p.y-.02,"ground over the road at "+d+", "+l);
+  }
+  // The ground meets the edge of the road and is one surface between its legs.
+  for(let d=40;d<14960;d+=20)for(const s of [-1,1]){
+    const w=furka.width(d);
+    assert.ok(Math.abs(furka.ground(d,s*(w+.4))-furka.place(d,s*w).y)<.4,"gap beside the road at "+d);
+  }
+});
+
+test("the scenery of the Furka Pass is laid a step at a time, and stands on its ground",()=>{
+  runGame(`
+    class Plain{constructor(){this.children=[];this.visible=true;this.userData={};this.layers={set(){}}}
+      add(...m){for(const c of m){this.children.push(c);c.parent=this}}removeFromParent(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null}
+      traverse(f){f(this);this.children.forEach(c=>c.traverse(f))}updateMatrixWorld(){}}
+    const T={...branchTypes,Group:Plain,Mesh:class extends Plain{constructor(g,m){super();this.geometry=g;this.material=m}},
+      Texture:class{dispose(){}},chunk:(i,m,parts)=>{const g=new Plain();g.packets=parts;return g}};
+    const pen=new Proxy({},{get:(_,k)=>()=>{},set:()=>true});
+    globalThis.document={createElement:()=>({getContext:()=>pen})};
+    const u={streetCount:{value:0},...new Vw({}).u},scene=new Plain(),road=buildFar("furka",T,{u,scene,materials:{}},false);
+    let ready=null,steps=0,worst=0;
+    for(;steps<900&&!ready;steps++){const t=performance.now();ready=road.warm(farTube("furka").arrive);worst=Math.max(worst,performance.now()-t)}
+    assert.ok(ready&&steps<500,"ready after "+steps);
+    assert.equal(scene.children[0],ready);
+    assert.equal(ready.visible,false);
+    road.show();assert.equal(ready.visible,true);
+    for(const d of [-200,60,1883,5048,7700,10556,13450,15300]){
+      road.update(d);
+      let faces=0;
+      ready.traverse(m=>{const p=m.geometry?.getAttribute("position");if(!p)return;faces+=p.count;for(let i=0;i<p.array.length;i+=7)assert.ok(Number.isFinite(p.array[i]),m.name+" at "+d)});
+      assert.ok(faces>1e5&&faces<4e6,"faces "+faces);
+    }
+    road.light(100,null);assert.equal(u.furkaView.value,1);assert.equal(u.auroraView.value,0);
+    assert.equal(farRoads.furka.time(null),null,"the player's lighting is kept");
+    assert.equal(farRoads.furka.time({cycle:1,day:.3}).day,.3);
+    road.dispose();assert.equal(u.furkaView.value,0);assert.equal(scene.children.length,0);
+  `);
+});
+
+test("a car drives the Furka Pass from its exit in the valley, round to the valley start",()=>{
+  runGame(`
+    setExpressway("furka");
+    assert.equal(Nt,15000);
+    assert.equal(ft(5048,2).y,farRoads.furka.place(5048,2).y);
+    const car=new PR();
+    car.run={gates:true,highway:true};car.select(5);car.reset();
+    car.wetness=0;car.toggleCruise();
+    let traffic=0,step=0,wide=-99;
+    for(;step<60000 && car.d<farTube("furka").exit-60;step++){
+      car.tick(CR,1/60);
+      if(step%60===0)traffic=Math.max(traffic,car.traffic.length);
+      wide=Math.max(wide,Math.abs(car.l)-far().width(car.d));
+    }
+    assert.ok(step<60000 && !car.wrecked,"stopped at "+car.d);
+    assert.equal(car.bodyWear,0);
+    assert.ok(wide<-1.5,"keeps clear of the wall by "+-wide);
+    assert.ok(traffic>=4,"traffic "+traffic);
+    setExpressway(false);
+    assert.equal(Nt,24000);
+  `);
+});
+
+test("the Furka exit leads through its tunnel to the pass, back again, and round to the start",()=>{
+  runGame(`
+    import {offset as bridgeOffset} from "./branches.js?v=14";
+    const exit=gates[3],tube=farTube("furka");
+    assert.equal(exit.city,"furka");
+    function trip(start,{back=false,city=false},done){
+      const seen=[],car=new PR((name,x)=>{if(name==="highway")seen.push([x,car.bound]);if(name==="impact")seen.push("impact at "+car.d)});
+      setValley(0);setExpressway(city);
+      car.trafficEnabled=false;car.reset(Math.max(0,start));
+      Object.assign(car,{d:start,run:{gates:!city,expressway:!!city,highway:true},vel:24,started:true,l:back?-1.9:1.9,yaw:(city?far().heading(start):0)+(back?Math.PI:0)});
+      if(city)car.yaw=back?Math.PI:0;
+      const way=back?-1:1,lane=way*1.9;
+      for(let i=0;i<3000&&!done(car);i++){
+        const side=d=>!cityDrive&&d>exit[0]&&car.d<exit[1]+10?bridgeOffset(Math.min(exit[1],d),exit)+Math.max(0,d-exit[1])*.5:0;
+        const reach=6+car.vel*.55,to=car.d+way*reach*.93;
+        const aim=Math.atan2(side(to)+lane-car.l,to-car.d)-car.yaw,off=Math.atan2(Math.sin(aim),Math.cos(aim));
+        car.tick({turn:N(2*Math.sin(off)/reach*car.vel**2/9+off*1.4,-1,1),throttle:car.vel<24?.6:0,brake:0,hand:0},1/60);
+      }
+      return {seen,car};
+    }
+    const out=trip(exit[0]-30,{},c=>cityDrive&&c.d>60);
+    assert.deepEqual(out.seen,[[1,"furka"]]);
+    assert.equal(valley.city,"furka");
+    const home=trip(-100,{back:true,city:"furka"},c=>!cityDrive&&c.d<exit[0]-10);
+    assert.deepEqual(home.seen,[[-1,"furka"]]);
+    assert.ok(!cityDrive&&Math.abs(home.car.l)<4);
+    const round=trip(tube.end-60,{city:"furka"},c=>!cityDrive&&c.d>5);
+    assert.deepEqual(round.seen,[[2,"furka"]]);
+    assert.ok(!cityDrive&&!round.car.finished&&round.car.sector===0);
+  `);
+});
+
+test("private drives can be set on every road, and the menus name them all",async()=>{
+  const {privateOptions}=await import("../assets/private-drive.js");
+  const text=(...a)=>a.join(" ");
+  for(const [road,name] of [["valley","Autumn Valley"],["expressway","Bay Expressway"],["sakura","Sakura Pass"],["aurora","Aurora Pass"],["furka","Furka Pass"]]){
+    const room="f"+String(name.length).padStart(63,"0");let data;
+    await handler({method:"POST",body:{op:"create",room,seat:0,key:"0".repeat(43),setup:{road,sector:2}}},{setHeader(){},status(){return this},json(d){data=d}});
+    assert.equal(data.setup.road,road);assert.equal(data.setup.sector,2);
+    assert.ok(privateOptions({road,size:2},text,"",text,text,"","").includes(name));
+  }
+  runGame(`
+    assert.equal(roadKind("furka"),"furka");
+    const rows=farRows("furka");
+    assert.ok(rows.includes("cityStart")&&rows.includes("auroraStart")&&!rows.includes("furkaStart"));
+    assert.ok(farRows().includes("furkaStart"));
+    for(const road of Object.values(farRoads))assert.equal(road.districts.length,6);
+  `);
+});
+
+test("the torii road and the three exits are the only forks, and events keep them shut",()=>{
   const open={run:{gates:true,highway:true}},shut={run:{}};
-  assert.equal(gates.length,3);
+  assert.equal(gates.length,4);
   for(let d=0;d<24000;d+=20)if(!gates.some(([a,b])=>d>=a&&d<=b))assert.equal(offset(d),0);
   for(const cut of gates){
   const [a,b]=cut;
@@ -268,7 +406,7 @@ test("the torii road is built from adjacent rows and shown only while it is open
   const update=buildCuts(game,{point:(d,x,y)=>[d,x,y],heading:straight,Builder,
     chunk:()=>({getObjectByName:()=>metal,updateMatrixWorld(){}}),Attribute:class{}});
   update({d:840,run:{gates:true}});
-  assert.ok(groups.length===3&&groups[0].visible&&!groups[1].visible&&!groups[2].visible&&game.u.openCuts.value===1);
+  assert.ok(groups.length===4&&groups[0].visible&&groups.slice(1).every(g=>!g.visible)&&game.u.openCuts.value===1);
   update({d:840,run:{}});
   assert.ok(!groups[0].visible&&game.u.openCuts.value===0);
 });
@@ -351,7 +489,7 @@ test("the highway tunnels have no signal either, from the turn to the far side",
 
 test("a car drives through the torii tunnel and back without touching anything",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=13";
+    import {offset as bridgeOffset} from "./branches.js?v=14";
     for(const speed of [14,24,34])for(const back of [false,true]){
       const seen=[],car=new PR((name,x)=>{
         if(name==="torii"){seen.push(x);setValley(x>0);selectDriftRoad(x>0?"sakura":false)}
@@ -376,7 +514,7 @@ test("a car drives through the torii tunnel and back without touching anything",
 
 test("a car keeps its heading and its way through a joint on a bend",()=>{
   runGame(`
-    import {offset as bridgeOffset} from "./branches.js?v=13";
+    import {offset as bridgeOffset} from "./branches.js?v=14";
     for(const stretch of [.9,1,1.2]){
       setValley(0);selectDriftRoad(false);
       const cut=gates[0],was=cut.stretch;cut.stretch=stretch;
@@ -1043,7 +1181,7 @@ test("the garage lists every drivable car and names its maker",()=>{
 
 test("the exit leads to the highway, back again, and round from its far end",()=>{
   runGame(`
-    import {offset as sideOffset} from "./branches.js?v=13";
+    import {offset as sideOffset} from "./branches.js?v=14";
     const exit=gates[1];
     function trip(start,speed,{back=false,city=false,l=back?-1.9:1.9},done,steps=3000){
       const seen=[],car=new PR((name,x)=>{if(["highway","arrived","finish","lap"].includes(name))seen.push([name,x]);if(name==="impact")seen.push(["impact",car.d])});
@@ -1095,7 +1233,7 @@ test("the route map can be opened inside every tunnel",()=>{
   runGame(`
     const ctx=new Proxy({},{get:(_,k)=>k==="createLinearGradient"?()=>({addColorStop(){}}):()=>{},set:()=>true});
     document.getElementById=()=>({getContext:()=>ctx});
-    for(const [city,stations] of [[false,[lapStart+1,0,Nt,Nt+lapEnd]],...["bay","aurora"].map(kind=>{const tube=farTube(kind);return [kind,[tube.arrive,0,kind==="bay"?cityLength:18000,tube.leave]]})]){
+    for(const [city,stations] of [[false,[lapStart+1,0,Nt,Nt+lapEnd]],...["bay","aurora","furka"].map(kind=>{const tube=farTube(kind);return [kind,[tube.arrive,0,farRoads[kind].length,tube.leave]]})]){
       setExpressway(city);
       for(const d of stations)EP({d},true,d);
     }

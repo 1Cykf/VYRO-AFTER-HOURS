@@ -8,6 +8,8 @@ import os
 import struct
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 spec = importlib.util.spec_from_file_location("supra", os.path.join(os.path.dirname(os.path.abspath(__file__)), "finish-supra.py"))
 su = importlib.util.module_from_spec(spec); spec.loader.exec_module(su)
@@ -53,6 +55,15 @@ class Ends:
 
     def of(self, *t): return np.isin(self.tag, t)
     def box(self, x0, x1, y0, y1, z0, z1): return (self.X > x0) & (self.X < x1) & (self.y > y0) & (self.y < y1) & (self.z > z0) & (self.z < z1)
+    def like(self, *bounds, near=.010):
+        """Whole parts of the original mesh by their extent (x0, x1, y0, y1, z0, z1), given for the car's right side; both sides are found."""
+        if not hasattr(self, "part"):
+            t = np.unique(np.c_[np.round(self.P[self.T.ravel()] * self.k), np.repeat(self.tag, 3)].astype(int), axis=0, return_inverse=True)[1].reshape(-1, 3); n = t.max() + 1
+            L = connected_components(coo_matrix((np.ones(2 * len(t)), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (n, n)), directed=False)[1]; self.part = L[t[:, 0]]; self.span = np.full((L.max() + 1, 3, 2), 9.); self.span[..., 1] = -9
+            for a in range(3): np.minimum.at(self.span[:, a, 0], self.part, self.Q[:, :, a].min(1)); np.maximum.at(self.span[:, a, 1], self.part, self.Q[:, :, a].max(1))
+        s = self.span; m = s.copy(); m[:, 0] = -s[:, 0, ::-1]; near = near * (2 if self.lite else 1); hit = np.zeros(len(s), bool)
+        for b in bounds: b = np.reshape(b, (3, 2)); g = (np.abs(s - b).max((1, 2)) < near) | (np.abs(m - b).max((1, 2)) < near); hit |= g; print("   part", b.ravel().tolist(), int(g.sum()))
+        out = np.zeros(len(self.T), bool); out[:len(self.part)] = hit[self.part]; return out
     def shade(self, s): self.new.shade = s
     def recolour(self, sel, t, s=255):
         """Give triangles their own corners in a new finish, so neighbours keep theirs."""
