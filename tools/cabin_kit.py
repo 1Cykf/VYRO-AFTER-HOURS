@@ -57,6 +57,10 @@ class Cabin:
     def sew(self, path, up, name="thread", to=None): self.add(stitches(path, up, .0032, .0066), name, to=to)
     def face(self, at, r, pic, tilt=0., to=None, **k): q, n, uv = disc((0, 0, 0), r, r, tilt); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(pic), GLOSS, to)
 
+    def twin(self, s, dy=0., dz=0.):
+        """The mirror image of chosen triangles on the other side of the car, such as a whole seat."""
+        g = self.c.v[s & self.c.keep][:, ::-1].copy(); g["p"] = np.round(g["p"] * np.array([-1., 1, 1]) + np.array([0, dy, dz]) * 12000); g["n"] = np.clip(g["n"].astype(int) * [-1, 1, 1], -127, 127); self.c.extra.append(g); print("   mirrored", len(g))
+
     def flat(self, i, eye):
         """Middle, axes (across, up, facing the eye), width and height of a flat piece of the cabin."""
         c = self.c; q = c.v["p"][c.k == i].astype(float) / 12000; n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); n = n[np.argmax(np.linalg.norm(n, axis=1))]; n /= np.linalg.norm(n); at = (c.lo[i] + c.hi[i]) / 2; n = n if n @ (eye - at) > 0 else -n

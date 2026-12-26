@@ -34,7 +34,7 @@ def build(e):
     at = lambda x, y, up=0.: np.stack(np.broadcast_arrays(x, y, A(*np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))) @ k - np.asarray(up)), -1); half = np.interp
     inside = lambda x, y: (np.abs(x) < half(y, [.556, .575, .60, .66], [.300, .345, .345, .330])) & ~((np.abs(x) < .060) & (y > .562)) & ~((x > rx0 - .010) & (x < rx1 + .010) & (y > ry0 - .008) & (y < ry1 + .008))
     if not lite: e.diamonds(at, (-.35, .35), (.553, .664), .0125, .0016, OUT, inside, GLOSS_BLACK, 210, 1.5)
-    e.drop |= (np.abs(e.Q[..., 0]).max(1) < .37) & (e.Q[..., 1].min(1) > .37) & (e.Q[..., 1].max(1) < .69) & (e.Q[..., 2].min(1) > -2.12) & (e.Q[..., 2].max(1) < -2.06)   # the flat cooler that sparkled behind the lower mesh
+    e.recolour(e.box(-1, .36, .19, .36, -2.13, -2.09) & e.of(METAL), GLOSS_BLACK, 30)   # the bare cooler that sparkled through the lower mesh
 
     # ------------------------------------------------ head lamps: six square lenses for the mottled reflectors
     lamp = e.box(.43, .80, .57, .71, -2.03, -1.75) & e.of(HEADLAMP, GLOSS_BLACK); inner = np.zeros(len(e.tag), bool)

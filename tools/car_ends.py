@@ -16,7 +16,7 @@ PAINT, GLASS, GLOSS_BLACK, MATTE_BLACK, METAL, CHROME, RED_LENS, TAIL, BRAKE, HE
 OUT, BACK = np.array([0, 0, -1.]), np.array([0, 0, 1.])
 LETTERS = {**gto.LETTERS, **su.LETTERS,
            'S': [[(1, .82), (.8, 1), (.2, 1), (0, .82), (0, .66), (.2, .52), (.8, .48), (1, .34), (1, .18), (.8, 0), (.2, 0), (0, .18)]],
-           'L': [[(0, 1), (0, 0), (1, 0)]], '-': [[(.2, .45), (.8, .45)]], ' ': [], 'V': [[(0, 1), (.5, 0), (1, 1)]], 'Y': [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
+           'L': [[(0, 1), (0, 0), (1, 0)]], '-': [[(.2, .45), (.8, .45)]], ' ': [], 'V': [[(0, 1), (.5, 0), (1, 1)]], 'W': [[(0, 1), (.25, 0), (.5, .75), (.75, 0), (1, 1)]], '9': [[(.95, .55), (.75, .45), (.25, .45), (0, .6), (0, .85), (.25, 1), (.75, 1), (1, .85), (1, .2), (.75, 0), (.2, 0), (.05, .1)]], 'Y': [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
            'R': [[(0, 0), (0, 1), (.7, 1), (1, .82), (1, .64), (.7, .48), (0, .48)], [(.5, .48), (1, 0)]], 'O': [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
            'H': [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]], 'E': [[(1, 0), (0, 0), (0, 1), (1, 1)], [(0, .52), (.8, .52)]], 'T': [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]],
            'C': [[(1, .82), (.8, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .18)]], 'A': [[(0, 0), (.5, 1), (1, 0)], [(.2, .38), (.8, .38)]], 'N': [[(0, 0), (0, 1), (1, 0), (1, 1)]],
@@ -129,6 +129,32 @@ class Ends:
         e = ellipse(0, 0, w, h, 72, 14.); self.new.rod(put(e[:, 0], e[:, 1], .003), .0034, frame, way, 5 if self.lite else 8, (1,), closed=True)
         self.write(text, lambda x, y: put(x, y, .0036), *size, .0042, ink, way)
         for q in (-1, 1): self.dome(q * w * .92, 0, .004, .004, put, .003, .002, CHROME, way, sides=(1,))
+
+    def hit(self, x, y, sel, far):
+        """Outermost surface of chosen triangles, looking along the car at (x, y); far: from behind."""
+        q = self.Q[sel]; A, B, C = q[:, 0], q[:, 1], q[:, 2]; d = (B[:, 0] - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (B[:, 1] - A[:, 1]); ok = np.abs(d) > 1e-9; A, B, C, d = A[ok], B[ok], C[ok], d[ok]; out = []
+        for s, t in zip(np.ravel(x), np.ravel(y)):
+            u = ((s - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (t - A[:, 1])) / d; v = ((B[:, 0] - A[:, 0]) * (t - A[:, 1]) - (s - A[:, 0]) * (B[:, 1] - A[:, 1])) / d; k = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+            z = A[k, 2] + u[k] * (B[k, 2] - A[k, 2]) + v[k] * (C[k, 2] - A[k, 2]); out.append((z.max() if far else z.min()) if k.any() else np.nan)
+        return np.array(out).reshape(np.shape(x))
+
+    def ribbon(self, line, half, tag, sel, way, up=.0025, step=.008, across=3, sides=(1, -1)):
+        """A strip of light along a path (x, y), lying on chosen triangles. Holes under it are bridged."""
+        p = np.asarray(line, float); d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = np.linspace(0, d[-1], max(2, int(d[-1] / (step * (3 if self.lite else 1))) + 1)); p = np.c_[np.interp(t, d, p[:, 0]), np.interp(t, d, p[:, 1])]
+        g = np.gradient(p, axis=0); g /= np.linalg.norm(g, axis=1)[:, None]; n = np.stack([-g[:, 1], g[:, 0]], 1); w = np.interp(t / d[-1], np.linspace(0, 1, np.size(half)), np.atleast_1d(half)); a = np.linspace(-1, 1, 2 if self.lite else across)[:, None]
+        x, y = p[:, 0] + n[:, 0] * w * a, p[:, 1] + n[:, 1] * w * a; z = self.hit(x, y, sel, way[2] > 0); i = np.arange(z.size).reshape(z.shape); bad = np.isnan(z)
+        if bad.all(): raise SystemExit("ribbon misses the lamp")
+        for r in range(len(z)):
+            if bad[r].all(): z[r] = z[np.argmin(bad.sum(1))]
+            z[r] = np.interp(t, t[~np.isnan(z[r])], z[r][~np.isnan(z[r])])
+        if len(t) > 4: e = np.pad(z, ((0, 0), (2, 2)), mode="edge"); m = np.median(np.stack([e[:, j:j + len(t)] for j in range(5)]), 0); z = np.where(np.abs(z - m) > .004, m, z)
+        self.new.grid(np.stack([x, y, z + way[2] * up], -1), tag, way, sides)
+
+    def lens(self, x, y, w, h, tag, sel, way, up=.004, high=.004, power=.55, tilt=None, ring=CHROME):
+        """A small glowing lens with rounded corners in a bright ring."""
+        a = np.linspace(0, 2 * np.pi, 17 if self.lite else 49); c, s = (np.sign(f) * np.abs(f) ** power for f in (np.cos(a), np.sin(a))); g = np.linspace(.004, 1, 2 if self.lite else 7)[:, None]
+        q = np.array([[-.7, 0], [.7, 0], [0, 0], [0, .7], [0, -.7]]); z = self.hit(x + q[:, 0] * w, y + q[:, 1] * h, sel, way[2] > 0); z = np.where(np.isnan(z), np.nanmedian(z), z); mx = (z[1] - z[0]) / (1.4 * w) if tilt is None else tilt; z0 = (z * way[2]).max() * way[2]
+        X, Y = w * g * c, h * g * s; self.new.grid(np.stack([x + X, y + Y, z0 + mx * X + way[2] * (up + high * (1 - g ** 2))], -1), tag, way); old = self.new.shade; self.shade(170); self.new.rod(np.stack([x + (w + .001) * c[:-1], y + (h + .001) * s[:-1], z0 + mx * w * c[:-1] + way[2] * up], -1), .0013, ring, way, 5 if self.lite else 8, closed=True); self.shade(old)
 
     def solid(self, mesh, at, R, tag):
         """Put a finished triangle mesh (points, normals) on the car."""
