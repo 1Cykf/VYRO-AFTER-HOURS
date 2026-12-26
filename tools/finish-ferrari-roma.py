@@ -3,7 +3,8 @@
 
 After photographs of the car: a crisp light bar right across each head lamp, over clean projectors; smoked twin tail lamps
 that each light as one thin line, with an indicator line beneath it in the outer lamp; chrome horses on the grille and the
-tail, the Ferrari script under the rear window, a high brake light and a tidy plate. The light model is made from the full one.
+tail, the Ferrari script under the rear window, a high brake light and a tidy plate. The source left the spokes of all four wheels
+in the body, where they stood still: one set moves into the wheel, square to its axle, and turns with it. The light model is made from the full one.
 
   python3 tools/finish-ferrari-roma.py models/ferrari-roma-lite.car models/ferrari-roma.car
 """
@@ -15,10 +16,11 @@ import numpy as np
 
 names, sys.argv = sys.argv[1:], sys.argv[:1]
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from car_ends import AMBER, BACK, CHROME, CREAM, GLOSS_BLACK, HEADLAMP, OUT, RED_LENS, TAIL, finish  # noqa: E402
+from car_ends import AMBER, BACK, CHROME, CREAM, GLOSS_BLACK, HEADLAMP, OUT, RED_LENS, TAIL, coarse, finish  # noqa: E402
 from cabin_parts import spline  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("daytona", os.path.join(HERE, "finish-daytona.py")); daytona = importlib.util.module_from_spec(spec); spec.loader.exec_module(daytona)
+AXLES, TRACK = ((-1.2982, .3379), (1.3718, .3524)), .8252   # where the axles are, their wheels' radii, and half the track, from the model's head
 STOP = 28   # a red lens that only the brakes light
 
 
@@ -61,6 +63,22 @@ def build(e):
     yy = np.linspace(.885, .925, 9); zz = ray(0 * yy + .001, yy, panel, True); ok = ~np.isnan(zz); k = np.polyfit(yy[ok], zz[ok], 1); print("   script panel", k.round(3)); at = lambda x, y: (x, .9040 + y, k[0] * (.9040 + y) + k[1] - .15 * x * x + .0060)
     shade(255); e.write("FERRARI", at, .0140, .0150, .0085, .0013, CHROME, BACK); new.rod(np.array([at(q, .0098) for q in np.linspace(-.0740, .0560, 9)]), .0012, CHROME, BACK, many(5, 8), (1,))
     e.drop |= e.box(-1, .16, .455, .606, 2.255, 2.325) & e.of(CREAM, GLOSS_BLACK, 3); e.plate(.5300, -.3486 * .5300 + 2.4782 + .0020, -.3486, .0143, .1520, .0700, "ROMA", BACK, size=(.034, .062, .018))
+
+    # ------------------------------------------------ the spokes leave the body and turn with the wheel
+    for z, r in AXLES:
+        s = ((np.hypot(e.Q[..., 1] - r, e.Q[..., 2] - z) < .300) & (np.abs(e.Q[..., 0]) > .875)).all(1) & e.of(GLOSS_BLACK, CHROME); e.drop |= s; print("   spokes out of the body", int(s.sum()))
+        if z < 0: T = e.T[s & (e.Q[..., 0] > 0).all(1)]; axle = np.array([TRACK, r, z]); size = r / AXLES[1][1]
+    used, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3); V = e.V[used].copy(); p = V[:, :3] / e.k; _, same = np.unique(V[:, :3], axis=0, return_inverse=True); same = same.ravel(); piece = np.arange(same.max() + 1)
+    for _ in range(400):
+        low = piece[same[T]].min(1); new_ = piece.copy(); [np.minimum.at(new_, same[T[:, i]], low) for i in range(3)]
+        if (new_ == piece).all(): break
+        piece = new_
+    kind = piece[same[T[:, 0]]]; T = T[kind == np.bincount(kind).argmax()]; used, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3); V = V[used]; p = p[used]
+    far = np.hypot(*(p[:, 1:] - axle[1:]).T); lip = p[far > far.max() - .010]; face = np.linalg.lstsq(np.c_[lip[:, 1:], np.ones(len(lip))], lip[:, 0], rcond=None)[0]; ring = np.linalg.lstsq(np.c_[2 * lip[:, 1:], np.ones(len(lip))], (lip[:, 1:] ** 2).sum(1), rcond=None)[0][:2]
+    n = np.array([1, -face[0], -face[1]]); n /= np.linalg.norm(n); v = np.cross(n, [1, 0, 0]); K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); R = np.eye(3) + K + K @ K / (1 + n[0]); print("   spokes", len(T), "lean", np.degrees(np.arccos(n[0])).round(2), "off centre", (ring - axle[1:]).round(4))
+    V[:, :3] = np.round((p - [axle[0], *ring]) @ R.T * [1, 1 / size, 1 / size] * e.k); V[:, 3:6] = np.round(np.clip(V[:, 3:6] @ R.T, -32767, 32767))
+    if lite: V, T = coarse(V, T, e.k); used, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3); V = V[used]
+    e.wheel = V, T
 
 
 if __name__ == "__main__":

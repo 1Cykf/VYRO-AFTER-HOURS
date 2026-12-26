@@ -71,12 +71,14 @@ def main():
     top = np.isin(c.k, (65, 875, 1070, 1071, 1078, 1173, 1232, 1428, 1487, 1546, 1547, 1566, 1569, 1573, 1575, 1595)) & (p[:, 1] > .865); whole = c.keep.copy(); c.keep &= top; x, z = np.meshgrid(np.linspace(-.655, -.10, 56), np.linspace(-.580, -.250, 34)); h = K.hit(x.ravel(), z.ravel(), 1, 1)[:, 1].reshape(x.shape); c.keep[:] = whole
     gap = np.isnan(h); print("   dash holes", int(gap.sum()), "of", h.size); known = h.copy(); h = np.where(gap, np.nanmean(h), h)
     for _ in range(3000): e = np.pad(h, 1, mode="edge"); h = np.where(gap, (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:]) / 4, known)
+    for _ in range(10): e = np.pad(h, 1, mode="edge"); h = (e[:-2, 1:-1] + e[2:, 1:-1] + e[1:-1, :-2] + e[1:-1, 2:]) / 4
+    h = np.where(gap, h, np.minimum(h, known))
     gz, gx = np.gradient(h, z[:, 0], x[0]); n = np.stack([-gx, 0 * h + 1, -gz], -1); K.add(surface(np.stack([x, h - .0050, z], -1), n / np.linalg.norm(n, axis=-1, keepdims=True)), "hide")
 
     # ------------------------------------------------ leather behind the torn edges round the centre screen and under the gauges
     def wall(x0, x1, y0, y1, z0, z1):
         u, v = np.meshgrid(np.linspace(0, 1, 9), np.linspace(0, 1, 5)); t = np.clip(u * 2, 0, 1); K.add(surface(np.stack([x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, z0 + (z1 - z0) * t * t * (3 - 2 * t)], -1), np.zeros(u.shape + (3,)) + [0, 0, 1.]), "hide")
-    wall(.084, .270, .190, .858, -.112, -.197); wall(-.084, -.270, .190, .858, -.180, -.268); K.add(turn(box(.360, .008, .190, .003, 3), (-.3765, .7480, -.1750), .10), "hide")
+    wall(.084, .270, .190, .795, -.125, -.197); wall(-.084, -.270, .190, .795, -.180, -.268); K.add(turn(box(.360, .008, .190, .003, 3), (-.3765, .7480, -.1750), .10), "hide")
 
     # ------------------------------------------------ seats, floor and what the gaps showed
     wide = np.maximum(np.abs(lo[:, 0]), np.abs(hi[:, 0])); near = np.minimum(np.abs(lo[:, 0]), np.abs(hi[:, 0])); one = lo[:, 0] * hi[:, 0] > 0; old = one & (near > .110) & (wide < .665) & (lo[:, 1] > .255) & (hi[:, 1] < 1.125) & (lo[:, 2] > -.075) & (hi[:, 2] < .870); out("old seats", old[c.k] & np.isin(c.m, (HIDE, CLOTH, PLASTIC)))
