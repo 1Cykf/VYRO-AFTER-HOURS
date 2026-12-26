@@ -33,14 +33,14 @@ def main():
     a = np.linspace(0, np.pi / 2, 7); rows = [(0, -.016, 0)] + [(.0060 * (1 - np.cos(t)), FRONT - .0060 + .0060 * np.sin(t), t) for t in a]
     q = np.array([np.c_[rim - out * i, np.full(len(rim), z)] for i, z, _ in rows]); n = np.array([np.c_[out * np.cos(t), np.full(len(rim), np.sin(t))] for *_, t in rows]); K.add(surface(q, n), "carbon", 235, w)
     q = np.array([np.c_[rim * s, np.full(len(rim), -.016)] for s in (1, 0)]); K.add(surface(q, np.zeros_like(q) + [0, 0, -1.]), "carbon", 150, w)
-    knobs = ((0, -.018, .0165, "STRAT", "orange"), (-.047, -.047, .0125, "TYRE", "yellow"), (.047, -.047, .0125, "DIFF", "blue")); W, H = 1760, 1320; SX, SY = .220, .165
+    knobs = ((0, -.018, .0165, "STRAT", "orange"), (-.047, -.047, .0125, "TYRE", "yellow"), (.047, -.047, .0125, "DIFF", "blue")); W, H = 1320, 990; SX, SY = .220, .165
     def face(d, u):
-        P = lambda x, y: ((x / SX + .5) * W * u, (.5 - (y + .0035) / SY) * H * u); s = 11 * u
+        P = lambda x, y: ((x / SX + .5) * W * u, (.5 - (y + .0035) / SY) * H * u); s = 8 * u
         for i in range(0, int(W * u / s) + 1):      # twill weave
             for j in range(0, int(H * u / s) + 1):
                 if (i + j) % 4 < 2: d.rectangle([i * s, j * s, (i + 1) * s, (j + 1) * s], fill=(28, 29, 32))
-        text = lambda x, y, t, z, ink=WHITE: d.text(P(x, y), t, fill=ink, font=font(z * u), anchor="mm"); line = lambda *p, ink=(216, 84, 10), k=5: d.line([P(*e) for e in p], fill=ink, width=int(k * u), joint="curve")
-        d.rounded_rectangle([*P(-.062, .0725), *P(.062, .0595)], 40 * u, fill=(6, 6, 8)); text(0, .0465, "McLaren", 92); x, y = P(.0305, .0530); d.polygon([(x, y), (x + 66 * u, y - 26 * u), (x + 48 * u, y + 2 * u), (x + 18 * u, y + 14 * u)], fill=(216, 84, 10))
+        text = lambda x, y, t, z, ink=WHITE: d.text(P(x, y), t, fill=ink, font=font(z * u * .75), anchor="mm"); line = lambda *p, ink=(216, 84, 10), k=5: d.line([P(*e) for e in p], fill=ink, width=int(k * u), joint="curve")
+        d.rounded_rectangle([*P(-.062, .0725), *P(.062, .0595)], 40 * u, fill=(6, 6, 8)); text(0, .0465, "McLaren", 92); x, y = P(.0265, .0520); d.polygon([(x, y), (x + 50 * u, y - 20 * u), (x + 36 * u, y + 2 * u), (x + 14 * u, y + 10 * u)], fill=(216, 84, 10))
         for k in (-1, 1): line((k * .034, .037), (k * .040, .010), (k * .026, -.004)); line((k * .070, -.030), (k * .068, -.052), (k * .050, -.069))
         for x, y, r, t, ink in knobs:
             text(x, y + r + .0135, t, 40 if r < .015 else 48); m = 12 if r > .015 else 8
@@ -62,13 +62,13 @@ def main():
     K.add(turn(lathe([(.030, -.016), (.030, -.030), (.026, -.032), (.026, -.050), (.031, -.052), (.031, -.062), (.020, -.066), (.018, -.150)], 48), (0, .002, 0)), "steel", 190, w); K.add(turn(lathe([(.0315, -.053), (.0325, -.055), (.0325, -.059), (.0315, -.061)], 48), (0, .002, 0)), "orange", 235, w)
 
     # ------------------------------------------------ switch panels beside the driver's knees
-    gone = (many == 120) | (many == 2) & (np.abs(mid[:, 0]) > .15) & (np.abs(mid[:, 0]) < .21) & (mid[:, 1] > .61) & (mid[:, 1] < .632) & (mid[:, 2] < -.42) & (mid[:, 2] > -.56); gone &= (np.abs(mid[:, 0]) < .25) & (mid[:, 1] > .6); print("   old knobs and labels", int(gone.sum())); c.keep &= ~gone[c.k]
+    gone = (many == 120) | (many == 2) & (np.abs(mid[:, 0]) > .15) & (np.abs(mid[:, 0]) < .21) & (mid[:, 1] > .61) & (mid[:, 1] < .632) & (mid[:, 2] < -.42) & (mid[:, 2] > -.56); gone &= (np.abs(mid[:, 0]) < .25) & (mid[:, 1] > .6); gone |= (many == 1200) & (mid[:, 1] > .60) & (mid[:, 1] < .68) & (np.abs(mid[:, 0]) > .15) & (np.abs(mid[:, 0]) < .25); print("   old knobs and labels", int(gone.sum())); c.keep &= ~gone[c.k]
     for s, names in ((-1, (("BOOST", "orange"), ("MAP", "blue"), ("DIFF", "yellow"))), (1, (("IGN", "red"), ("START", "green"), ("PIT", "white")))):
-        at, yaw = np.array([s * .1975, .640, -.500]), -s * 1.2; place = lambda m, at=at, yaw=yaw: turn(m, at, -.45, yaw); toggles = ("PUMP", "FAN", "ERS") if s < 0 else ("RAIN", "DATA", "FIRE")
+        at, yaw = np.array([s * .168, .598, -.478]), -s * 1.26; place = lambda m, at=at, yaw=yaw: turn(m, at, -.45, yaw); toggles = ("PUMP", "FAN", "ERS") if s < 0 else ("RAIN", "DATA", "FIRE")
         def plan(d, u, names=names, toggles=toggles):
             d.rounded_rectangle([8 * u, 8 * u, 702 * u, 352 * u], 26 * u, outline=(96, 98, 102), width=3 * u); d.line([(40 * u, 182 * u), (670 * u, 182 * u)], fill=(216, 84, 10), width=3 * u)
             for k in range(3): x = (150 + k * 205) * u; d.text((x, 154 * u), toggles[k], fill=WHITE, font=font(34 * u), anchor="mm"); d.text((x, 324 * u), names[k][0], fill=WHITE, font=font(34 * u), anchor="mm")
-        q, n, uv = plate(.142, .072); K.panel(place(turn((q, n), (0, 0, .0080))) + (uv,), K.sheet.put(picture(710, 360, COLOUR["carbon"], plan)), GLOSS)
+        K.add(place(box(.150, .080, .0150, .0050)), "gloss", 225); q, n, uv = plate(.142, .072); K.panel(place(turn((q, n), (0, 0, .0080))) + (uv,), K.sheet.put(picture(710, 360, COLOUR["carbon"], plan)), GLOSS)
         for k, (t, name) in enumerate(names):
             x = (150 + k * 205 - 355) / 5000; cap((x, -.0125, .0080), .0088, name, "", place=place); put = lambda m, n: K.add(place(m), n)
             put(turn(lathe([(.0068, 0), (.0068, .0030), (.0050, .0040), (.0044, .0040)], 6), (x, .0190, .0080)), "steel"); put(turn(turn(lathe([(.0018, 0), (.0022, .012), (.0032, .018), (.0026, .0205), (0, .0210)], 24), x=.42 if k != 1 else -.42), (x, .0190, .0100)), "alloy")

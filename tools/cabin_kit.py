@@ -29,13 +29,13 @@ STROKES = {**LETTERS, "Z": [[(0, 1), (1, 1), (0, 0), (1, 0)]], "W": [[(0, 1), (.
 
 
 class Cabin:
-    def __init__(self, name, source, colour, finish):
+    def __init__(self, name, source, colour, finish, room=2):
         self.name, self.finish, self.colour = name, finish, colour
         git = lambda f: subprocess.check_output(["git", "-C", ROOT, "show", f"{source}:models/{f}"]); raw = gzip.decompress(git(name + "-cockpit.bin")); old = np.array(Image.open(io.BytesIO(git(name + "-cockpit.webp"))).convert("RGB")); o, P = 20, []
         while o < len(raw):
             nv, ni = struct.unpack("<2I", raw[o:o + 8]); o += 8; v = np.frombuffer(raw[o:o + 16 * nv], VERTEX); o += 16 * nv; P.append(bc.Part(v, np.frombuffer(raw[o:o + 4 * ni], "<u4").reshape(-1, 3).astype(int), old)); o += 4 * ni
-        h = old.shape[0]; im = np.zeros((2 * h, old.shape[1], 3), np.uint8); im[:h] = old; self.sheet = bc.Sheet(im); self.sheet.y = h + 10; self.head = raw[:20]; self.P = P; self.c, self.w, self.panes = P
-        for p in P: live = np.isin(p.m, (DIALS, MAP, MIRROR, WING)); p.v["uv"][~live, :, 1] = np.round(p.v["uv"][~live, :, 1] * .5)
+        h = old.shape[0]; im = np.zeros((room * h, old.shape[1], 3), np.uint8); im[:h] = old; self.sheet = bc.Sheet(im); self.sheet.y = h + 10; self.head = raw[:20]; self.P = P; self.c, self.w, self.panes = P
+        for p in P: live = np.isin(p.m, (DIALS, MAP, MIRROR, WING)); p.v["uv"][~live, :, 1] = np.round(p.v["uv"][~live, :, 1] / room)
         self.tile = {n: self.sheet.put(np.full((14, 14, 3), t, np.uint8)) for n, t in colour.items()}
         self.X, self.y, self.z = np.abs(self.c.c[:, 0]), self.c.c[:, 1], self.c.c[:, 2]; self.wide = np.maximum(np.abs(self.c.lo[:, 0]), np.abs(self.c.hi[:, 0]))
 
@@ -102,8 +102,12 @@ class Cabin:
             self.add(turn(lathe([(r * 1.045, .0002), (r * 1.040, .0050), (r * 1.005, .0060), (r * .975, .0030), (r * .970, .0006)], 80), c, -tilt), "alloy")
         mid = (left + right) / 2; h = r * 2.0; w = h * 232 / 350; self.add(turn(box(np.abs(right - left)[0] - r * .9, h * 1.10, .006, .002), mid - up * .0050, -tilt), "gloss"); q, n, uv = plate(w, h); q, n = turn((q, n), mid + up * .0004, -tilt); self.panel((q, n, live(W / 2 + (uv[..., 0] - .5) * 232, 10 + uv[..., 1] * 350)), None, DIALS)
 
-    def save(self):
+    def save(self, trim=False):
         out = [self.head]
+        if trim:      # cut the unused foot off a tall print sheet
+            H = self.sheet.im.shape[0]; used = min(H, -(-(self.sheet.y + self.sheet.row + 8) // 256) * 256); self.sheet.im = self.sheet.im[:used]
+            for p in self.P:
+                for g in [p.v] + list(p.extra): live = np.isin(g["m"], (DIALS, MAP, MIRROR, WING)); g["uv"][~live, 1] = np.round(g["uv"][~live, 1] * (H / used))
         for p in self.P:
             v = np.concatenate([p.v[p.keep]] + list(p.extra)).reshape(-1); v, i = np.unique(v.view(np.dtype((np.void, 16))), return_inverse=True); v = v.view(VERTEX); t = i.reshape(-1, 3).astype("<u4"); out += [struct.pack("<2I", len(v), t.size), v.tobytes(), t.tobytes()]; print("  ", len(v), "corners", len(t), "triangles")
         with open(os.path.join(ROOT, "models", self.name + "-cockpit.bin"), "wb") as f: f.write(gzip.compress(b"".join(out), 9, mtime=0))
