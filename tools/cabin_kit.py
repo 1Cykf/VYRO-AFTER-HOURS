@@ -1,6 +1,6 @@
 """What every rebuilt cabin needs: opening the original file, laying new pieces and pictures into it, seats, and saving.
 
-Used by build-wrx-cabin.py and build-furai-cabin.py.
+Used by the build-*-cabin.py scripts of the WRX, Furai, Grand Commander and Gladiator.
 """
 import gzip
 import importlib.util
@@ -29,13 +29,13 @@ STROKES = {**LETTERS, "Z": [[(0, 1), (1, 1), (0, 0), (1, 0)]], "W": [[(0, 1), (.
 
 
 class Cabin:
-    def __init__(self, name, source, colour, finish):
+    def __init__(self, name, source, colour, finish, room=2):
         self.name, self.finish, self.colour = name, finish, colour
         git = lambda f: subprocess.check_output(["git", "-C", ROOT, "show", f"{source}:models/{f}"]); raw = gzip.decompress(git(name + "-cockpit.bin")); old = np.array(Image.open(io.BytesIO(git(name + "-cockpit.webp"))).convert("RGB")); o, P = 20, []
         while o < len(raw):
             nv, ni = struct.unpack("<2I", raw[o:o + 8]); o += 8; v = np.frombuffer(raw[o:o + 16 * nv], VERTEX); o += 16 * nv; P.append(bc.Part(v, np.frombuffer(raw[o:o + 4 * ni], "<u4").reshape(-1, 3).astype(int), old)); o += 4 * ni
-        h = old.shape[0]; im = np.zeros((2 * h, old.shape[1], 3), np.uint8); im[:h] = old; self.sheet = bc.Sheet(im); self.sheet.y = h + 10; self.head = raw[:20]; self.P = P; self.c, self.w, self.panes = P
-        for p in P: live = np.isin(p.m, (DIALS, MAP, MIRROR, WING)); p.v["uv"][~live, :, 1] = np.round(p.v["uv"][~live, :, 1] * .5)
+        h = old.shape[0]; im = np.zeros((room * h, old.shape[1], 3), np.uint8); im[:h] = old; self.sheet = bc.Sheet(im); self.sheet.y = h + 10; self.head = raw[:20]; self.P = P; self.c, self.w, self.panes = P
+        for p in P: live = np.isin(p.m, (DIALS, MAP, MIRROR, WING)); p.v["uv"][~live, :, 1] = np.round(p.v["uv"][~live, :, 1] / room)
         self.tile = {n: self.sheet.put(np.full((14, 14, 3), t, np.uint8)) for n, t in colour.items()}
         self.X, self.y, self.z = np.abs(self.c.c[:, 0]), self.c.c[:, 1], self.c.c[:, 2]; self.wide = np.maximum(np.abs(self.c.lo[:, 0]), np.abs(self.c.hi[:, 0]))
 
@@ -49,6 +49,16 @@ class Cabin:
     def text(self, size, at, t, bg="gloss", ink=(228, 229, 230), scale=.62, to=None, **k): px = max(24, int(size[0] * 4200)), max(20, int(size[1] * 4200)); self.show(size, at, picture(*px, self.colour[bg], lambda d, u: d.text((px[0] * u / 2, px[1] * u / 2), t, fill=ink, font=font(px[1] * u * scale), anchor="mm")), self.finish[bg], to, **k)
     def sew(self, path, up, name="thread", to=None): self.add(stitches(path, up, .0032, .0066), name, to=to)
     def face(self, at, r, pic, tilt=0., to=None, **k): q, n, uv = disc((0, 0, 0), r, r, tilt); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(pic), GLOSS, to)
+
+    def flat(self, i, eye):
+        """Middle, axes (across, up, facing the eye), width and height of a flat piece of the cabin."""
+        c = self.c; q = c.v["p"][c.k == i].astype(float) / 12000; n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); n = n[np.argmax(np.linalg.norm(n, axis=1))]; n /= np.linalg.norm(n); at = (c.lo[i] + c.hi[i]) / 2; n = n if n @ (eye - at) > 0 else -n
+        side = np.array([1., 0, 0]) if abs(n[0]) < .95 else np.array([0, 0, 1.]); ex = side - (side @ n) * n; ex /= np.linalg.norm(ex); ey = np.cross(n, ex); d = q.reshape(-1, 3) - at; return at, np.stack([ex, ey, n], 1), np.ptp(d @ ex), np.ptp(d @ ey)
+
+    def label(self, pieces, where, words, eye, ink=(226, 228, 230), bg="dark", grow=1.):
+        """Print words in place of the flat piece (one of `pieces`) nearest to a point."""
+        c = self.c; i = pieces[np.argmin(np.linalg.norm((c.lo + c.hi)[pieces] / 2 - where, axis=1))]; at, R, a, b = self.flat(i, eye); c.keep &= c.k != i; a, b = a * grow, max(b, .0044) * grow; q, m, uv = plate(a, b); px = int(a * 10000), int(b * 10000); lines = words.split("\n")
+        self.panel((q @ R.T + at + R[:, 2] * .0006, m @ R.T, uv), self.sheet.put(picture(*px, self.colour[bg], lambda d, u: [d.text((px[0] * u / 2, px[1] * u * (j + .5) / len(lines)), s, fill=ink, font=font(min(px[1] * u * .92 / len(lines), px[0] * u * 1.40 / max(len(s), 1))), anchor="mm") for j, s in enumerate(lines)])), self.finish[bg])
 
     def hit(self, a, b, axis, way):
         """First surface met along an axis: axis 0 looks sideways at (y, z) = (a, b), axis 1 looks along y at (x, z), axis 2 along z at (x, y)."""
@@ -83,8 +93,21 @@ class Cabin:
         for g in np.arange(0, 2 * np.pi, np.pi / 15): self.add(turn(turn(box(.0010, .0010, high * .7, .0004, 2), (r * .985 * np.cos(g), r * .985 * np.sin(g), high * .52)), at, **k), "dark")
         q, n, uv = disc((0, 0, high - .0006), r * .785, r * .785); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(picture(110, 110, (12, 12, 14), lambda d, u: (d.text((55 * u, 58 * u), words, fill=(238, 239, 241), font=font((34 if len(words) < 3 else 24) * u), anchor="mm"), d.line([(55 * u, 8 * u), (55 * u, 26 * u)], fill=(232, 58, 40), width=5 * u)))), GLOSS)
 
-    def save(self):
+    def cluster(self, left, right, r, tilt, hood=0., a=2.4):
+        """Working rev counter (left) and speedometer (right) with the trip display between them, all shown from the live canvas; `hood` adds deep round cowls."""
+        W = 384 * a; r0 = min(158, W * .2); off = max(r0 + 34, W / 2 - 390); live = lambda u, v: np.clip(np.stack([u / W, 1 - v / 384], -1), .002, .998); up = np.array([0, np.sin(tilt), np.cos(tilt)]); left, right = np.array(left), np.array(right)
+        for c, u0 in ((left, W - off), (right, off)):
+            q, n, uv = disc(c, r, r, tilt); self.panel((q, n, live(u0 + (uv[..., 0] - .5) * 2.06 * r0, 196 + (uv[..., 1] - .5) * 2.06 * r0)), None, DIALS)
+            if hood: self.add(turn(lathe([(r * .985, .0004), (r * 1.02, .004), (r * 1.08, hood - .006), (r * 1.13, hood + .001), (r * 1.29, hood + .002), (r * 1.34, hood - .006), (r * 1.34, hood * .3)], 80), c, -tilt), "plastic")
+            self.add(turn(lathe([(r * 1.045, .0002), (r * 1.040, .0050), (r * 1.005, .0060), (r * .975, .0030), (r * .970, .0006)], 80), c, -tilt), "alloy")
+        mid = (left + right) / 2; h = r * 2.0; w = h * 232 / 350; self.add(turn(box(np.abs(right - left)[0] - r * .9, h * 1.10, .006, .002), mid - up * .0050, -tilt), "gloss"); q, n, uv = plate(w, h); q, n = turn((q, n), mid + up * .0004, -tilt); self.panel((q, n, live(W / 2 + (uv[..., 0] - .5) * 232, 10 + uv[..., 1] * 350)), None, DIALS)
+
+    def save(self, trim=False):
         out = [self.head]
+        if trim:      # cut the unused foot off a tall print sheet
+            H = self.sheet.im.shape[0]; used = min(H, -(-(self.sheet.y + self.sheet.row + 8) // 256) * 256); self.sheet.im = self.sheet.im[:used]
+            for p in self.P:
+                for g in [p.v] + list(p.extra): live = np.isin(g["m"], (DIALS, MAP, MIRROR, WING)); g["uv"][~live, 1] = np.round(g["uv"][~live, 1] * (H / used))
         for p in self.P:
             v = np.concatenate([p.v[p.keep]] + list(p.extra)).reshape(-1); v, i = np.unique(v.view(np.dtype((np.void, 16))), return_inverse=True); v = v.view(VERTEX); t = i.reshape(-1, 3).astype("<u4"); out += [struct.pack("<2I", len(v), t.size), v.tobytes(), t.tobytes()]; print("  ", len(v), "corners", len(t), "triangles")
         with open(os.path.join(ROOT, "models", self.name + "-cockpit.bin"), "wb") as f: f.write(gzip.compress(b"".join(out), 9, mtime=0))
