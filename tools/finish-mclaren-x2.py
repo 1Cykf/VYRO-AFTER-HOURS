@@ -26,13 +26,13 @@ def build(e):
     art = np.load(os.path.join(HERE, "x2-lettering.npz")); q, n, tag, plain, kind = (art[k] for k in ("q", "n", "tag", "plain", "kind"))
     # ------------------------------------------------ the torn lettering goes back to the colour of its panel
     def near(k, d=.006): return cKDTree(plain[kind == k]).query(e.c, distance_upper_bound=d)[0] < d
-    small = np.abs(e.Q - e.c[:, None]).max((1, 2)) < .05; body, stuck, trim = near(5), near(1), near(0); ink = e.of(GLOSS_BLACK, 3, CREAM, BLUE, 7, GREY, INSIDE)
+    small = np.abs(e.Q - e.c[:, None]).max((1, 2)) < .05; body = near(5); ink = e.of(GLOSS_BLACK, 3, CREAM, BLUE, 7, GREY, INSIDE)
     wing = (e.z > 2.28) & (e.X < .53) & (e.y > .74); fin = (e.X < .03) & (e.y > .68) & (e.z > .9) & (e.z < 2.3); side = (e.z > 2.28) & (e.X > .525) & (e.X < .56)
     s = body & small & ink & ~wing & ~fin & ~((e.X > .95) & (e.y < .2)); print("   torn letters on the body", int(s.sum())); e.recolour(s, PAINT)
-    s = stuck & ink & (e.X < .33) & (e.z < -2.3) & (e.y > .40); print("   nose stickers", int(s.sum())); e.drop |= s
+    s = e.of(GLOSS_BLACK, CREAM) & (e.X < .125) & (e.z < -2.49) & (np.abs(e.y - .3805 - .27 * (e.z + 2.76)) < .005); print("   nose stickers", int(s.sum())); e.drop |= s
     s = fin & e.of(CREAM, GREY); e.recolour(s, BLUE); s = wing & (e.of(CREAM) | body & e.of(GLOSS_BLACK, PAINT) & (e.z < 2.62)) & (e.y > .80) & near(5, .004); e.recolour(s, BLUE)
     s = wing & e.of(GREY, CREAM); print("   back of the wing", int(s.sum())); e.recolour(s, GLOSS_BLACK, 200); e.recolour(side & e.of(GREY), GLOSS_BLACK, 150)
-    s = e.of(HEADLAMP) & (e.z < 1); print("   canopy grid", int(s.sum())); e.recolour(s, BLUE, 95)
+    s = (e.of(HEADLAMP) | e.of(CREAM) & (e.X < .16) & (e.y > .69)) & (e.z < 1); print("   canopy grid", int(s.sum())); e.recolour(s, BLUE, 95)
     # ------------------------------------------------ clean lettering
     if lite:      # every fourth row, four rows deep
         keep = (art["row"] == 0) & (np.linalg.norm(q[:, 1] - q[:, 0], axis=1) > .008); q, n, tag = q[keep].copy(), n[keep], tag[keep]; q[:, 2:] = q[:, [1, 0]] + 4 * (q[:, 2:] - q[:, [1, 0]])
