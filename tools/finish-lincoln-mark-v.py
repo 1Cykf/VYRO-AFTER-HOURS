@@ -59,10 +59,9 @@ def tyres(path):
     """Put the white bands on the wheel, in place of the torn ones."""
     import struct
     b = open(path, "rb").read(); k = 1e4 if struct.unpack_from("<I", b)[0] == 827479124 else 12e3; nv, ni = struct.unpack_from("<2I", b, 28); o = 36 + nv * 16 + ni * 4; head, rest = b[:o], b[o:]; nv, ni = struct.unpack_from("<2I", rest); W = np.frombuffer(rest, "<i2", nv * 8, 8).reshape(-1, 8).copy(); T = np.frombuffer(rest, "<u4", ni, 8 + nv * 16)
-    # The source's wheel was left steered: stand it square to its axle, or it wobbles as it rolls.
-    p, R = W[:, :3] / k, np.hypot(W[:, 1], W[:, 2]) / k; fit = []
-    for side in (-1, 1): y = (W[:, 6] == TYRE) & (np.abs(R - .27) < .035) & (W[:, 3] * side > 20000); fit.append(np.linalg.lstsq(np.c_[p[y][:, 1:], np.ones(y.sum()), (R[y] - .27), (R[y] - .27) ** 2], p[y][:, 0], rcond=None)[0][:2]); print("   lean", side, int(y.sum()), fit[-1].round(3))
-    lean = np.mean(fit, 0); axle = np.array([1., -lean[0], -lean[1]]); axle /= np.linalg.norm(axle); axle *= np.sign(axle[0]); v = np.cross(axle, [1., 0, 0]); K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); M = np.eye(3) + K + K @ K / (1 + axle[0]); print("   wheel stood up by", round(float(np.degrees(np.arccos(axle[0]))), 1), "degrees")
+    # The source's wheel was left steered by ten degrees, two millimetres off its axle: stand it square and centred, or it
+    # wobbles as it rolls. Both were fitted by turning each part on itself; tyre, rim and cover all agree.
+    p = W[:, :3] / k - [0, -.0016, .0009]; axle = np.array([np.cos(np.radians(10)), 0, np.sin(np.radians(10))]); v = np.cross(axle, [1., 0, 0]); K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); M = np.eye(3) + K + K @ K / (1 + axle[0])
     W[:, :3] = np.round(p @ M.T * k); W[:, 3:6] = np.round(np.clip(W[:, 3:6] / 32767 @ M.T, -1, 1) * 32767)
     out = np.concatenate([q for q, _ in BAND]), np.concatenate([n for _, n in BAND]); v = np.zeros((len(out[0]) * 3, 8), np.int64); v[:, :3] = np.round(out[0].reshape(-1, 3) * k); v[:, 3:6] = np.round(np.clip(out[1].reshape(-1, 3), -1, 1) * 32767); v[:, 6] = WHITEWALL; v[:, 7] = 215; u, i = np.unique(v, axis=0, return_inverse=True); BAND.clear()
     W, T = np.concatenate([W, u.astype("<i2")]), np.concatenate([T, (i.ravel() + nv).astype("<u4")]); open(path, "wb").write(head + struct.pack("<2I", len(W), len(T)) + W.astype("<i2").tobytes() + T.tobytes()); print("   wheel now", len(T) // 3)
