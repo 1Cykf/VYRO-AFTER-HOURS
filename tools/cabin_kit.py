@@ -50,6 +50,16 @@ class Cabin:
     def sew(self, path, up, name="thread", to=None): self.add(stitches(path, up, .0032, .0066), name, to=to)
     def face(self, at, r, pic, tilt=0., to=None, **k): q, n, uv = disc((0, 0, 0), r, r, tilt); self.panel(turn((q, n), at, **k) + (uv,), self.sheet.put(pic), GLOSS, to)
 
+    def flat(self, i, eye):
+        """Middle, axes (across, up, facing the eye), width and height of a flat piece of the cabin."""
+        c = self.c; q = c.v["p"][c.k == i].astype(float) / 12000; n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); n = n[np.argmax(np.linalg.norm(n, axis=1))]; n /= np.linalg.norm(n); at = (c.lo[i] + c.hi[i]) / 2; n = n if n @ (eye - at) > 0 else -n
+        side = np.array([1., 0, 0]) if abs(n[0]) < .95 else np.array([0, 0, 1.]); ex = side - (side @ n) * n; ex /= np.linalg.norm(ex); ey = np.cross(n, ex); d = q.reshape(-1, 3) - at; return at, np.stack([ex, ey, n], 1), np.ptp(d @ ex), np.ptp(d @ ey)
+
+    def label(self, pieces, where, words, eye, ink=(226, 228, 230), bg="dark", grow=1.):
+        """Print words in place of the flat piece (one of `pieces`) nearest to a point."""
+        c = self.c; i = pieces[np.argmin(np.linalg.norm((c.lo + c.hi)[pieces] / 2 - where, axis=1))]; at, R, a, b = self.flat(i, eye); c.keep &= c.k != i; a, b = a * grow, max(b, .0044) * grow; q, m, uv = plate(a, b); px = int(a * 10000), int(b * 10000); lines = words.split("\n")
+        self.panel((q @ R.T + at + R[:, 2] * .0006, m @ R.T, uv), self.sheet.put(picture(*px, self.colour[bg], lambda d, u: [d.text((px[0] * u / 2, px[1] * u * (j + .5) / len(lines)), s, fill=ink, font=font(min(px[1] * u * .92 / len(lines), px[0] * u * 1.40 / max(len(s), 1))), anchor="mm") for j, s in enumerate(lines)])), self.finish[bg])
+
     def hit(self, a, b, axis, way):
         """First surface met along an axis: axis 0 looks sideways at (y, z) = (a, b), axis 1 looks along y at (x, z), axis 2 along z at (x, y)."""
         p = self.c; q = p.v["p"][p.keep].astype(float) / 12000; i, j = [n for n in range(3) if n != axis]; A, B, C = q[:, 0], q[:, 1], q[:, 2]; d = (B[:, i] - A[:, i]) * (C[:, j] - A[:, j]) - (C[:, i] - A[:, i]) * (B[:, j] - A[:, j]); d = np.where(np.abs(d) < 1e-12, 1e-12, d); out = []
