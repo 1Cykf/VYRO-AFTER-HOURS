@@ -73,7 +73,7 @@ def sanitize_setup(raw):
     return {
         "size": raw.get("size") if type(raw.get("size")) is int and 2 <= raw["size"] <= 5 else 2,
         "mode": 0,  # Always the road. Kept for older clients.
-        "road": raw.get("road") if raw.get("road") in ("expressway", "sakura", "aurora") else "valley",
+        "road": raw.get("road") if raw.get("road") in ("expressway", "sakura", "aurora", "furka") else "valley",
         "sector": max(0, min(5, int(raw.get("sector", 0) or 0))),
         "cityCycle": raw["cityCycle"] if type(raw.get("cityCycle")) is int and 0 <= raw["cityCycle"] <= 3 else 1,
         "hour": raw["hour"] if type(raw.get("hour")) is int and 0 <= raw["hour"] < 24 else 16,

@@ -36,7 +36,7 @@ function drive(cars,from,right,want){
   assert.equal(result.status,0,result.stderr.slice(-1200));
 }
 const cars=[5,3,2,12,54];
-for(const [name,from,want] of [["Sakura Pass",60,"torii"],["the Bay Expressway",1900,"highway"]]){
+for(const [name,from,want] of [["Sakura Pass",60,"torii"],["the Bay Expressway",1900,"highway"],["the Furka Pass",10300,"highway"]]){
   test("autopilot turns off to "+name+" when asked to",{concurrency:true},()=>drive(cars,from,true,want));
   test("autopilot passes "+name+" when left alone",{concurrency:true},()=>drive(cars,from,false,null));
 }

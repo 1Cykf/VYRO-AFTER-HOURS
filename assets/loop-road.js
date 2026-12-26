@@ -1,10 +1,11 @@
-import {gates,torii,highwayExit,auroraExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=13";
+import {gates,torii,highwayExit,auroraExit,furkaExit,nearestOpen,offset,laneCenter,crown,branchAt,beside,toriiYaw} from "./branches.js?v=14";
 import {valley} from "./valley.js";
 import {extraWidth} from "./road-width.js";
-import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade,cityTube,auroraTube} from "./tubes.js";
+import {structures,live,boreCode,boreSize,lapEnd,lapStart,lapMouth,tubeShade,cityTube,auroraTube,furkaTube} from "./tubes.js";
 import {place} from "./aurora.js?v=1";
+import {place as alpine} from "./furka-land.js?v=1";
 // Pairs of tunnels join places that are far apart: the torii road to Sakura Pass,
-// the end of the road back to its start, the exits to the Bay Expressway and Aurora Pass, and the ends
+// the end of the road back to its start, the exits to the Bay Expressway, Aurora Pass and the Furka Pass, and the ends
 // of those to the start of the valley road. The car changes place at a
 // joint deep inside. Each tunnel of a pair is built with the far half of its
 // partner attached, so what the driver sees is the same on both sides of the joint.
@@ -22,6 +23,7 @@ export function loopRoad(T,game,length){
   const city=(d,l)=>V(l,-.00117*l*l,-d);
 
   const north=(d,l)=>place(d,l,-.00117*l*l);
+  const alps=(d,l)=>alpine(d,l,-.00117*l*l);
 
   // Cross-sections of the road from station `from` to `to`, `s` metres along.
   // `road` is one of the forks, or the highway.
@@ -285,6 +287,10 @@ export function loopRoad(T,game,length){
     survey(auroraTube.arrive,auroraTube.mouth,north),
     {pad:auroraExit.pad,foot:-46,sakura:false},{pad:auroraExit.pad,inCity:true});
   const [dusk]=pair(["aurora end"],survey(auroraTube.leave,auroraTube.exit,north),survey(lapStart,lapMouth),{inCity:true});
+  const [rise,gletsch]=pair(["furka exit","furka start"],survey(furkaExit.leave,furkaExit.portal,furkaExit),
+    survey(furkaTube.arrive,furkaTube.mouth,alps),
+    {pad:furkaExit.pad,foot:-46,sakura:false},{pad:furkaExit.pad,inCity:true});
+  const [realp]=pair(["furka end"],survey(furkaTube.leave,furkaTube.exit,alps),survey(lapStart,lapMouth),{inCity:true});
 
   function board(entry,text,colour){
     const c=document.createElement("canvas"),x=c.getContext("2d");
@@ -317,6 +323,8 @@ export function loopRoad(T,game,length){
   board(last,"Autumn Valley  ·  Lago di Sera","#17456b");
   board(climb,"Aurora Pass  ·  Northern Lights","#1b2559");
   board(dusk,"Autumn Valley  ·  Lago di Sera","#17456b");
+  board(rise,"19  ·  Furka Pass  ·  2429 m","#0b4ea2");
+  board(realp,"Autumn Valley  ·  Lago di Sera","#0b4ea2");
 
   // Signs lead up to each exit: two beside the road and one over the ramp.
   function exitSigns(cut,route,name,colour){
@@ -367,7 +375,8 @@ export function loopRoad(T,game,length){
   return signs;
   }
   const exits=[[highwayExit,ramp,exitSigns(highwayExit,"E 52","Bay Expressway","#045450")],
-    [auroraExit,climb,exitSigns(auroraExit,"R 66","Aurora Pass","#1b2559")]];
+    [auroraExit,climb,exitSigns(auroraExit,"R 66","Aurora Pass","#1b2559")],
+    [furkaExit,rise,exitSigns(furkaExit,"19","Furka Pass","#0b4ea2")]];
   live.length=length;live.mouth=torii.mouth;
   // Metres past the portal of the side road that a car is on.
   live.inside=(d,l)=>{const cut=branchAt(d);return cut&&laneCenter(d,l)?d-cut.portal:-1/0};
@@ -392,7 +401,7 @@ export function loopRoad(T,game,length){
     // Runs once the camera has its place for this frame, or a swap shows a gap.
     look(){
       let most=0;
-      for(const t of [entry,exit,under,out,ramp,arrival,last,climb,dawn,dusk])if(t.group.visible)most=Math.max(most,t.look(game.camera.position));
+      for(const t of [entry,exit,under,out,ramp,arrival,last,climb,dawn,dusk,rise,gletsch,realp])if(t.group.visible)most=Math.max(most,t.look(game.camera.position));
       this.hidden=most>=1;
     },
     update(car){
@@ -403,6 +412,8 @@ export function loopRoad(T,game,length){
       last.group.visible=on==="bay"&&d>cityTube.end-1300;
       dawn.group.visible=on==="aurora"&&d<900;
       dusk.group.visible=on==="aurora"&&d>auroraTube.end-1300;
+      gletsch.group.visible=on==="furka"&&d<900;
+      realp.group.visible=on==="furka"&&d>furkaTube.end-1300;
       let leaving=null;
       for(const [cut,tunnel,signs] of exits){
         const seen=!on&&d>cut[0]-900&&d<cut[1]+620&&nearestOpen(car);

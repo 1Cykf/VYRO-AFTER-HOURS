@@ -117,12 +117,12 @@ export function nearest(x,z){
 // ridge in the north, falling to the river in the south, and rising again beyond it.
 const CELL=25,BORDER=1500;
 export const land={ready:false,cell:CELL,west:0,north:0,wide:0,deep:0,y:null,far:null,ice:null,rock:null,wet:null};
-const glacier={x:z=>210+70*sin(z/620),half:z=>150+110*ease((-1700-z)/900)};
+export const glacier={x:z=>210+90*sin(z/620)+60*sin(z/271+1),half:z=>150+110*ease((-1700-z)/900)+52*(noise(z/190,3)-.5)};
 export let lake=null,river=[];
 // Sharp crests: folded noise, each octave weighted by the one before and turned a little.
-const ridge=(x,z)=>{
+const ridge=(x,z,fine=5)=>{
   let s=0,a=.62,w=1;
-  for(let i=0;i<5;i++){
+  for(let i=0;i<fine;i++){
     const n=1-abs(2*noise(x+i*17.3,z-i*9.1)-1),v=n*n*w;
     s+=a*v;w=clamp(v*2.1);a*=.52;[x,z]=[x*1.62+z*1.18,z*1.62-x*1.18];
   }
@@ -169,12 +169,12 @@ export function* prepare(){
     }
     above={w,h,out};
   }
-  Y.set(above.out);
+  Y.set(above.out);yield;
   for(let k=0;k<size;k++)if(weight[k]>.35){pin[k]=1;Y[k]=sum[k]/weight[k]}
   yield;
   for(let n=0;n<40;n++){
     for(let j=1;j<deep-1;j++)for(let i=1+(j+n&1);i<wide-1;i+=2){const k=j*wide+i;if(!pin[k])Y[k]=(Y[k-1]+Y[k+1]+Y[k-wide]+Y[k+wide])/4}
-    if(n%8===7)yield;
+    if(n%4===3)yield;
   }
   // Distance to the road, by handing the nearest station on from cell to cell.
   const far=new Float32Array(size).fill(1e6);
@@ -182,8 +182,8 @@ export function* prepare(){
   for(let j=0;j<deep;j++)for(let i=0;i<wide;i++)far[j*wide+i]=gap(j*wide+i,i,j);
   const take=(k,i,j,from)=>{if(index[from]<0)return;const g=hypot(west+i*CELL-east(index[from]),north+j*CELL-south(index[from]));if(g<far[k]){far[k]=g;index[k]=index[from]}};
   for(let pass=0;pass<2;pass++){
-    for(let j=1;j<deep;j++)for(let i=1;i<wide-1;i++){const k=j*wide+i;for(const q of [k-1,k-wide,k-wide-1,k-wide+1])take(k,i,j,q)}
-    for(let j=deep-2;j>=0;j--)for(let i=wide-2;i>0;i--){const k=j*wide+i;for(const q of [k+1,k+wide,k+wide+1,k+wide-1])take(k,i,j,q)}
+    for(let j=1;j<deep;j++)for(let i=1;i<wide-1;i++){const k=j*wide+i;for(const q of [k-1,k-wide,k-wide-1,k-wide+1])take(k,i,j,q);if(i===wide-2&&j%20===0)yield}
+    for(let j=deep-2;j>=0;j--)for(let i=wide-2;i>0;i--){const k=j*wide+i;for(const q of [k+1,k+wide,k+wide+1,k+wide-1])take(k,i,j,q);if(i===1&&j%20===0)yield}
     yield;
   }
   // How far north and south the road goes at each x, and where the river runs.
@@ -195,8 +195,12 @@ export function* prepare(){
   for(const row of [top,foot]){
     const seen=[];for(let i=0;i<wide;i++)if(abs(row[i])<1e8)seen.push(i);
     for(let i=0;i<wide;i++)if(abs(row[i])>=1e8){const q=seen.reduce((a,b)=>abs(b-i)<abs(a-i)?b:a);row[i]=row[q]}
-    const reach=row===top?min:max,wideRow=row.map((v,i)=>{for(let k=-5;k<=5;k++)v=reach(v,row[clamp(i+k,0,wide-1)]);return v});
-    for(let i=0;i<wide;i++){let s=0,n=0;for(let k=-9;k<=9;k++){const w=10-abs(k);s+=w*wideRow[clamp(i+k,0,wide-1)];n+=w}row[i]=s/n}
+    const reach=row===top?min:max,wideRow=row.map((v,i)=>{
+      // Stacked hairpins need open ground around them, so there the ridges stand back.
+      const x=west+i*CELL,n=hairpins.some(([d])=>abs(east(d)-x)<560)?22:6;
+      for(let k=-n;k<=n;k++)v=reach(v,row[clamp(i+k,0,wide-1)]);return v;
+    });
+    for(let i=0;i<wide;i++){let s=0,n=0;for(let k=-13;k<=13;k++){const w=14-abs(k);s+=w*wideRow[clamp(i+k,0,wide-1)];n+=w}row[i]=s/n}
   }
   const knots=[[500,7],[1330,9],[summit,13],[hairpins[6][0],78],[hairpins[7][0]+300,42],[length-900,16],[length,9]].map(([d,h])=>[east(d),height(d)-h]).sort((a,b)=>a[0]-b[0]);
   const floorAt=x=>{
@@ -237,6 +241,8 @@ export function* prepare(){
         const a=heading(gate),u=x-east(gate),v=z-south(gate),along=way*(u*sin(a)-v*cos(a)),side=u*cos(a)+v*sin(a);
         if(along>-60)h=max(h,height(gate)+(12+.5*max(0,along)*exp(-max(0,along)/900))*exp(-((side/(230+.3*max(0,along)))**2))*ease((along+60)/60)-(along<12?40*exp(-side*side/900):0));
       }
+      // Ribs and couloirs, too small for the ranges above.
+      if(r>60)h+=ease((r-60)/240)*(up>0||down>0||w>0?52:0)*(ridge(x/230+3,z/230,3)-.42);
       // Ice, the lake, and the polished granite under them.
       const gx=glacier.x(z),half=glacier.half(z),o=abs(x-gx),snout=lake.z-60;
       if(z<snout+60){
@@ -255,7 +261,7 @@ export function* prepare(){
       }
       Z[k]=h;
     }
-    if(j%24===23)yield;
+    if(j%2)yield;
   }
   Object.assign(land,{y:Z,far,ice,rock,wet});
   land.ready=true;
