@@ -28,7 +28,7 @@ def fit(p, box):
 
 def main(path, name, paint):
     old = np.array(Image.open(path).convert("RGBA"))[..., 3] > 128; ys, xs = np.where(old); box = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
-    P, tag, T = assemble(*read_car(os.path.join(HERE, "..", "models", name + ".car"))); keep = ~np.isin(tag[T[:, 0]], (23,)); T = T[keep]; cloud = np.r_[P[np.unique(T)], P[T].mean(1)][::5]; best = (-1,); C = 5; small = old[:H // C * C, :W // C * C].reshape(H // C, C, W // C, C).mean((1, 3)) > .5
+    P, tag, T = assemble(*read_car(os.path.join(HERE, "..", "models", name + ".car"))); tag = np.where(tag == 29, 0, tag); keep = ~np.isin(tag[T[:, 0]], (23,)); T = T[keep]; cloud = np.r_[P[np.unique(T)], P[T].mean(1)][::5]; best = (-1,); C = 5; small = old[:H // C * C, :W // C * C].reshape(H // C, C, W // C, C).mean((1, 3)) > .5
     for flip in (1, -1):
         for az in np.radians(np.arange(25, 66, 3)):
             for el in np.radians(np.arange(6, 28, 3)):

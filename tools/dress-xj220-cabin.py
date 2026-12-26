@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 spec = importlib.util.spec_from_file_location("dress", os.path.join(HERE, "dress-german-cabins.py")); dress = importlib.util.module_from_spec(spec); spec.loader.exec_module(dress)
 parts, trim, VERTEX, HIDE, PLASTIC, GLOSS, METAL, CLOTH, MAP = dress.cabin_parts, dress.cabin_trim, dress.VERTEX, dress.HIDE, dress.PLASTIC, dress.GLOSS, dress.METAL, dress.CLOTH, dress.MAP
 SOURCE, NAME = "72a9eef", "jaguar-xj220"
-CREAM, PIPING, CARPET, BLACK, SATIN, BRIGHT, PIANO, MAT = (176, 143, 104), (92, 66, 42), (74, 54, 38), (24, 24, 26), (92, 95, 100), (208, 210, 215), (11, 11, 13), (30, 28, 27)
+CREAM, PIPING, CARPET, BLACK, SATIN, BRIGHT, PIANO, MAT = (178, 151, 117), (92, 68, 46), (74, 54, 38), (24, 24, 26), (92, 95, 100), (208, 210, 215), (11, 11, 13), (30, 28, 27)
 
 
 def groups(w):
@@ -63,21 +63,21 @@ def main():
     lo, hi = lo[body], hi[body]; panel = lambda *i: np.isin(k, i); within = lambda a, b: ((lo > a) & (hi < b)).all(1)
 
     # ------------------------------------------------ materials, panel by panel
-    seat = within((.040, .14, -.62), (.615, .96, .36)); strap = panel(116, 173); tri = v[T]; plain = trim.colours(v, T, old).mean(1) < 60
+    seat = within((.040, .14, -.62), (.615, .96, .36)) & ~((lo[:, 1] > .45) & (hi[:, 2] < -.30)); strap = panel(116, 173); tri = v[T]; plain = trim.colours(v, T, old).mean(1) < 60
     def tint(sel, colour, finish, s=None):
         sel = sel & plain & (m >= HIDE) & (m <= CLOTH); tri["uv"][sel] = at[colour]; tri["m"][sel] = finish
         if s: tri["o"][sel] = np.clip(tri["o"][sel].astype(int) * s, 0, 255)
     label = panel(797, 827)
     tint(seat & (m == HIDE) & ~strap & ~label, CREAM, HIDE); tint(panel(5, 8, 10, 11, 14, 16, 34, 48, 58, 26, 59, 65, 63, 200, 67, 62, 18, 36, 49, 99, 160, 139, 89, 468), CREAM, HIDE)
     tint(panel(53, 152, 56, 64), CARPET, CLOTH); tint(panel(61, 236, 269), CARPET, CLOTH); tint(panel(435), MAT, CLOTH); tint(panel(3, 4, 15, 17, 45, 47, 42, 20, 9, 60, 69), BLACK, HIDE); tint(panel(57, 66, 84, 88), BLACK, PLASTIC)
-    face = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); size = np.linalg.norm(face, axis=1); tint(panel(1, 12) & (np.abs(face[:, 2]) > .75 * size), SATIN, METAL); tint(strap, BLACK, CLOTH)
+    face = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); size = np.linalg.norm(face, axis=1); tint((panel(1) & (np.abs(face[:, 2]) > .45 * size)) | (panel(12) & (face[:, 0:3:2] @ [-.6, .8] > .5 * size)) | (panel(12) & (face[:, 0:3:2] @ [.6, -.8] > .5 * size)), SATIN, METAL); tint(strap, BLACK, CLOTH)
 
     # ------------------------------------------------ out: the torn seat and the radio
-    gone = within((-.615, .14, -.62), (-.040, .96, .36)) | panel(13) | panel(31, 38, 781, 436, 907) | ((np.abs(mid - [-.33, .55, .1]) < [.27, .36, .3]).all(1) & panel(2, 40, 68, 100, 105, 827, 154, 142, 138, 595)); print("  taken out", int(gone.sum()))
+    gone = within((-.615, .14, -.62), (-.040, .96, .36)) | panel(13) | ((lo > (-.215, .610, -.760)) & (hi < (.004, .702, -.690))).all(1) & ~panel(1, 3) | ((lo[:, 0] > -9) & (mid > (-.205, .618, -.745)).all(1) & (mid < (-.002, .698, -.690)).all(1) & ~panel(1, 3, 22, 24)) | ((mid[:, :2] > (-.225, .596)).all(1) & (mid[:, :2] < (-.002, .702)).all(1) & (mid[:, 2] + .24 * mid[:, 1] > -.5560) & (mid[:, 2] < -.66) & ~panel(3, 22, 24)) | panel(31, 38, 781, 436, 907) | ((np.abs(mid - [-.33, .55, .1]) < [.27, .36, .3]).all(1) & panel(2, 40, 68, 100, 105, 827, 154, 142, 138, 595)); print("  taken out", int(gone.sum()))
     cover = seat & (m != MAP); copy = lambda sel, f: f(tri[sel].copy())
     def shift(g): g["p"][..., 0] -= int(.650 * 12000); return g
     def flip(g): g["p"][..., 0] *= -1; g["n"][..., 0] = -np.clip(g["n"][..., 0], -127, 127); return g[:, ::-1]
-    more = [copy(cover, shift), copy(panel(49, 53, 435), flip)]; every = np.concatenate([tri[~gone]] + more)
+    more = [copy(cover, shift), copy(panel(49, 53, 435, 48, 36, 89), flip)]; every = np.concatenate([tri[~gone]] + more)
     u, i = np.unique(every.reshape(-1).view(np.dtype((np.void, 16))), return_inverse=True); v, T = u.view(VERTEX).copy(), i.reshape(-1, 3)
     def put(mesh, colour, finish, shade=235):
         nonlocal v, T; c = len(v); v, T = dress.add(v, T, mesh, at[colour], finish); v["o"][c:] = shade
@@ -89,11 +89,17 @@ def main():
             for dx in (0, -.650): put(parts.tube(line + [dx, 0, 0], .0024, 6), PIPING, HIDE, 225)
 
     # ------------------------------------------------ closed floor, sides and bulkhead
-    for s in (-1, 1): put(parts.box(.010, .46, 1.20, .003, 2) if 0 else parts.turn(parts.box(.010, .43, 1.16, .003, 2), (s * .832, .545, -.180)), CREAM, HIDE, 170)
-    put(parts.turn(parts.box(1.50, .010, 1.75, .003, 2), (0, .1420, -.440)), CARPET, CLOTH, 150); put(parts.turn(parts.box(1.52, .60, .012, .003, 2), (0, .440, .372)), CARPET, CLOTH, 140)
-    p = q[k == 15].reshape(-1, 3); p = p[(p[:, 0] > -.40) & (p[:, 0] < -.325)]; zs = np.linspace(-1.10, -.785, 14); ys = np.array([p[np.abs(p[:, 2] - z) < .035][:, 1].max() if (np.abs(p[:, 2] - z) < .035).any() else np.nan for z in zs]); zs, ys = zs[~np.isnan(ys)], ys[~np.isnan(ys)]   # the top of the dash, carried on across the gap
-    line = np.r_[np.c_[ys - .003, zs], [[.700, -.775], [.600, -.790], [.545, -.800]]]; line = parts.spline(line, 4); d = np.gradient(line, axis=0); d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]; xs = np.linspace(-.360, -.215, 4)
-    g = np.stack([np.repeat(xs[:, None], len(line), 1), np.repeat(line[None, :, 0], 4, 0), np.repeat(line[None, :, 1], 4, 0)], -1); nn = np.zeros_like(g); nn[..., 1], nn[..., 2] = d[:, 1], -d[:, 0]; put(parts.surface(g, nn), BLACK, HIDE, 220)
+    for s in (-1, 1): put(parts.box(.010, .46, 1.20, .003, 2) if 0 else parts.turn(parts.box(.010, .62, 1.18, .003, 2), (s * .832, .450, -.190)), CREAM, HIDE, 170)
+    put(parts.turn(parts.box(1.50, .010, 1.75, .003, 2), (0, .1420, -.440)), CARPET, CLOTH, 150); put(parts.turn(parts.box(1.52, .66, .012, .003, 2), (0, .470, .392)), CARPET, CLOTH, 140)
+    put(parts.turn(parts.box(1.44, .010, 1.30, .003, 2), (0, .600, 1.050)), BLACK, PLASTIC, 90)
+    for s in (-1, 1):
+        put(parts.turn(parts.box(.140, .24, .010, .003, 2), (s * .765, .620, -.800)), BLACK, HIDE, 120)
+        for x in (.3145, -.3355): put(parts.turn(parts.box(.104, .120, .150, .045, 7), (x + s * .168, .326, -.090), x=-.55, z=-s * .25), CREAM, HIDE, 205)
+    p = q[k == 15].reshape(-1, 3); p = p[(p[:, 0] > -.42) & (p[:, 0] < -.325)][:, 1:] - [.640, -.960]; angle = np.arctan2(p[:, 1], p[:, 0]); reach = np.hypot(p[:, 0], p[:, 1]); steps = np.radians(np.arange(-20, 131, 8))   # the shape of the dash, carried on across the gap
+    R = np.array([reach[np.abs(angle - t) < .11].max() if (np.abs(angle - t) < .11).any() else np.nan for t in steps]); ok = ~np.isnan(R); R = np.polyval(np.polyfit(steps[ok], R[ok], 5), steps) - .030 * np.clip((.35 - steps) / .7, 0, 1); line = parts.spline(np.c_[.640 + (R + .001) * np.cos(steps), -.960 + (R + .001) * np.sin(steps)], 4)
+    d = np.gradient(line, axis=0); d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]; xs = np.linspace(-.350, -.215, 4); g = np.stack([np.repeat(xs[:, None], len(line), 1), np.repeat(line[None, :, 0], 4, 0), np.repeat(line[None, :, 1], 4, 0)], -1); nn = np.zeros_like(g); nn[..., 1], nn[..., 2] = d[:, 1], -d[:, 0]
+    if (nn[0] * (g[0] - [g[0, 0, 0], .640, -.960])).sum() < 0: nn = -nn
+    put(parts.surface(g, nn), BLACK, HIDE, 220)
 
     # ------------------------------------------------ bright rings round the instruments
     turn = np.linspace(0, 2 * np.pi, 49); done = 0
